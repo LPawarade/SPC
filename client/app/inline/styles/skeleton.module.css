@@ -1,80 +1,52 @@
 /* skeleton.module.css */
 
 @keyframes shimmer {
-  0%   { background-position: -200% 0; }
-  100% { background-position:  200% 0; }
+  0%   { background-position: -300% 0; }
+  100% { background-position:  300% 0; }
 }
 
-/* Matches shimmer pattern from animations.css */
+/* Light */
 .skeletonBlock {
-  border-radius: 5px;
-  background: linear-gradient(
-    90deg,
-    var(--bg-tertiary)   0%,
-    var(--border-color)  40%,
-    var(--bg-tertiary)   60%,
-    var(--bg-tertiary)   100%
+  border-radius: var(--r-sm);
+  background: linear-gradient(105deg,
+    var(--surface-2)   0%,
+    var(--surface-1)  35%,
+    var(--border-subtle) 50%,
+    var(--surface-1)  65%,
+    var(--surface-2)  100%
   );
-  background-size: 200% 100%;
-  animation: shimmer 1.6s ease-in-out infinite;
+  background-size: 300% 100%;
+  animation: shimmer 1.8s ease-in-out infinite;
 }
 
 .specCardSkeleton { pointer-events: none; }
 
-.skeletonHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-.skeletonTitle { width: 100px; height: 10px; }
-.skeletonMeta  { width:  60px; height: 10px; }
+.skeletonHeader { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
+.skeletonTitle  { width: 90px;  height: 9px; }
+.skeletonMeta   { width: 55px;  height: 9px; }
 
-.skeletonProcessGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-.skeletonProcessName { width: 200px; height: 16px; border-radius: 6px; }
-.skeletonMachineName { width: 120px; height: 11px; }
+.skeletonProcessGroup { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.skeletonProcessName  { width: 180px; height: 15px; border-radius: var(--r-sm); }
+.skeletonMachineName  { width: 110px; height: 10px; }
 
-.skeletonLimitsTable {
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
+.skeletonLimitsTable { border: 1px solid var(--border-subtle); border-radius: var(--r-md); overflow: hidden; }
 
-.skeletonLimitsRow {
-  display: grid;
-  grid-template-columns: 1fr 1px 1fr;
-  border-bottom: 1px solid var(--border-color);
-}
+.skeletonLimitsRow { display: grid; grid-template-columns: 1fr 1px 1fr; border-bottom: 1px solid var(--border-subtle); }
 .skeletonLimitsRow:last-child { border-bottom: none; }
 
-.skeletonCell {
-  padding: 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.skeletonDivider   { background: var(--border-color); width: 1px; }
-.skeletonCellLabel { width: 32px; height: 8px; }
-.skeletonCellValue { width: 64px; height: 15px; border-radius: 4px; }
+.skeletonCell  { padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.skeletonDivider   { background: var(--border-subtle); width: 1px; }
+.skeletonCellLabel { width: 28px; height: 8px; }
+.skeletonCellValue { width: 60px; height: 14px; border-radius: var(--r-xs); }
 
-.skeletonKpiLabel { width: 48px; height:  9px; margin-bottom: 6px; }
-.skeletonKpiValue { width: 80px; height: 28px; border-radius: var(--radius-sm); margin-bottom: 6px; }
-.skeletonKpiSub   { width: 60px; height: 10px; }
+.skeletonKpiLabel { width: 44px; height: 8px;  margin-bottom: 6px; }
+.skeletonKpiValue { width: 72px; height: 30px; border-radius: var(--r-sm); margin-bottom: 8px; }
+.skeletonKpiSub   { width: 56px; height: 8px; }
 
-.skeletonChartTitle { width: 120px; height: 14px; border-radius: 5px; }
+.skeletonChartTitle  { width: 110px; height: 12px; border-radius: var(--r-xs); }
+.skeletonLegendGroup { display: flex; gap: 14px; align-items: center; }
+.skeletonLegendItem  { display: flex; align-items: center; gap: 5px; }
+.skeletonLegendLine  { width: 20px; height: 2px; border-radius: 1px; }
+.skeletonLegendText  { width: 44px; height: 9px; }
 
-.skeletonLegendGroup { display: flex; gap: 16px; align-items: center; }
-.skeletonLegendItem  { display: flex; align-items: center; gap: 6px; }
-.skeletonLegendLine  { width: 24px; height: 2px; border-radius: 1px; }
-.skeletonLegendText  { width: 48px; height: 10px; }
-
-.skeletonChartArea {
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-sm);
-  opacity: 0.5;
-}
+.skeletonChartArea { background: var(--surface-2); border-radius: var(--r-sm); opacity: .6; }

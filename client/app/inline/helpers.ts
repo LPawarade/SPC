@@ -68,6 +68,8 @@ export function getRStatus(r: number, spec: InlineSpec): SPCStatus {
 }
 
 // ── Chart colors hook ─────────────────────────────────────────────────────
+// ใช้ token จาก globals.css เพื่อให้ consistent กับ design system
+// SVG ไม่รองรับ CSS variables โดยตรง จึงต้อง resolve เป็น hex ที่นี่
 export interface ChartColors {
   grid:    string
   axis:    string
@@ -79,15 +81,18 @@ export interface ChartColors {
 }
 
 export function useChartColors(theme: string): ChartColors {
-  return useMemo(() => ({
-    grid:    theme === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
-    axis:    theme === 'dark' ? '#8892a4' : '#6b7280',
-    accent:  theme === 'dark' ? '#3d9bff' : '#007aff',
-    success: theme === 'dark' ? '#34d680' : '#00a855',
-    warning: theme === 'dark' ? '#ffb444' : '#f59e0b',
-    error:   theme === 'dark' ? '#ff6b72' : '#cf1322',
-    cl:      theme === 'dark' ? '#60a5fa' : '#3b82f6',
-  }), [theme])
+  return useMemo(() => {
+    const dark = theme === 'dark'
+    return {
+      grid:    dark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)',
+      axis:    dark ? '#52525b' : '#cbd5e1',
+      accent:  dark ? '#60a5fa' : '#1a56db',
+      success: dark ? '#34d399' : '#059669',
+      warning: dark ? '#fbbf24' : '#d97706',
+      error:   dark ? '#f87171' : '#dc2626',
+      cl:      dark ? '#818cf8' : '#6366f1',
+    }
+  }, [theme])
 }
 
 // ── URL ↔ Filters helpers ─────────────────────────────────────────────────

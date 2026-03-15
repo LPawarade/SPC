@@ -1,109 +1,147 @@
-/* chart.module.css — mirrors .chart-section / .glass-card from Project 1 */
+/* chart.module.css */
 
-.chartSection {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
+.chartSection { display: flex; flex-direction: column; gap: var(--sp-5); }
 
-/* Same as .chart-admin-hint from auth.css */
 .adminHint {
-  font-size: 0.72rem;
-  font-weight: 600;
   font-family: var(--font-mono);
-  color: var(--neon-cyan);
-  opacity: 0.7;
-  letter-spacing: 0.04em;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent-600);
   text-align: right;
+  opacity: .75;
 }
 
-/* Matches .chart-section.glass-card */
+/* ── Chart Card ── */
 .chartCard {
-  background: var(--bg-card);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  padding: 20px 24px 8px;
-  box-shadow: var(--shadow-md);
-  transition: all var(--transition-base);
-  position: relative;
+  background: var(--surface-0);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  box-shadow: var(--e-1);
   overflow: hidden;
-  margin-bottom: 0;
+  transition:
+    box-shadow      var(--dur-base) var(--ease-out),
+    border-color    var(--dur-base) var(--ease-out);
 }
-
 .chartCard:hover {
-  background: var(--bg-card-hover);
-  border-color: var(--border-glow);
-  box-shadow: var(--shadow-lg), var(--shadow-neon);
-  transform: translateY(-1px);
+  box-shadow: var(--e-2);
+  border-color: var(--border-default);
 }
 
-.chartCard::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
-  opacity: 0;
-  transition: opacity 0.4s ease;
-}
-.chartCard:hover::before { opacity: 0.45; }
-
-/* Matches .chart-header */
+/* ── Header ── */
 .chartHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0 16px 0;
+  padding: var(--sp-3) var(--sp-5);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border-subtle);
+  gap: var(--sp-4);
 }
 
-/* Matches .chart-title */
 .chartTitle {
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--text-700);
+  padding-left: var(--sp-3);
+  border-left: 3px solid var(--accent-600);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
-/* Matches .chart-legend */
+/* ── Legend ── */
 .chartLegend {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: var(--sp-3);
   align-items: center;
+  justify-content: flex-end;
+  flex: 1;
+  min-width: 0;
 }
 
-/* Chart↔Table toggle — matches .filter-btn pattern */
+/* ── Table toggle ── */
 .tableToggleBtn {
-  padding: 4px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-color);
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  font-weight: 600;
+  height: 24px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-0);
+  color: var(--text-500);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: all var(--dur-fast) var(--ease-out);
   white-space: nowrap;
-  margin-left: 4px;
+  flex-shrink: 0;
 }
-.tableToggleBtn:hover {
-  border-color: var(--neon-cyan);
-  color: var(--neon-cyan);
-  background: var(--neon-cyan-subtle);
-  box-shadow: 0 0 10px var(--neon-cyan-glow);
+.tableToggleBtn:hover,
+.tableToggleBtn[aria-pressed='true'] {
+  background: var(--accent-50);
+  border-color: var(--accent-200);
+  color: var(--accent-800);
 }
-.tableToggleBtn[aria-pressed="true"] {
-  border-color: var(--neon-cyan);
-  color: var(--neon-cyan);
-  background: var(--neon-cyan-subtle);
+[data-theme='dark'] .tableToggleBtn:hover,
+[data-theme='dark'] .tableToggleBtn[aria-pressed='true'] {
+  background: rgba(96,165,250,.10);
+  border-color: rgba(96,165,250,.25);
+  color: var(--accent-600);
 }
 
-/* Matches .chart-container--tall */
+/* ── Chart canvas area ── */
 .chartWrap {
-  height: 380px;
-  position: relative;
+  height: 360px;
   width: 100%;
+  padding: var(--sp-3) var(--sp-4) var(--sp-2) var(--sp-2);
+  box-sizing: border-box;
+  position: relative;
+  background: var(--surface-0);
+}
+
+/* Recharts overrides — allow drop-shadow on line path */
+.chartWrap :global(svg) { overflow: visible; }
+.chartWrap :global(.recharts-surface) { overflow: visible; }
+
+/* ── Status legend dots (for LegendDot component) ── */
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.legendLine {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  flex-shrink: 0;
+}
+.legendLabel {
+  font-size: 10px;
+  color: var(--text-400);
+  font-family: var(--font-mono);
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+
+/* OOC pulse animation — applied via SVG filter in DotRenderer */
+@keyframes oocPulse {
+  0%,100% { opacity: .3; transform: scale(1); }
+  50%      { opacity: .6; transform: scale(1.3); }
+}
+
+/* Chart area — subtle graph paper */
+.chartWrap {
+  /* override: add SVG defs gradient for area fill */
+}
+
+/* Recharts override — remove default dot hover */
+.chartWrap :global(.recharts-dot) { outline: none; }
+.chartWrap :global(.recharts-curve.recharts-line-curve) {
+  filter: drop-shadow(0 2px 6px rgba(26,86,219,.15));
 }

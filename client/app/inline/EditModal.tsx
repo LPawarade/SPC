@@ -2,7 +2,6 @@
 
 // ============================================================
 // EditModal.tsx — SPC System / Inline Dashboard
-// Modal สำหรับแก้ไข / ลบ subgroup (admin only, fake data)
 // ============================================================
 
 import { useEffect, useState } from 'react'
@@ -20,7 +19,7 @@ export interface EditModalProps {
 }
 
 export default function EditModal({ point, spec, onClose, onSaved, onDelete }: EditModalProps) {
-  const [vals, setVals]             = useState(
+  const [vals, setVals] = useState(
     [point.X1, point.X2, point.X3, point.X4, point.X5].map(String)
   )
   const [saving,     setSaving]     = useState(false)
@@ -32,6 +31,13 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
   const allValid = parsed.every(v => !isNaN(v))
   const avg      = allValid ? parsed.reduce((a, b) => a + b, 0) / 5 : null
   const r        = allValid ? Math.max(...parsed) - Math.min(...parsed) : null
+
+  // Spec status for avg preview
+  const avgStatus = avg !== null
+    ? avg > spec.MaxVal || avg < spec.MinVal ? 'ooc'
+    : avg > spec.UCL    || avg < spec.LCL   ? 'ooc'
+    : 'ok'
+    : null
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -54,9 +60,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
       onSaved()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
-    } finally {
-      setSaving(false)
-    }
+    } finally { setSaving(false) }
   }
 
   const handleDelete = async () => {
@@ -80,69 +84,147 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
         aria-modal="true"
         aria-labelledby="edit-modal-title"
       >
-        {/* Header */}
+        {/* ── Header ── */}
         <div className={styles.modalHeader}>
-          <div>
-            <h3 id="edit-modal-title" className={styles.modalTitle}>Edit Subgroup</h3>
-            <p className={styles.modalMeta}>
-              {point.label} · {point.LotMO} · Shift {point.Shift}
-            </p>
+          <div className={styles.modalTitleGroup}>
+            <h3 id="edit-modal-title" className={styles.modalTitle}>
+              Edit Subgroup
+            </h3>
+            <div className={styles.modalMeta}>
+              <span>{point.label}</span>
+              <span className={styles.modalMetaDot} />
+              <span>{point.LotMO}</span>
+              <span className={styles.modalMetaDot} />
+              <span>Shift {point.Shift}</span>
+            </div>
           </div>
-          <button className={topbarStyles.iconBtn} onClick={onClose} aria-label="Close modal">✕</button>
+          <button
+            className={styles.closeBtn}
+            onClick={onClose}
+            aria-label="Close modal"
+          >✕</button>
         </div>
 
-        {/* Body */}
+        {/* ── Body ── */}
         <div className={styles.modalBody}>
-          <div className={styles.specPills}>
-            <span className={`${styles.pill} ${styles.pillSpec}`}>USL {spec.MaxVal.toFixed(3)}</span>
-            <span className={`${styles.pill} ${styles.pillSpec}`}>LSL {spec.MinVal.toFixed(3)}</span>
-            <span className={`${styles.pill} ${styles.pillNom}`}>NOM {spec.AvgVal.toFixed(3)}</span>
-            <span className={`${styles.pill} ${styles.pillCl}`}>UCL  {spec.UCL.toFixed(3)}</span>
-            <span className={`${styles.pill} ${styles.pillCl}`}>LCL  {spec.LCL.toFixed(3)}</span>
+
+          {/* Spec reference strip — all 5 limits in a row */}
+          <div className={styles.specStrip}>
+            <div className={styles.specStripCell}>
+              <span className={styles.specStripLabel}>USL</span>
+              <span className={`${styles.specStripValue} ${styles.specStripUsl}`}>
+                {spec.MaxVal.toFixed(3)}
+              </span>
+            </div>
+            <div className={styles.specStripCell}>
+              <span className={styles.specStripLabel}>UCL</span>
+              <span className={`${styles.specStripValue} ${styles.specStripUcl}`}>
+                {spec.UCL.toFixed(3)}
+              </span>
+            </div>
+            <div className={styles.specStripCell}>
+              <span className={styles.specStripLabel}>NOM</span>
+              <span className={`${styles.specStripValue} ${styles.specStripNom}`}>
+                {spec.AvgVal.toFixed(3)}
+              </span>
+            </div>
+            <div className={styles.specStripCell}>
+              <span className={styles.specStripLabel}>LCL</span>
+              <span className={`${styles.specStripValue} ${styles.specStripLcl}`}>
+                {spec.LCL.toFixed(3)}
+              </span>
+            </div>
+            <div className={styles.specStripCell}>
+              <span className={styles.specStripLabel}>LSL</span>
+              <span className={`${styles.specStripValue} ${styles.specStripLsl}`}>
+                {spec.MinVal.toFixed(3)}
+              </span>
+            </div>
           </div>
 
+          {/* Section label */}
+          <div className={styles.sectionLabel}>Measurements X1 – X5</div>
+
+          {/* Value inputs */}
           <div className={styles.valInputs}>
             {vals.map((v, i) => {
               const num     = parseFloat(v)
               const outSpec = !isNaN(num) && (num > spec.MaxVal || num < spec.MinVal)
-              const invalid = isNaN(num)
+              const invalid = isNaN(num) && v !== '' && v !== '-'
               return (
                 <div key={i} className={styles.valField}>
                   <label className={styles.valLabel}>X{i + 1}</label>
                   <input
-                    type="number" step="any"
+                    type="number"
+                    step="0.0001"
+                    placeholder="0.0000"
                     className={[
                       styles.valInput,
-                      invalid ? styles.valInputError : '',
-                      outSpec ? styles.valInputWarn  : '',
+                      invalid  ? styles.valInputError : '',
+                      outSpec  ? styles.valInputWarn  : '',
                     ].join(' ')}
                     value={v}
                     onChange={e =>
                       setVals(p => { const n = [...p]; n[i] = e.target.value; return n })
                     }
                     disabled={saving}
+                    aria-label={`X${i + 1} measurement`}
                   />
-                  {outSpec && (
+                  {outSpec && !invalid && (
                     <span className={styles.valWarnText}>
                       {num > spec.MaxVal ? '▲ USL' : '▼ LSL'}
                     </span>
+                  )}
+                  {invalid && (
+                    <span className={styles.valErrorText}>Invalid</span>
                   )}
                 </div>
               )
             })}
           </div>
 
+          {/* Section label */}
+          <div className={styles.sectionLabel}>Live Preview</div>
+
+          {/* Preview stats */}
           <div className={styles.previewStats}>
-            <div className={styles.previewStat}>
+            <div
+              className={styles.previewStat}
+              style={{
+                '--stat-color': avgStatus === 'ooc' ? '#dc2626'
+                  : avg !== null ? '#1a56db' : 'var(--border-default)',
+              } as React.CSSProperties}
+            >
               <span className={styles.previewLabel}>X̄ Mean</span>
-              <span className={styles.previewValue} style={{ color: 'var(--accent)' }}>
-                {allValid ? avg!.toFixed(4) : '—'}
+              <span
+                className={styles.previewValue}
+                style={{
+                  color: avgStatus === 'ooc' ? '#be123c'
+                    : avg !== null ? 'var(--accent-700)' : 'var(--text-300)',
+                }}
+              >
+                {avg !== null ? avg.toFixed(4) : '—'}
+              </span>
+              <span className={styles.previewSub}>
+                {avgStatus === 'ooc' ? '⚠ Out of spec' : avg !== null ? 'In range' : 'Enter values'}
               </span>
             </div>
-            <div className={styles.previewStat}>
+
+            <div
+              className={styles.previewStat}
+              style={{
+                '--stat-color': r !== null ? '#059669' : 'var(--border-default)',
+              } as React.CSSProperties}
+            >
               <span className={styles.previewLabel}>R Range</span>
-              <span className={styles.previewValue} style={{ color: 'var(--success)' }}>
-                {allValid ? r!.toFixed(4) : '—'}
+              <span
+                className={styles.previewValue}
+                style={{ color: r !== null ? '#059669' : 'var(--text-300)' }}
+              >
+                {r !== null ? r.toFixed(4) : '—'}
+              </span>
+              <span className={styles.previewSub}>
+                {r !== null ? `max − min` : 'Enter values'}
               </span>
             </div>
           </div>
@@ -150,7 +232,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
           {error && <p className={styles.modalError}>{error}</p>}
         </div>
 
-        {/* Footer */}
+        {/* ── Footer ── */}
         <div className={styles.modalFooter}>
           <button
             className={`${topbarStyles.btnDanger} ${confirmDel ? topbarStyles.btnDangerConfirm : ''}`}
@@ -171,7 +253,11 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
           <span style={{ flex: 1 }} />
           {!confirmDel && (
             <>
-              <button className={topbarStyles.btnSecondary} onClick={onClose} disabled={saving}>
+              <button
+                className={topbarStyles.btnSecondary}
+                onClick={onClose}
+                disabled={saving}
+              >
                 Cancel
               </button>
               <button

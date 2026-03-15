@@ -1,179 +1,169 @@
 /* spec.module.css */
 
+/* ── Section layout ── */
 .specSection {
   display: grid;
   grid-template-columns: 1fr 220px;
-  gap: 16px;
+  gap: var(--sp-4);
+  align-items: stretch;   /* KPI cards stretch to match spec card height */
 }
 
-/* Matches .glass-card from components.css */
+/* ── Base card ── */
 .specCard {
-  background: var(--bg-card);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  padding: 20px 24px;
-  box-shadow: var(--shadow-md);
-  transition: all var(--transition-base);
-  position: relative;
+  background: var(--surface-0);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  box-shadow: var(--e-1);
   overflow: hidden;
+  transition: box-shadow var(--dur-base) var(--ease-out),
+              border-color var(--dur-base) var(--ease-out);
 }
-
 .specCard:hover {
-  background: var(--bg-card-hover);
-  border-color: var(--border-glow);
-  box-shadow: var(--shadow-lg), var(--shadow-neon);
-  transform: translateY(-1px);
+  box-shadow: var(--e-2);
+  border-color: var(--border-default);
 }
 
-/* Top shimmer — same pattern as light-theme.css glass-card */
-.specCard::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
-  opacity: 0;
-  transition: opacity 0.4s ease;
-}
-.specCard:hover::before { opacity: 0.5; }
-
+/* ── Spec card header ── */
 .specCardHeader {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border-subtle);
 }
-
 .specCardTitle {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.20em;
-  text-transform: uppercase;
-  color: var(--neon-cyan);
-  opacity: 0.85;
-}
-
-.specCardMeta {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-muted);
-  letter-spacing: 0.05em;
-}
-
-.specCardProcess {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-bottom: 16px;
-}
-
-.specProcessName {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text-primary);
-  letter-spacing: -0.02em;
-}
-
-.specMachine {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-  letter-spacing: 0.04em;
-}
-
-/* Limit rows — same as .table-cell concept */
-.specLimitsTable {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.specLimitsRow {
-  display: grid;
-  grid-template-columns: 1fr 1px 1fr;
-  border-bottom: 1px solid var(--border-color);
-  transition: background var(--transition-fast);
-}
-.specLimitsRow:last-of-type { border-bottom: none; }
-.specLimitsRow:hover        { background: var(--neon-cyan-subtle); }
-
-.specCell {
-  padding: 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.specDivider { background: var(--border-color); width: 1px; }
-
-.specCellLabel {
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: .16em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--accent-600);
 }
-
-.specCellValue {
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.specUnit {
-  text-align: right;
+.specCardMeta {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--text-muted);
-  padding: 6px 14px;
-  border-top: 1px solid var(--border-color);
-  background: var(--bg-tertiary);
-  letter-spacing: 0.06em;
+  color: var(--text-400);
+  padding: 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-xs);
+  background: var(--surface-0);
 }
 
+/* ── Process name block ── */
+.specCardProcess {
+  padding: var(--sp-3) var(--sp-4) var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.specProcessName {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-900);
+  letter-spacing: -.02em;
+  line-height: 1.2;
+}
+.specMachine {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-400);
+  letter-spacing: .04em;
+}
+
+/* ── Limits table — 3×2 grid ── */
+.specLimitsTable {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* Each cell */
+.specCell {
+  padding: var(--sp-3) var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.specCell:hover { background: var(--surface-1); }
+/* Remove right border from last in each row */
+.specCell:nth-child(3),
+.specCell:nth-child(6) { border-right: none; }
+/* Remove bottom border from last row */
+.specCell:nth-child(4),
+.specCell:nth-child(5),
+.specCell:nth-child(6) { border-bottom: none; }
+
+.specCellLabel {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--text-300);
+}
+.specCellValue {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* Divider — no longer needed (grid handles layout) */
+.specDivider { display: none; }
+
+/* Unit row */
+.specUnit {
+  padding: var(--sp-1) var(--sp-4);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--text-300);
+  text-align: right;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Sampling */
 .specSampling {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-  padding: 8px 12px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--surface-0);
 }
-
 .specSamplingLabel {
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: .12em;
   text-transform: uppercase;
-  color: var(--text-muted);
-  white-space: nowrap;
+  color: var(--text-400);
 }
-
 .specSamplingValue {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--neon-cyan);
-  letter-spacing: 0.02em;
+  color: var(--accent-600);
+  letter-spacing: .02em;
 }
 
+/* ── KPI side column ── */
 .specCardSide {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--sp-4);
 }
 
-/* KPI cards — matches .kpi-card from components.css */
+/* KPI card — stretch to fill column, equal halves */
 .specCardKpi {
   flex: 1;
   display: flex;
@@ -181,62 +171,67 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 4px;
-  padding: 20px 16px;
+  gap: 6px;
+  padding: var(--sp-5) var(--sp-4);
   position: relative;
   overflow: hidden;
+  /* Coloured left accent bar */
+  border-left: 4px solid var(--border-subtle);
 }
 
-.specCardKpi::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
-  opacity: 0.55;
-}
+/* Override border-left color via parent style */
+.specCardKpi.kpiCapable  { border-left-color: #059669; }
+.specCardKpi.kpiMarginal { border-left-color: #d97706; }
+.specCardKpi.kpiNotCap   { border-left-color: #dc2626; }
+.specCardKpi.kpiDefault  { border-left-color: var(--accent-600); }
 
+/* Subtle tinted bg behind the number */
 .specCardKpi::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 100%, var(--neon-cyan-subtle) 0%, transparent 70%);
+  background: radial-gradient(ellipse 100% 80% at 50% 120%, var(--kpi-bg, transparent), transparent);
   pointer-events: none;
+  z-index: 0;
 }
+.specCardKpi > * { position: relative; z-index: 1; }
 
 .kpiLabel {
   font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.20em;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .16em;
   text-transform: uppercase;
-  color: var(--text-secondary);
-  position: relative;
-  z-index: 1;
+  color: var(--text-400);
 }
-
 .kpiValue {
   font-family: var(--font-mono);
-  font-size: 2.2rem;
+  font-size: 2rem;       /* smaller — was 2.4rem, caused overflow */
   font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
-  position: relative;
-  z-index: 1;
+  letter-spacing: -.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
-
 .kpiSub {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  position: relative;
-  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .04em;
 }
 
+@media (max-width: 1100px) {
+  .specSection { grid-template-columns: 1fr 200px; }
+}
 @media (max-width: 900px) {
   .specSection  { grid-template-columns: 1fr; }
   .specCardSide { flex-direction: row; }
   .specCardKpi  { flex: 1; }
 }
 @media (max-width: 600px) {
-  .specCardSide { flex-direction: column; }
+  .specCardSide       { flex-direction: column; }
+  .specLimitsTable    { grid-template-columns: 1fr 1fr; }
+  .specCell:nth-child(2),
+  .specCell:nth-child(4),
+  .specCell:nth-child(6) { border-right: none; }
+  .specCell:nth-child(3) { border-right: 1px solid var(--border-subtle); }
 }

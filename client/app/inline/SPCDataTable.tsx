@@ -8,12 +8,11 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { AlertTriangle, CheckCircle2, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { ChartDataPoint, InlineSpec, SPCStatus } from '../lib/spcTypes'
 import { deleteInlineRow, insertInlineRow } from '../lib/api'
-import styles from './styles/SPCDataTable.module.css'   // ← moved into styles/
+import styles from './styles/SPCDataTable.module.css'
 
-// ── Types ──────────────────────────────────────────────────────────────────
 export type TableMode = 'xbar' | 'r'
 
 interface SPCDataTableProps {
@@ -28,22 +27,15 @@ interface SPCDataTableProps {
 }
 
 interface InsertDraft {
-  dateTime: string
-  lotMO:    string
-  shift:    string
+  dateTime: string; lotMO: string; shift: string
   x1: string; x2: string; x3: string; x4: string; x5: string
 }
 
-const EMPTY_DRAFT: InsertDraft = {
-  dateTime: '', lotMO: '', shift: 'A',
-  x1: '', x2: '', x3: '', x4: '', x5: '',
-}
-
+const EMPTY_DRAFT: InsertDraft = { dateTime:'', lotMO:'', shift:'A', x1:'', x2:'', x3:'', x4:'', x5:'' }
 const ROW_HEIGHT   = 38
 const OVERSCAN     = 5
 const DEFAULT_PAGE = 10
 
-// ── Status helpers ─────────────────────────────────────────────────────────
 function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
   if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
   if (avg > spec.UCL    || avg < spec.LCL)   return 'ooc'
@@ -56,13 +48,13 @@ function getRStatus(r: number, spec: InlineSpec): SPCStatus {
   if (r > spec.R_UCL * 0.8) return 'warn'
   return 'ok'
 }
-const STATUS_META: Record<SPCStatus, { label: string; icon: typeof CheckCircle2 }> = {
-  ok:   { label: 'In Control',     icon: CheckCircle2  },
-  warn: { label: 'Near Limit',     icon: AlertTriangle },
-  ooc:  { label: 'Out of Control', icon: AlertTriangle },
+
+const STATUS_META = {
+  ok:   { label: 'In Control',     dotColor: '#059669' },
+  warn: { label: 'Near Limit',     dotColor: '#d97706' },
+  ooc:  { label: 'Out of Control', dotColor: '#dc2626' },
 }
 
-// ── Dynamic page size ──────────────────────────────────────────────────────
 function useDynamicPageSize(ref: React.RefObject<HTMLDivElement | null>): number {
   const [size, setSize] = useState(DEFAULT_PAGE)
   useEffect(() => {
@@ -77,7 +69,6 @@ function useDynamicPageSize(ref: React.RefObject<HTMLDivElement | null>): number
   return size
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 export default function SPCDataTable({
   data, spec, specId, mode, isAdmin, onEdit, onDeleted, onInserted,
 }: SPCDataTableProps) {
@@ -96,21 +87,20 @@ export default function SPCDataTable({
   const tbodyRef  = useRef<HTMLTableSectionElement>(null)
   const pageSize  = useDynamicPageSize(scrollRef)
 
-  // ── Virtualizer ───────────────────────────────────────────────────────────
   const virtualizer = useVirtualizer({
-    count:            data.length,
+    count: data.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize:     () => ROW_HEIGHT,
-    overscan:         OVERSCAN,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: OVERSCAN,
   })
   const virtualRows = virtualizer.getVirtualItems()
   const totalHeight = virtualizer.getTotalSize()
 
-  // ── Statuses ──────────────────────────────────────────────────────────────
   const statuses = useMemo<SPCStatus[]>(
     () => data.map(d => isXBar ? getXBarStatus(d.Avg, spec) : getRStatus(d.r, spec)),
     [data, spec, isXBar],
   )
+
   const counts = useMemo(() => {
     let ok = 0, warn = 0, ooc = 0
     for (const s of statuses) {
@@ -119,7 +109,8 @@ export default function SPCDataTable({
     return { ok, warn, ooc }
   }, [statuses])
 
-  // ── Keyboard navigation ───────────────────────────────────────────────────
+
+  // ── Keyboard nav ──────────────────────────────────────────────────────────
   const navigateTo = useCallback((idx: number) => {
     const clamped = Math.max(0, Math.min(idx, data.length - 1))
     virtualizer.scrollToIndex(clamped, { align: 'auto' })
@@ -137,9 +128,7 @@ export default function SPCDataTable({
       case 'PageDown':  e.preventDefault(); navigateTo(cur + pageSize);  break
       case 'PageUp':    e.preventDefault(); navigateTo(cur - pageSize);  break
       case 'Enter':
-        if (isAdmin && onEdit && focusedIdx !== null) {
-          e.preventDefault(); onEdit(data[focusedIdx])
-        }
+        if (isAdmin && onEdit && focusedIdx !== null) { e.preventDefault(); onEdit(data[focusedIdx]) }
         break
     }
   }, [focusedIdx, navigateTo, data, isAdmin, onEdit, pageSize])
@@ -153,43 +142,26 @@ export default function SPCDataTable({
   const handleDeleteRow = useCallback(async (id: number) => {
     if (confirmDelId !== id) { setConfirmDelId(id); return }
     setDeletingId(id); setConfirmDelId(null)
-    try {
-      await deleteInlineRow(id)
-      onDeleted?.()
-    } catch {
-      // row stays on error
-    } finally {
-      setDeletingId(null)
-    }
+    try { await deleteInlineRow(id); onDeleted?.() }
+    catch { /* row stays */ }
+    finally { setDeletingId(null) }
   }, [confirmDelId, onDeleted])
 
   // ── Insert ────────────────────────────────────────────────────────────────
   const draftParsed = [draft.x1, draft.x2, draft.x3, draft.x4, draft.x5].map(v => parseFloat(v))
-  const draftValid  = Boolean(draft.dateTime)
-                   && Boolean(draft.lotMO.trim())
-                   && Boolean(draft.shift)
+  const draftValid  = Boolean(draft.dateTime) && Boolean(draft.lotMO.trim()) && Boolean(draft.shift)
                    && draftParsed.every(v => Number.isFinite(v))
 
   const handleInsert = async () => {
     if (!draftValid) return
     setInserting(true); setInsertError(null)
     try {
-      await insertInlineRow({
-        specId,
-        dateTime: draft.dateTime,
-        lotMO:    draft.lotMO,
-        shift:    draft.shift,
-        x1: draftParsed[0], x2: draftParsed[1], x3: draftParsed[2],
-        x4: draftParsed[3], x5: draftParsed[4],
-      })
-      onInserted?.()
-      setDraft(EMPTY_DRAFT)
-      setShowInsert(false)
+      await insertInlineRow({ specId, dateTime: draft.dateTime, lotMO: draft.lotMO, shift: draft.shift,
+        x1: draftParsed[0], x2: draftParsed[1], x3: draftParsed[2], x4: draftParsed[3], x5: draftParsed[4] })
+      onInserted?.(); setDraft(EMPTY_DRAFT); setShowInsert(false)
     } catch (e) {
       setInsertError(e instanceof Error ? e.message : 'Insert failed')
-    } finally {
-      setInserting(false)
-    }
+    } finally { setInserting(false) }
   }
 
   const activeRowId = focusedIdx !== null ? `${tableId}-row-${focusedIdx}` : undefined
@@ -210,11 +182,7 @@ export default function SPCDataTable({
           <span className={styles.hintKey}>PgDn</span>
           <span className={styles.hintMuted}>±{pageSize} rows</span>
           {isAdmin && onEdit && (
-            <>
-              <span className={styles.hintSep} />
-              <span className={styles.hintKey}>Enter</span>
-              <span className={styles.hintMuted}>Edit row</span>
-            </>
+            <><span className={styles.hintSep} /><span className={styles.hintKey}>Enter</span><span className={styles.hintMuted}>Edit</span></>
           )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -224,8 +192,8 @@ export default function SPCDataTable({
               className={`${styles.insertBtn} ${showInsert ? styles.insertBtnActive : ''}`}
               onClick={() => { setShowInsert(p => !p); setInsertError(null) }}
             >
-              <Plus size={12} />
-              {showInsert ? 'Cancel' : 'Insert'}
+              <Plus size={11} />
+              {showInsert ? 'Cancel' : 'Insert Row'}
             </button>
           )}
         </div>
@@ -236,16 +204,19 @@ export default function SPCDataTable({
         <span className={styles.summaryTotal}>{data.length.toLocaleString()} subgroups</span>
         <span className={styles.summarySep} />
         <span className={`${styles.summaryItem} ${styles.summaryOk}`}>
-          <CheckCircle2 size={11} />{counts.ok.toLocaleString()} In Control
+          <span className={styles.summaryDot} style={{ background: '#059669' }} />
+          {counts.ok.toLocaleString()} OK
         </span>
         {counts.warn > 0 && (
           <span className={`${styles.summaryItem} ${styles.summaryWarn}`}>
-            <AlertTriangle size={11} />{counts.warn.toLocaleString()} Near Limit
+            <span className={styles.summaryDot} style={{ background: '#d97706' }} />
+            {counts.warn.toLocaleString()} Warn
           </span>
         )}
         {counts.ooc > 0 && (
           <span className={`${styles.summaryItem} ${styles.summaryOoc}`}>
-            <AlertTriangle size={11} />{counts.ooc.toLocaleString()} Out of Control
+            <span className={styles.summaryDot} style={{ background: '#dc2626' }} />
+            {counts.ooc.toLocaleString()} OOC
           </span>
         )}
       </div>
@@ -257,9 +228,9 @@ export default function SPCDataTable({
             <tr>
               <th className={`${styles.th} ${styles.thIdx}`}>#</th>
               <th className={styles.th}>Timestamp</th>
-              <th className={styles.th}>LotMO</th>
+              <th className={styles.th}>Lot / MO</th>
               <th className={styles.th}>Shift</th>
-              {[1, 2, 3, 4, 5].map(n => (
+              {[1,2,3,4,5].map(n => (
                 <th key={n} className={`${styles.th} ${styles.thNum}`}>X{n}</th>
               ))}
               <th className={`${styles.th} ${styles.thNum}`}>{isXBar ? 'X̄ Avg' : 'R Range'}</th>
@@ -282,12 +253,11 @@ export default function SPCDataTable({
             )}
 
             {virtualRows.map(vRow => {
-              const d          = data[vRow.index]
-              const status     = statuses[vRow.index]
-              const meta       = STATUS_META[status]
-              const Icon       = meta.icon
-              const focused    = focusedIdx === vRow.index
-              const val        = isXBar ? d.Avg : d.r
+              const d         = data[vRow.index]
+              const status    = statuses[vRow.index]
+              const meta      = STATUS_META[status]
+              const focused   = focusedIdx === vRow.index
+              const val       = isXBar ? d.Avg : d.r
               const isDeleting = deletingId === d.ID
               const isConfirm  = confirmDelId === d.ID
 
@@ -301,10 +271,9 @@ export default function SPCDataTable({
                   style={{ height: ROW_HEIGHT }}
                   className={[
                     styles.row,
-                    status === 'ooc'  ? styles.rowOoc      : '',
-                    status === 'warn' ? styles.rowWarn     : '',
-                    focused           ? styles.rowFocused  : '',
-                    isAdmin && onEdit ? styles.rowEditable : '',
+                    status === 'ooc'  ? styles.rowOoc     : '',
+                    status === 'warn' ? styles.rowWarn    : '',
+                    focused           ? styles.rowFocused : '',
                   ].filter(Boolean).join(' ')}
                   onClick={() => { navigateTo(vRow.index); setConfirmDelId(null) }}
                   onDoubleClick={() => { if (isAdmin && onEdit) onEdit(d) }}
@@ -313,9 +282,10 @@ export default function SPCDataTable({
                   <td className={`${styles.td} ${styles.tdMono}`}>{d.label}</td>
                   <td className={`${styles.td} ${styles.tdMono}`}>{d.LotMO}</td>
                   <td className={styles.td}>
-                    <span className={styles.shiftBadge}>Shift {d.Shift}</span>
+                    <span className={styles.shiftBadge}>{d.Shift}</span>
                   </td>
-                  {([1, 2, 3, 4, 5] as const).map(i => {
+
+                  {([1,2,3,4,5] as const).map(i => {
                     const xVal    = d[`X${i}` as keyof ChartDataPoint] as number
                     const outSpec = xVal > spec.MaxVal || xVal < spec.MinVal
                     return (
@@ -330,14 +300,18 @@ export default function SPCDataTable({
                       </td>
                     )
                   })}
+
                   <td className={`${styles.td} ${styles.tdNum} ${styles.tdMono} ${styles.tdPrimary}`}>
                     {val.toFixed(4)}
                   </td>
+
                   <td className={styles.td} role="gridcell">
                     <span className={`${styles.statusBadge} ${styles[`status_${status}`]}`}>
-                      <Icon size={10} />{meta.label}
+                      <span className={styles.statusDot} style={{ background: meta.dotColor }} />
+                      {meta.label}
                     </span>
                   </td>
+
                   {isAdmin && (
                     <td className={`${styles.td} ${styles.tdActions}`} onClick={e => e.stopPropagation()}>
                       {onEdit && (
@@ -347,7 +321,7 @@ export default function SPCDataTable({
                         className={`${styles.deleteBtn} ${isConfirm ? styles.deleteBtnConfirm : ''}`}
                         onClick={() => handleDeleteRow(d.ID)}
                         disabled={isDeleting}
-                        title={isConfirm ? 'Click again to confirm delete' : 'Delete row'}
+                        title={isConfirm ? 'Click again to confirm' : 'Delete row'}
                       >
                         {isDeleting ? '…' : isConfirm ? '⚠ Confirm' : 'Delete'}
                       </button>
@@ -389,66 +363,54 @@ export default function SPCDataTable({
             {insertError && <span className={styles.insertPanelError}>{insertError}</span>}
           </div>
           <div className={styles.insertPanelFields}>
-
             <div className={styles.insertField}>
               <label className={styles.insertLabel}>DateTime</label>
               <input type="datetime-local" className={styles.insertInput}
                 value={draft.dateTime}
                 onChange={e => setDraft(p => ({ ...p, dateTime: e.target.value }))} />
             </div>
-
             <div className={styles.insertField}>
-              <label className={styles.insertLabel}>LotMO</label>
+              <label className={styles.insertLabel}>Lot / MO</label>
               <input type="text" placeholder="LotMO" className={styles.insertInput}
                 value={draft.lotMO}
                 onChange={e => setDraft(p => ({ ...p, lotMO: e.target.value }))} />
             </div>
-
             <div className={styles.insertField} style={{ maxWidth: 80 }}>
               <label className={styles.insertLabel}>Shift</label>
-              <select className={styles.insertInput}
-                value={draft.shift}
+              <select className={styles.insertInput} value={draft.shift}
                 onChange={e => setDraft(p => ({ ...p, shift: e.target.value }))}>
                 <option value="A">A</option>
                 <option value="B">B</option>
                 <option value="C">C</option>
               </select>
             </div>
-
-            {(['x1', 'x2', 'x3', 'x4', 'x5'] as const).map((k, i) => (
+            {(['x1','x2','x3','x4','x5'] as const).map((k, i) => (
               <div key={k} className={styles.insertField} style={{ maxWidth: 90 }}>
                 <label className={styles.insertLabel}>X{i + 1}</label>
-                <input type="number" step="any" placeholder="0.0000"
+                <input type="number" step="0.0001" placeholder="0.0000"
                   className={`${styles.insertInput} ${styles.insertInputNum}`}
                   value={draft[k]}
                   onChange={e => setDraft(p => ({ ...p, [k]: e.target.value }))} />
               </div>
             ))}
-
             <div className={styles.insertField} style={{ maxWidth: 90 }}>
-              <label className={styles.insertLabel}>{isXBar ? 'X̄ Avg' : 'R Range'}</label>
+              <label className={styles.insertLabel}>{isXBar ? 'X̄ Avg' : 'R'}</label>
               <div className={styles.insertPreview}>
                 {draftParsed.every(v => Number.isFinite(v))
                   ? isXBar
-                    ? (draftParsed.reduce((a, b) => a + b, 0) / 5).toFixed(4)
+                    ? (draftParsed.reduce((a,b) => a+b,0) / 5).toFixed(4)
                     : (Math.max(...draftParsed) - Math.min(...draftParsed)).toFixed(4)
                   : '—'
                 }
               </div>
             </div>
-
             <div className={styles.insertField} style={{ justifyContent: 'flex-end' }}>
               <label className={styles.insertLabel}>&nbsp;</label>
-              <button
-                className={styles.saveInsertBtn}
-                onClick={handleInsert}
-                disabled={inserting || !draftValid}
-                title={!draftValid ? 'Fill in all fields first' : 'Save new row'}
-              >
+              <button className={styles.saveInsertBtn} onClick={handleInsert}
+                disabled={inserting || !draftValid}>
                 {inserting ? 'Saving…' : 'Save'}
               </button>
             </div>
-
           </div>
         </div>
       )}

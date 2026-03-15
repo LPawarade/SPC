@@ -2,18 +2,17 @@
 
 // ============================================================
 // InlinePage.tsx — SPC System / Inline Dashboard
-// Main component: state, data fetching, filter handlers, render
 // ============================================================
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Settings, Database, RefreshCw } from 'lucide-react'
 import {
-  LineChart, Line, YAxis, XAxis, CartesianGrid,
+  LineChart, Line, Area, YAxis, XAxis, CartesianGrid,
   Tooltip, ReferenceLine, ResponsiveContainer,
 } from 'recharts'
 
-import ThemeToggle from '../components/ThemeToggle'
+import ThemeToggle  from '../components/ThemeToggle'
 import { useTheme } from '../context/ThemeContext'
 import {
   fetchModels, fetchProcesses, fetchParameters, fetchMachines,
@@ -25,6 +24,8 @@ import type {
 } from '../lib/spcTypes'
 
 import EditModal    from './EditModal'
+import FilterSelect from './FilterSelect'
+import DateInput    from './DateInput'
 import { SkeletonSpecSection, SkeletonChartSection } from './SkeletonDashboard'
 import {
   clearCookie, getToken,
@@ -38,7 +39,7 @@ import specStyles   from './styles/spec.module.css'
 import chartStyles  from './styles/chart.module.css'
 import SPCDataTable from './SPCDataTable'
 
-// ── Local sub-components (chart-only, no external deps needed) ────────────
+// ── Local sub-components ──────────────────────────────────────────────────
 
 interface DotRendererProps {
   cx?:       number
@@ -55,67 +56,143 @@ function DotRenderer({ cx, cy, payload, spec, valueKey, isAdmin, onClick }: DotR
   const status: SPCStatus = valueKey === 'avg'
     ? getXBarStatus(payload.Avg, spec)
     : getRStatus(payload.r, spec)
-  const color = status === 'ooc' ? '#cf1322' : status === 'warn' ? '#f59e0b' : '#34d680'
+
+  const cfg = {
+    ooc:  { fill: '#dc2626', r: 6,   pulse: true  },
+    warn: { fill: '#d97706', r: 4.5, pulse: false },
+    ok:   { fill: '#059669', r: 4,   pulse: false },
+  }[status]
+
+  const style = isAdmin ? { cursor: 'pointer' } : undefined
+  const onClick_ = () => { if (isAdmin) onClick?.(payload) }
+
   return (
-    <circle
-      cx={cx} cy={cy} r={status === 'ooc' ? 6 : 4}
-      fill={color} stroke="#fff" strokeWidth={1.5}
-      style={isAdmin ? { cursor: 'pointer' } : undefined}
-      onClick={() => { if (isAdmin) onClick?.(payload) }}
-    />
+    <g style={style} onClick={onClick_}>
+      {/* Outer pulse ring — OOC only */}
+      {cfg.pulse && (
+        <circle cx={cx} cy={cy} r={cfg.r + 5}
+          fill="none" stroke={cfg.fill} strokeWidth={1}
+          strokeOpacity={0.35}
+        />
+      )}
+      {/* Glow halo */}
+      <circle cx={cx} cy={cy} r={cfg.r + 3}
+        fill={cfg.fill} fillOpacity={status === 'ooc' ? 0.18 : 0.10}
+      />
+      {/* Main dot */}
+      <circle cx={cx} cy={cy} r={cfg.r}
+        fill={cfg.fill} stroke="#fff" strokeWidth={1.5}
+      />
+    </g>
   )
 }
 
 interface TooltipEntry { payload: ChartDataPoint }
+
+// ── XBarTooltip — redesigned to match screenshot ─────────────────────────
 interface TooltipProps {
   active?:  boolean
   payload?: TooltipEntry[]
   spec?:    InlineSpec
 }
 
-function LegendDot({ color, label, solid }: { color: string; label: string; solid?: boolean }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <span style={{
-        display: 'inline-block', width: 20, height: 0,
-        borderTop: solid ? `3px solid ${color}` : `2px dashed ${color}`,
-        opacity: 0.9,
-      }} />
-      <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'var(--font-mono,monospace)' }}>
-        {label}
-      </span>
-    </div>
-  )
-}
-
 function XBarTooltip({ active, payload, spec }: TooltipProps) {
   if (!active || !payload?.length || !spec) return null
-  const d = payload[0].payload
+  const d      = payload[0].payload
+  const status = getXBarStatus(d.Avg, spec)
+  const isOOC  = status === 'ooc'
+  const isWarn = status === 'warn'
+
+  const warningMsg =
+    d.Avg > spec.MaxVal ? `▲ Exceeds USL ${spec.MaxVal.toFixed(3)}`
+    : d.Avg < spec.MinVal ? `▼ Below LSL ${spec.MinVal.toFixed(3)}`
+    : d.Avg > spec.UCL   ? `▲ Above UCL ${spec.UCL.toFixed(3)}`
+    : d.Avg < spec.LCL   ? `▼ Below LCL ${spec.LCL.toFixed(3)}`
+    : null
+
   return (
     <div style={{
-      background: 'var(--bg-elevated)', border: '1px solid var(--border)',
-      borderRadius: 8, padding: '10px 14px', fontSize: 12,
-      boxShadow: 'var(--shadow-card)', fontFamily: 'var(--font-mono,monospace)',
+      background: 'var(--surface-0)',
+      border: `1px solid ${isOOC ? '#fca5a5' : 'var(--border-default)'}`,
+      borderRadius: 8,
+      padding: '10px 14px',
+      fontSize: 12,
+      boxShadow: '0 8px 24px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.07)',
+      fontFamily: 'var(--font-mono)',
+      minWidth: 200,
+      position: 'relative',
     }}>
-      <div style={{ color: 'var(--text-secondary)', marginBottom: 6 }}>{d.label}</div>
-      <div style={{ color: 'var(--text-muted)', marginBottom: 4 }}>
-        LotMO: {d.LotMO} · Shift {d.Shift}
-      </div>
-      {([1, 2, 3, 4, 5] as const).map(i => (
-        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
-          <span style={{ color: 'var(--text-secondary)' }}>X{i}</span>
-          <span style={{ color: 'var(--text-primary)' }}>
-            {(d[`X${i}` as keyof ChartDataPoint] as number).toFixed(4)}
-          </span>
+      {/* OOC / WARN Badge */}
+      {(isOOC || isWarn) && (
+        <div style={{
+          background: isOOC ? '#dc2626' : '#d97706',
+          color: '#fff',
+          fontSize: 9,
+          fontWeight: 800,
+          letterSpacing: '.12em',
+          padding: '2px 7px',
+          borderRadius: 4,
+          display: 'inline-block',
+          marginBottom: 7,
+          textTransform: 'uppercase',
+        }}>
+          {isOOC ? 'OOC' : 'WARN'}
         </div>
-      ))}
+      )}
+
+      {/* Date / time label */}
       <div style={{
-        borderTop: '1px solid var(--divider)', marginTop: 6, paddingTop: 6,
-        display: 'flex', justifyContent: 'space-between', gap: 16,
+        fontWeight: 700,
+        fontSize: 12,
+        color: 'var(--text-700)',
+        marginBottom: 2,
+        letterSpacing: '.01em',
       }}>
-        <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>X̄ Avg</span>
-        <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{d.Avg.toFixed(4)}</span>
+        {d.label}
       </div>
+
+      {/* Lot · Shift */}
+      <div style={{
+        fontSize: 10,
+        color: 'var(--text-400)',
+        marginBottom: 10,
+        letterSpacing: '.02em',
+      }}>
+        {d.LotMO} · Shift {d.Shift}
+      </div>
+
+      {/* X̄ Avg — large value */}
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'baseline',
+        marginBottom: warningMsg ? 6 : 0,
+      }}>
+        <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>
+          X Avg
+        </span>
+        <span style={{
+          fontSize: 22,
+          fontWeight: 800,
+          fontVariantNumeric: 'tabular-nums',
+          color: isOOC ? '#dc2626' : isWarn ? '#d97706' : 'var(--accent-600)',
+          letterSpacing: '-.01em',
+        }}>
+          {d.Avg.toFixed(4)}
+        </span>
+      </div>
+
+      {/* Warning message */}
+      {warningMsg && (
+        <div style={{
+          fontSize: 10,
+          color: isOOC ? '#dc2626' : '#d97706',
+          fontWeight: 700,
+          letterSpacing: '.01em',
+        }}>
+          {warningMsg}
+        </div>
+      )}
     </div>
   )
 }
@@ -125,25 +202,73 @@ function RTooltip({ active, payload }: TooltipProps) {
   const d = payload[0].payload
   return (
     <div style={{
-      background: 'var(--bg-elevated)', border: '1px solid var(--border)',
-      borderRadius: 8, padding: '10px 14px', fontSize: 12,
-      boxShadow: 'var(--shadow-card)', fontFamily: 'var(--font-mono,monospace)',
+      background: 'var(--surface-0)',
+      border: '1px solid var(--border-default)',
+      borderRadius: 8,
+      padding: '12px 16px',
+      fontSize: 12,
+      boxShadow: '0 8px 24px rgba(0,0,0,.12), 0 2px 6px rgba(0,0,0,.06)',
+      fontFamily: 'var(--font-mono)',
+      minWidth: 160,
     }}>
-      <div style={{ color: 'var(--text-secondary)', marginBottom: 6 }}>{d.label}</div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
-        <span style={{ color: 'var(--text-secondary)' }}>R (Range)</span>
-        <span style={{ color: 'var(--success)', fontWeight: 700 }}>{d.r.toFixed(4)}</span>
+      <div style={{
+        fontWeight: 700, fontSize: 11,
+        color: 'var(--text-700)', marginBottom: 8,
+      }}>{d.label}</div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ fontSize: 11, color: 'var(--text-400)' }}>R Range</span>
+        <span style={{
+          color: '#059669', fontWeight: 800,
+          fontVariantNumeric: 'tabular-nums', fontSize: 14,
+        }}>
+          {d.r.toFixed(4)}
+        </span>
       </div>
-      <div style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 4 }}>
+      <div style={{ color: 'var(--text-300)', fontSize: 10, marginTop: 6 }}>
         max − min of X1–X5
       </div>
     </div>
   )
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MAIN COMPONENT
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Legend component — grouped style matching screenshot ──────────────────
+interface LegendGroupProps {
+  items: { color: string; label: string; dashed?: boolean; solid?: boolean }[]
+}
+
+function LegendGroup({ items }: LegendGroupProps) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+      {items.map((item, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <span style={{
+            display: 'inline-block',
+            width: 24,
+            height: 0,
+            borderTop: item.solid
+              ? `2.5px solid ${item.color}`
+              : `2px dashed ${item.color}`,
+            flexShrink: 0,
+            opacity: 0.9,
+          }} />
+          <span style={{
+            fontSize: 10,
+            color: 'var(--text-500)',
+            fontFamily: 'var(--font-mono)',
+            letterSpacing: '.04em',
+            whiteSpace: 'nowrap',
+            fontWeight: 600,
+          }}>
+            {item.label}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+
+// ── Main Component ────────────────────────────────────────────────────────
 export default function InlinePage() {
   const router       = useRouter()
   const pathname     = usePathname()
@@ -151,22 +276,22 @@ export default function InlinePage() {
   const { theme }    = useTheme()
   const colors       = useChartColors(theme)
 
-  // ── Auth ─────────────────────────────────────────────────────────────────
+  // Auth
   const [role,  setRole]  = useState('')
   const [user,  setUser]  = useState('')
   const [ready, setReady] = useState(false)
 
-  // ── Dropdown options ──────────────────────────────────────────────────────
+  // Dropdown options
   const [models,     setModels]     = useState<ModelOption[]>([])
   const [processes,  setProcesses]  = useState<ProcessOption[]>([])
   const [parameters, setParameters] = useState<ParameterOption[]>([])
   const [machines,   setMachines]   = useState<MachineOption[]>([])
   const [shifts,     setShifts]     = useState<string[]>([])
 
-  // ── Filters — init จาก URL params ────────────────────────────────────────
+  // Filters
   const [filters, setFilters] = useState<InlineFilters>(() => paramsToFilters(searchParams))
 
-  // ── Data state ────────────────────────────────────────────────────────────
+  // Data
   const [spec,    setSpec]    = useState<InlineSpec | null>(null)
   const [rawData, setRawData] = useState<RawDataPoint[]>([])
   const [isReal,  setIsReal]  = useState(false)
@@ -174,15 +299,37 @@ export default function InlinePage() {
   const [error,   setError]   = useState<string | null>(null)
   const [applied, setApplied] = useState(false)
 
-  // ── UI state ──────────────────────────────────────────────────────────────
+  // UI
   const [editPoint,     setEditPoint]     = useState<ChartDataPoint | null>(null)
   const [showXBarTable, setShowXBarTable] = useState(false)
   const [showRTable,    setShowRTable]    = useState(false)
 
   const abortRef     = useRef<AbortController | null>(null)
-  const didAutoApply = useRef(false)   // กัน auto-apply ซ้ำ
+  const didAutoApply = useRef(false)
 
-  // ── Auth check ────────────────────────────────────────────────────────────
+  // ── SelectOption arrays ───────────────────────────────────────────────
+  const modelOptions = useMemo(() =>
+    models.map(m => ({ value: String(m.FullModelID), label: m.FullModelName })),
+    [models],
+  )
+  const processOptions = useMemo(() =>
+    processes.map(p => ({ value: p.ProcessName, label: p.ProcessName })),
+    [processes],
+  )
+  const paramOptions = useMemo(() =>
+    parameters.map(p => ({ value: p.Parameter, label: p.Parameter })),
+    [parameters],
+  )
+  const machineOptions = useMemo(() =>
+    machines.map(m => ({ value: m.Machine, label: m.Machine })),
+    [machines],
+  )
+  const shiftOptions = useMemo(() => [
+    { value: '', label: 'All Shifts' },
+    ...shifts.map(s => ({ value: s, label: `Shift ${s}` })),
+  ], [shifts])
+
+  // ── Auth check ────────────────────────────────────────────────────────
   useEffect(() => {
     const storedRole = sessionStorage.getItem('spc_role') ?? ''
     const storedUser = sessionStorage.getItem('spc_user') ?? ''
@@ -190,8 +337,7 @@ export default function InlinePage() {
     setRole(storedRole); setUser(storedUser); setReady(true)
   }, [router])
 
-  // ── Sync filters → URL ────────────────────────────────────────────────────
-  // ใช้ replace (ไม่ push) เพื่อไม่สร้าง history entry ใหม่ทุกครั้งที่กรอก
+  // ── Sync filters → URL ────────────────────────────────────────────────
   useEffect(() => {
     if (!ready) return
     const params = filtersToParams(filters)
@@ -199,14 +345,13 @@ export default function InlinePage() {
     router.replace(newUrl, { scroll: false })
   }, [filters, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Load models ───────────────────────────────────────────────────────────
+  // ── Load models ───────────────────────────────────────────────────────
   useEffect(() => {
     if (!ready) return
     fetchModels().then(setModels).catch(console.error)
   }, [ready])
 
-  // ── Rehydrate dropdowns หลัง refresh ─────────────────────────────────────
-  // ทำงานหลัง models โหลดเสร็จ เพื่อให้ dropdown มี options ก่อน render
+  // ── Rehydrate dropdowns after refresh ────────────────────────────────
   useEffect(() => {
     if (!ready || !filters.modelId || models.length === 0) return
 
@@ -228,7 +373,6 @@ export default function InlinePage() {
           setShifts(sh)
         }
 
-        // Auto-apply ครั้งแรกถ้า URL มีข้อมูลครบ
         if (!didAutoApply.current && filters.specId && filters.startDate && filters.endDate) {
           didAutoApply.current = true
           setTimeout(() => applyFilters(filters), 0)
@@ -241,7 +385,7 @@ export default function InlinePage() {
     rehydrate()
   }, [ready, models]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── applyFilters — รับ filters ตรงๆ ป้องกัน stale closure ────────────────
+  // ── applyFilters ──────────────────────────────────────────────────────
   const applyFilters = useCallback(async (f: InlineFilters) => {
     const { specId, startDate, endDate } = f
     if (!specId || !startDate || !endDate) {
@@ -271,8 +415,7 @@ export default function InlinePage() {
 
   const handleApply = useCallback(() => applyFilters(filters), [applyFilters, filters])
 
-  // ── refetchData — หลัง mutation (insert/edit/delete) ─────────────────────
-  // ไม่ reset applied/spec ก่อน → UI ไม่ flash
+  // ── refetchData ───────────────────────────────────────────────────────
   const refetchData = useCallback(async () => {
     const { specId, startDate, endDate } = filters
     if (!specId || !startDate || !endDate) return
@@ -289,14 +432,16 @@ export default function InlinePage() {
     }
   }, [filters, isReal])
 
-  // ── Filter change handlers ────────────────────────────────────────────────
-  const handleModelChange = useCallback(async (modelId: number, modelName: string) => {
+  // ── Filter change handlers ────────────────────────────────────────────
+  const handleModelChange = useCallback(async (val: string) => {
+    const modelId   = parseInt(val)
+    const modelName = models.find(m => m.FullModelID === modelId)?.FullModelName ?? ''
     setFilters({ modelId, modelName })
     setProcesses([]); setParameters([]); setMachines([]); setShifts([])
     if (!modelId) return
     const data = await fetchProcesses(modelId).catch(() => [] as ProcessOption[])
     setProcesses(data)
-  }, [])
+  }, [models])
 
   const handleProcessChange = useCallback(async (processName: string) => {
     setFilters(p => ({ ...p, processName, parameter: undefined, machine: undefined, specId: undefined }))
@@ -336,7 +481,6 @@ export default function InlinePage() {
 
   const handleToggleReal = useCallback(() => setIsReal(p => !p), [])
 
-  // Re-fetch เมื่อ toggle real/fake
   useEffect(() => {
     if (applied) handleApply()
   }, [isReal]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -355,17 +499,16 @@ export default function InlinePage() {
     }
   }, [router])
 
-  // ── Mutation callbacks ────────────────────────────────────────────────────
+  // ── Mutation callbacks ────────────────────────────────────────────────
   const handleEditSaved   = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
   const handleDeleteRow   = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
   const handleInsertedRow = useCallback(() => { refetchData() }, [refetchData])
-
-  const handleDotClick = useCallback((point: ChartDataPoint) => {
+  const handleDotClick    = useCallback((point: ChartDataPoint) => {
     if (role !== 'admin' || isReal) return
     setEditPoint(point)
   }, [role, isReal])
 
-  // ── Derived chart data ────────────────────────────────────────────────────
+  // ── Derived chart data ────────────────────────────────────────────────
   const chartData  = useMemo(() => rawData.map(toChartPoint), [rawData])
   const cpk        = useMemo(() => spec ? computeCpk(chartData, spec) : null, [chartData, spec])
   const avgValue   = useMemo(
@@ -379,18 +522,18 @@ export default function InlinePage() {
     const allY = chartData.map(d => d.Avg)
     const minY = Math.min(spec.MinVal, spec.LCL, ...allY)
     const maxY = Math.max(spec.MaxVal, spec.UCL, ...allY)
-    const pad  = (maxY - minY) * 0.1 || 1
+    const pad  = (maxY - minY) * 0.04 || 0.5
     return [minY - pad, maxY + pad]
   }, [spec, chartData])
   const rDomain = useMemo((): [number, number] => {
     if (!spec || chartData.length === 0) return [0, 1]
     const maxR = Math.max(spec.R_UCL, ...chartData.map(d => d.r))
-    return [0, maxR * 1.25 || 1]
+    return [0, maxR * 1.15 || 1]
   }, [spec, chartData])
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0
 
   const initials    = user ? user.slice(0, 2).toUpperCase() : '??'
-  const showSkeleton = !applied || loading   // true = แสดง skeleton แทนเนื้อหา
+  const showSkeleton = !applied || loading
 
   if (!ready) return null
 
@@ -438,109 +581,83 @@ export default function InlinePage() {
         {/* ── Filter section ── */}
         <section className={filterStyles.filterSection}>
           <div className={filterStyles.filterGrid}>
+
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Model Name</label>
-              <select
-                className={filterStyles.filterSelect}
-                value={filters.modelId ?? ''}
-                onChange={e => {
-                  const id = parseInt(e.target.value)
-                  handleModelChange(id, models.find(m => m.FullModelID === id)?.FullModelName ?? '')
-                }}
-              >
-                <option value="">— Select —</option>
-                {models.map(m => (
-                  <option key={m.FullModelID} value={m.FullModelID}>{m.FullModelName}</option>
-                ))}
-              </select>
+              <FilterSelect
+                value={String(filters.modelId ?? '')}
+                options={modelOptions}
+                placeholder="— Select —"
+                onChange={handleModelChange}
+              />
             </div>
 
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Process</label>
-              <select
-                className={filterStyles.filterSelect}
+              <FilterSelect
                 value={filters.processName ?? ''}
+                options={processOptions}
+                placeholder="— Select —"
                 disabled={!filters.modelId}
-                onChange={e => handleProcessChange(e.target.value)}
-              >
-                <option value="">— Select —</option>
-                {processes.map(p => (
-                  <option key={p.ProcessID} value={p.ProcessName}>{p.ProcessName}</option>
-                ))}
-              </select>
+                onChange={handleProcessChange}
+              />
             </div>
 
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Parameter</label>
-              <select
-                className={filterStyles.filterSelect}
+              <FilterSelect
                 value={filters.parameter ?? ''}
+                options={paramOptions}
+                placeholder="— Select —"
                 disabled={!filters.processName}
-                onChange={e => handleParameterChange(e.target.value)}
-              >
-                <option value="">— Select —</option>
-                {parameters.map(p => (
-                  <option key={`${p.ProcessID}-${p.Parameter}`} value={p.Parameter}>
-                    {p.Parameter}
-                  </option>
-                ))}
-              </select>
+                onChange={handleParameterChange}
+              />
             </div>
 
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Machine</label>
-              <select
-                className={filterStyles.filterSelect}
+              <FilterSelect
                 value={filters.machine ?? ''}
+                options={machineOptions}
+                placeholder="— Select —"
                 disabled={!filters.parameter}
-                onChange={e => handleMachineChange(e.target.value)}
-              >
-                <option value="">— Select —</option>
-                {machines.map(m => (
-                  <option key={m.ProcessID} value={m.Machine}>{m.Machine}</option>
-                ))}
-              </select>
+                onChange={handleMachineChange}
+              />
             </div>
 
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Start Date</label>
-              <input
-                type="date"
-                className={filterStyles.filterInput}
+              <DateInput
                 value={filters.startDate ?? ''}
-                onChange={e => {
-                  setFilters(p => ({ ...p, startDate: e.target.value }))
-                  if (filters.specId && e.target.value && filters.endDate)
-                    loadShifts(filters.specId, e.target.value, filters.endDate)
+                onChange={val => {
+                  setFilters(p => ({ ...p, startDate: val }))
+                  if (filters.specId && val && filters.endDate)
+                    loadShifts(filters.specId, val, filters.endDate)
                 }}
               />
             </div>
 
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>End Date</label>
-              <input
-                type="date"
-                className={filterStyles.filterInput}
+              <DateInput
                 value={filters.endDate ?? ''}
-                onChange={e => {
-                  setFilters(p => ({ ...p, endDate: e.target.value }))
-                  if (filters.specId && filters.startDate && e.target.value)
-                    loadShifts(filters.specId, filters.startDate, e.target.value)
+                onChange={val => {
+                  setFilters(p => ({ ...p, endDate: val }))
+                  if (filters.specId && filters.startDate && val)
+                    loadShifts(filters.specId, filters.startDate, val)
                 }}
               />
             </div>
 
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Shift</label>
-              <select
-                className={filterStyles.filterSelect}
+              <FilterSelect
                 value={filters.shift ?? ''}
-                onChange={e => setFilters(p => ({ ...p, shift: e.target.value }))}
-              >
-                <option value="">All Shifts</option>
-                {shifts.map(s => <option key={s} value={s}>Shift {s}</option>)}
-              </select>
+                options={shiftOptions}
+                onChange={val => setFilters(p => ({ ...p, shift: val }))}
+              />
             </div>
+
           </div>
 
           <div className={filterStyles.filterActions}>
@@ -560,86 +677,107 @@ export default function InlinePage() {
           {error && <p className={filterStyles.errorMsg}>{error}</p>}
         </section>
 
-        {/* ── Spec + KPI ────────────────────────────────────────────────────
-            skeleton เมื่อยังไม่มีข้อมูล / loading
-            ข้อมูลจริงเมื่อ applied && spec
-        ── */}
+        {/* ── Spec + KPI ── */}
         {showSkeleton && !error
           ? <SkeletonSpecSection />
           : applied && spec && (
             <section className={specStyles.specSection}>
+              {/* ── Spec card ── */}
               <div className={specStyles.specCard}>
                 <div className={specStyles.specCardHeader}>
-                  <span className={specStyles.specCardTitle}>Drawing Space</span>
+                  <span className={specStyles.specCardTitle}>Drawing Spec</span>
                   <span className={specStyles.specCardMeta}>{spec.Frequency}</span>
                 </div>
+
                 <div className={specStyles.specCardProcess}>
                   <span className={specStyles.specProcessName}>
                     {filters.processName} — {filters.parameter}
                   </span>
                   <span className={specStyles.specMachine}>{filters.machine}</span>
                 </div>
+
+                {/* 3×2 limits grid */}
                 <div className={specStyles.specLimitsTable}>
                   {[
-                    { l: 'UCL', lv: spec.UCL,    lc: 'var(--warning, #f59e0b)', r: 'MAX (USL)', rv: spec.MaxVal, rc: 'var(--error-text)' },
-                    { l: 'CL',  lv: spec.CL,     lc: 'var(--accent)',            r: 'AVG (NOM)', rv: spec.AvgVal, rc: 'var(--accent)' },
-                    { l: 'LCL', lv: spec.LCL,    lc: 'var(--warning, #f59e0b)', r: 'MIN (LSL)', rv: spec.MinVal, rc: 'var(--error-text)' },
-                  ].map(row => (
-                    <div key={row.l} className={specStyles.specLimitsRow}>
-                      <div className={specStyles.specCell}>
-                        <span className={specStyles.specCellLabel}>{row.l}</span>
-                        <span className={specStyles.specCellValue} style={{ color: row.lc }}>
-                          {row.lv.toFixed(3)}
-                        </span>
-                      </div>
-                      <div className={specStyles.specDivider} />
-                      <div className={specStyles.specCell}>
-                        <span className={specStyles.specCellLabel}>{row.r}</span>
-                        <span className={specStyles.specCellValue} style={{ color: row.rc }}>
-                          {row.rv.toFixed(3)}
-                        </span>
-                      </div>
+                    { label: 'UCL',      value: spec.UCL,    color: '#b45309'            },
+                    { label: 'CL',       value: spec.CL,     color: 'var(--accent-700)'  },
+                    { label: 'LCL',      value: spec.LCL,    color: '#b45309'            },
+                    { label: 'MAX (USL)',value: spec.MaxVal,  color: '#be123c'            },
+                    { label: 'AVG (NOM)',value: spec.AvgVal,  color: 'var(--accent-700)'  },
+                    { label: 'MIN (LSL)',value: spec.MinVal,  color: '#be123c'            },
+                  ].map(cell => (
+                    <div key={cell.label} className={specStyles.specCell}>
+                      <span className={specStyles.specCellLabel}>{cell.label}</span>
+                      <span className={specStyles.specCellValue} style={{ color: cell.color }}>
+                        {cell.value.toFixed(3)}
+                      </span>
                     </div>
                   ))}
-                  <div className={specStyles.specUnit}>{spec.Unit}</div>
                 </div>
+
+                <div className={specStyles.specUnit}>{spec.Unit}</div>
+
                 <div className={specStyles.specSampling}>
                   <span className={specStyles.specSamplingLabel}>Sampling</span>
                   <span className={specStyles.specSamplingValue}>{spec.Frequency}</span>
                 </div>
               </div>
 
+              {/* ── KPI column ── */}
               <div className={specStyles.specCardSide}>
-                <div className={`${specStyles.specCard} ${specStyles.specCardKpi}`}>
-                  <span className={specStyles.kpiLabel}>Cpk</span>
+                {/* Cpk */}
+                <div className={[
+                  specStyles.specCard,
+                  specStyles.specCardKpi,
+                  cpk == null  ? specStyles.kpiDefault
+                  : cpk >= 1.33 ? specStyles.kpiCapable
+                  : cpk >= 1.00 ? specStyles.kpiMarginal
+                  : specStyles.kpiNotCap,
+                ].join(' ')}
+                  style={{
+                    '--kpi-bg': cpk == null  ? 'transparent'
+                      : cpk >= 1.33 ? 'rgba(5,150,105,.06)'
+                      : cpk >= 1.00 ? 'rgba(217,119,6,.06)'
+                      : 'rgba(220,38,38,.06)',
+                  } as React.CSSProperties}
+                >
+                  <span className={specStyles.kpiLabel}>Cpk Index</span>
                   <span className={specStyles.kpiValue} style={{
-                    color: cpk == null   ? 'var(--text-muted)'
-                         : cpk >= 1.33  ? 'var(--success)'
-                         : cpk >= 1.00  ? 'var(--warning, #f59e0b)'
-                         : 'var(--error-text)',
+                    color: cpk == null  ? 'var(--text-400)'
+                         : cpk >= 1.33 ? '#059669'
+                         : cpk >= 1.00 ? '#d97706'
+                         : '#dc2626',
                   }}>
                     {cpk != null ? cpk.toFixed(3) : '—'}
                   </span>
-                  <span className={specStyles.kpiSub}>
-                    {cpk == null ? '' : cpk >= 1.33 ? '✓ Capable' : cpk >= 1.00 ? '△ Marginal' : '✕ Not Capable'}
+                  <span className={specStyles.kpiSub} style={{
+                    color: cpk == null  ? 'var(--text-300)'
+                         : cpk >= 1.33 ? '#059669'
+                         : cpk >= 1.00 ? '#d97706'
+                         : '#dc2626',
+                  }}>
+                    {cpk == null ? 'No data' : cpk >= 1.33 ? '✓ Capable' : cpk >= 1.00 ? '△ Marginal' : '✕ Not Capable'}
                   </span>
                 </div>
-                <div className={`${specStyles.specCard} ${specStyles.specCardKpi}`}>
-                  <span className={specStyles.kpiLabel}>X̄̄ Average</span>
-                  <span className={specStyles.kpiValue} style={{ color: 'var(--accent)' }}>
+
+                {/* X̄ Average */}
+                <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${specStyles.kpiDefault}`}
+                  style={{ '--kpi-bg': 'rgba(26,86,219,.05)' } as React.CSSProperties}
+                >
+                  <span className={specStyles.kpiLabel}>X̄ Average</span>
+                  <span className={specStyles.kpiValue} style={{ color: 'var(--accent-700)' }}>
                     {avgValue != null ? avgValue.toFixed(4) : '—'}
                   </span>
-                  <span className={specStyles.kpiSub}>{spec.Unit} · {chartData.length} subgroups</span>
+                  <span className={specStyles.kpiSub} style={{ color: 'var(--text-400)' }}>
+                    {spec.Unit} · {chartData.length} pts
+                  </span>
                 </div>
               </div>
             </section>
           )
         }
 
-        {/* ── Charts ────────────────────────────────────────────────────────
-            skeleton เมื่อยังไม่มีข้อมูล / loading
-            ข้อมูลจริงเมื่อ applied && spec && data
-        ── */}
+        {/* ── Charts ── */}
         {showSkeleton && !error
           ? <SkeletonChartSection />
           : applied && spec && chartData.length > 0 && (
@@ -648,25 +786,28 @@ export default function InlinePage() {
                 <p className={chartStyles.adminHint}>Click on any data point to edit X1–X5 values</p>
               )}
 
-              {/* X-Bar chart */}
+              {/* ── X-Bar Chart ── */}
               <div className={chartStyles.chartCard}>
                 <div className={chartStyles.chartHeader}>
-                  <h3 className={chartStyles.chartTitle}>X-Bar Chart</h3>
+                  <h3 className={chartStyles.chartTitle}>X-Bar Control Chart</h3>
+
+                  {/* ── Legend — grouped style matching screenshot ── */}
                   <div className={chartStyles.chartLegend}>
-                    <LegendDot color={colors.error}   label={`USL ${spec.MaxVal.toFixed(2)}`} />
-                    <LegendDot color={colors.error}   label={`LSL ${spec.MinVal.toFixed(2)}`} />
-                    <LegendDot color={colors.warning} label={`UCL ${spec.UCL.toFixed(2)}`} />
-                    <LegendDot color={colors.warning} label={`LCL ${spec.LCL.toFixed(2)}`} />
-                    <LegendDot color={colors.cl}      label={`CL ${spec.CL.toFixed(2)}`} solid />
+                    <LegendGroup items={[
+                      { color: colors.error,   label: 'USL/LSL',                dashed: true },
+                      { color: colors.warning, label: 'UCL/LCL',                dashed: true },
+                      { color: colors.cl,      label: `CL ${spec.CL.toFixed(3)}`, solid: true  },
+                    ]} />
                     <button
                       className={chartStyles.tableToggleBtn}
                       onClick={() => setShowXBarTable(p => !p)}
                       aria-pressed={showXBarTable}
                     >
-                      {showXBarTable ? '📈 Chart' : '📋 Table'}
+                      {showXBarTable ? 'Chart' : 'Table'}
                     </button>
                   </div>
                 </div>
+
                 {showXBarTable ? (
                   <SPCDataTable
                     data={chartData} spec={spec} specId={filters.specId!} mode="xbar"
@@ -678,22 +819,66 @@ export default function InlinePage() {
                 ) : (
                   <div className={chartStyles.chartWrap}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={chartData} margin={{ top: 16, right: 32, left: 8, bottom: 80 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke={colors.grid} vertical={false} />
-                        <XAxis dataKey="label" stroke={colors.axis}
-                          tick={{ fontSize: 10, dy: 12, dx: 16 }}
-                          tickLine={false} axisLine={{ stroke: colors.axis }}
-                          angle={40} textAnchor="start" interval={tickInterval} height={80} />
-                        <YAxis domain={xBarDomain} stroke={colors.axis} tick={{ fontSize: 11 }}
-                          tickLine={false} axisLine={false}
-                          tickFormatter={(v: number) => v.toFixed(2)} />
-                        <Tooltip content={<XBarTooltip spec={spec} />} />
-                        <ReferenceLine y={spec.MaxVal} stroke={colors.error}   strokeDasharray="5 3" strokeWidth={1.5} />
-                        <ReferenceLine y={spec.MinVal} stroke={colors.error}   strokeDasharray="5 3" strokeWidth={1.5} />
-                        <ReferenceLine y={spec.UCL}    stroke={colors.warning} strokeDasharray="4 3" strokeWidth={1.5} />
-                        <ReferenceLine y={spec.LCL}    stroke={colors.warning} strokeDasharray="4 3" strokeWidth={1.5} />
-                        <ReferenceLine y={spec.CL}     stroke={colors.cl}                            strokeWidth={1.5} />
-                        <Line type="monotone" dataKey="Avg" stroke={colors.accent} strokeWidth={2}
+                      <LineChart data={chartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
+                        <defs>
+                          <linearGradient id="xbarGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%"   stopColor={colors.accent} stopOpacity={0.15}/>
+                            <stop offset="100%" stopColor={colors.accent} stopOpacity={0}/>
+                          </linearGradient>
+                        </defs>
+
+                        <CartesianGrid stroke={colors.grid} vertical={false} strokeDasharray="0"/>
+
+                        {/* ── X Axis — date-style labels like in screenshot ── */}
+                        <XAxis
+                          dataKey="label"
+                          stroke={colors.axis}
+                          tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }}
+                          tickLine={false}
+                          axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }}
+                          angle={40}
+                          textAnchor="start"
+                          interval={tickInterval}
+                          height={80}
+                        />
+
+                        <YAxis
+                          domain={xBarDomain}
+                          tick={{ fontSize: 11, fill: colors.axis }}
+                          tickLine={false}
+                          axisLine={false}
+                          tickFormatter={(v: number) => v.toFixed(1)}
+                          width={48}
+                        />
+
+                        <Tooltip
+                          content={<XBarTooltip spec={spec} />}
+                          cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }}
+                        />
+
+
+
+                        {/* ── Reference lines — no labels ── */}
+                        <ReferenceLine y={spec.MaxVal} stroke={colors.error}
+                          strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                        <ReferenceLine y={spec.MinVal} stroke={colors.error}
+                          strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                        <ReferenceLine y={spec.UCL} stroke={colors.warning}
+                          strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                        <ReferenceLine y={spec.LCL} stroke={colors.warning}
+                          strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                        <ReferenceLine y={spec.CL} stroke={colors.cl}
+                          strokeWidth={1.5} strokeOpacity={0.55} />
+
+                        {/* ── Area fill under data line ── */}
+                        <Area type="monotone" dataKey="Avg"
+                          stroke="none" fill="url(#xbarGrad)"
+                          dot={false} activeDot={false} legendType="none"
+                          isAnimationActive={chartData.length < 200} />
+
+                        {/* ── Data line ── */}
+                        <Line type="monotone" dataKey="Avg"
+                          stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
                           dot={(p: DotRendererProps) => (
                             <DotRenderer key={`xb-${p.payload?.ID}`} {...p}
                               spec={spec} valueKey="avg"
@@ -707,22 +892,25 @@ export default function InlinePage() {
                 )}
               </div>
 
-              {/* R-Chart */}
+              {/* ── R-Chart ── */}
               <div className={chartStyles.chartCard}>
                 <div className={chartStyles.chartHeader}>
                   <h3 className={chartStyles.chartTitle}>R-Chart</h3>
                   <div className={chartStyles.chartLegend}>
-                    <LegendDot color={colors.warning} label={`R-UCL ${spec.R_UCL.toFixed(2)}`} />
-                    <LegendDot color={colors.cl}      label={`R-CL ${spec.R_CL.toFixed(2)}`} solid />
+                    <LegendGroup items={[
+                      { color: colors.warning, label: `R-UCL ${spec.R_UCL.toFixed(3)}`, dashed: true },
+                      { color: colors.cl,      label: `R-CL ${spec.R_CL.toFixed(3)}`,   solid: true  },
+                    ]} />
                     <button
                       className={chartStyles.tableToggleBtn}
                       onClick={() => setShowRTable(p => !p)}
                       aria-pressed={showRTable}
                     >
-                      {showRTable ? '📈 Chart' : '📋 Table'}
+                      {showRTable ? 'Chart' : 'Table'}
                     </button>
                   </div>
                 </div>
+
                 {showRTable ? (
                   <SPCDataTable
                     data={chartData} spec={spec} specId={filters.specId!} mode="r"
@@ -734,20 +922,43 @@ export default function InlinePage() {
                 ) : (
                   <div className={chartStyles.chartWrap}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={chartData} margin={{ top: 16, right: 32, left: 8, bottom: 80 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke={colors.grid} vertical={false} />
+                      <LineChart data={chartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
+                        <defs>
+                          <linearGradient id="rGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%"   stopColor={colors.success} stopOpacity={0.12}/>
+                            <stop offset="100%" stopColor={colors.success} stopOpacity={0}/>
+                          </linearGradient>
+                        </defs>
+
+                        <CartesianGrid stroke={colors.grid} vertical={false} strokeDasharray="0"/>
                         <XAxis dataKey="label" stroke={colors.axis}
-                          tick={{ fontSize: 10, dy: 12, dx: 16 }}
-                          tickLine={false} axisLine={{ stroke: colors.axis }}
+                          tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }}
+                          tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }}
                           angle={40} textAnchor="start" interval={tickInterval} height={80} />
-                        <YAxis domain={rDomain} stroke={colors.axis} tick={{ fontSize: 11 }}
+                        <YAxis domain={rDomain}
+                          tick={{ fontSize: 11, fill: colors.axis }}
                           tickLine={false} axisLine={false}
-                          tickFormatter={(v: number) => v.toFixed(3)} />
-                        <Tooltip content={<RTooltip />} />
-                        <ReferenceLine y={spec.R_UCL} stroke={colors.warning} strokeDasharray="4 3" strokeWidth={1.5} />
-                        <ReferenceLine y={spec.R_CL}  stroke={colors.cl}                            strokeWidth={1.5} />
-                        <ReferenceLine y={0}          stroke={colors.axis}    strokeDasharray="2 2" strokeWidth={1} />
-                        <Line type="monotone" dataKey="r" stroke={colors.success} strokeWidth={2}
+                          tickFormatter={(v: number) => v.toFixed(3)} width={62} />
+                        <Tooltip content={<RTooltip />}
+                          cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
+
+
+
+                        {/* ── Reference lines — no labels ── */}
+                        <ReferenceLine y={spec.R_UCL} stroke={colors.warning}
+                          strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />
+                        <ReferenceLine y={spec.R_CL} stroke={colors.cl}
+                          strokeWidth={1.5} strokeOpacity={0.55} />
+                        <ReferenceLine y={0} stroke={colors.axis}
+                          strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
+
+                        <Area type="monotone" dataKey="r"
+                          stroke="none" fill="url(#rGrad)"
+                          dot={false} activeDot={false} legendType="none"
+                          isAnimationActive={chartData.length < 200} />
+
+                        <Line type="monotone" dataKey="r"
+                          stroke={colors.success} strokeWidth={2.5} strokeOpacity={0.95}
                           dot={(p: DotRendererProps) => (
                             <DotRenderer key={`r-${p.payload?.ID}`} {...p}
                               spec={spec} valueKey="r"
@@ -764,7 +975,6 @@ export default function InlinePage() {
           )
         }
 
-        {/* No data after apply */}
         {applied && spec && chartData.length === 0 && !loading && (
           <div className={layoutStyles.emptyState}>
             <p>No data found for the selected filters.</p>
@@ -773,7 +983,6 @@ export default function InlinePage() {
 
       </main>
 
-      {/* Edit modal — render ใน portal-like position (fixed backdrop) */}
       {editPoint && spec && (
         <EditModal
           point={editPoint}

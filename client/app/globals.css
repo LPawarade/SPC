@@ -1,254 +1,355 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
-/* ── Reset ── */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+/* ============================================================
+   DESIGN TOKENS — Single source of truth
+   Next.js App Router: loaded once in layout.tsx, cascades to
+   all Server & Client Components automatically.
+   ============================================================ */
+
+@layer base, components, utilities;
+
+@layer base {
+
+  /* ── Semantic scale — component-agnostic ── */
+  :root {
+    /* Surface hierarchy */
+    --surface-page:    #f4f6f9;
+    --surface-0:       #ffffff;
+    --surface-1:       #f8f9fb;
+    --surface-2:       #f0f2f6;
+    --surface-raised:  #ffffff;
+
+    /* Border scale */
+    --border-subtle:   #e8eaee;
+    --border-default:  #d4d8df;
+    --border-strong:   #b0b7c3;
+    --border-focus:    #1a56db;
+
+    /* Accent — corporate navy */
+    --accent-50:   #eff4ff;
+    --accent-100:  #dbe8fe;
+    --accent-200:  #bfcffe;
+    --accent-400:  #6b8df5;
+    --accent-600:  #1a56db;
+    --accent-700:  #1649be;
+    --accent-800:  #1e3a8a;
+    --accent-900:  #1e2f6b;
+
+    /* Status — WCAG AA on white */
+    --ok-50:    #f0fdf4;
+    --ok-600:   #16a34a;
+    --ok-700:   #15803d;
+    --ok-border:#bbf7d0;
+
+    --warn-50:  #fffbeb;
+    --warn-600: #d97706;
+    --warn-700: #b45309;
+    --warn-border:#fde68a;
+
+    --crit-50:  #fff1f2;
+    --crit-600: #e11d48;
+    --crit-700: #be123c;
+    --crit-border:#fecdd3;
+
+    --info-50:  #eff6ff;
+    --info-600: #2563eb;
+    --info-border:#bfdbfe;
+
+    /* Typography scale */
+    --text-900:  #0f172a;
+    --text-700:  #1e293b;
+    --text-500:  #475569;
+    --text-400:  #64748b;
+    --text-300:  #94a3b8;
+    --text-200:  #cbd5e1;
+
+    /* Radius */
+    --r-xs:  3px;
+    --r-sm:  5px;
+    --r-md:  8px;
+    --r-lg:  10px;
+    --r-xl:  14px;
+
+    /* Elevation — paper-like, no colour cast */
+    --e-0: none;
+    --e-1: 0 1px 2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.06);
+    --e-2: 0 2px 6px rgba(15,23,42,.06), 0 4px 10px rgba(15,23,42,.06);
+    --e-3: 0 8px 24px rgba(15,23,42,.08), 0 2px 6px rgba(15,23,42,.04);
+
+    /* Motion */
+    --dur-fast:   80ms;
+    --dur-base:   160ms;
+    --dur-slow:   280ms;
+    --ease-out:   cubic-bezier(0.0, 0, 0.2, 1);
+    --ease-in:    cubic-bezier(0.4, 0, 1, 1);
+    --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+
+    /* Typography */
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+
+    /* Spacing — 4pt grid */
+    --sp-1:  4px;
+    --sp-2:  8px;
+    --sp-3:  12px;
+    --sp-4:  16px;
+    --sp-5:  20px;
+    --sp-6:  24px;
+    --sp-8:  32px;
+    --sp-10: 40px;
+    --sp-12: 48px;
+
+    /* Legacy aliases — existing components keep working */
+    --bg-primary:       var(--surface-page);
+    --bg-secondary:     var(--surface-1);
+    --bg-tertiary:      var(--surface-2);
+    --bg-card:          var(--surface-0);
+    --bg-card-hover:    var(--surface-1);
+    --bg-card-rgb:      255, 255, 255;
+    --bg-page:          var(--surface-page);
+    --bg-surface:       var(--surface-0);
+    --bg-elevated:      var(--surface-raised);
+    --bg-input:         var(--surface-1);
+    --bg-subtle:        var(--surface-2);
+
+    --border-color:     var(--border-subtle);
+    --border-glow:      var(--border-strong);
+    --border:           var(--border-subtle);
+    --border-strong:    var(--border-strong);
+    --border-focus:     var(--accent-600);
+
+    --neon-cyan:        var(--accent-600);
+    --neon-cyan-dim:    var(--accent-700);
+    --neon-cyan-glow:   rgba(26, 86, 219, .14);
+    --neon-cyan-subtle: rgba(26, 86, 219, .06);
+    --accent:           var(--accent-600);
+    --accent-hover:     var(--accent-700);
+    --accent-glow:      rgba(26, 86, 219, .14);
+    --accent-subtle:    rgba(26, 86, 219, .06);
+
+    --success-green:    var(--ok-700);
+    --success:          var(--ok-700);
+    --success-subtle:   var(--ok-50);
+    --warning-amber:    var(--warn-700);
+    --warning:          var(--warn-700);
+    --warning-subtle:   var(--warn-50);
+    --warning-border:   var(--warn-border);
+    --alert-red:        var(--crit-700);
+    --alert-red-dim:    var(--crit-700);
+    --alert-red-glow:   rgba(190,18,60,.10);
+    --error-text:       var(--crit-700);
+    --error-bg:         var(--crit-50);
+    --error-border:     var(--crit-border);
+
+    --text-primary:     var(--text-900);
+    --text-secondary:   var(--text-500);
+    --text-muted:       var(--text-400);
+    --text-label:       var(--text-400);
+
+    --shadow-sm:        var(--e-1);
+    --shadow-md:        var(--e-2);
+    --shadow-lg:        var(--e-3);
+    --shadow-neon:      var(--e-1);
+    --shadow-neon-strong: var(--e-2);
+    --shadow-card:      var(--e-1);
+    --shadow-hover:     var(--e-2);
+
+    --radius-sm:  var(--r-md);
+    --radius-md:  var(--r-lg);
+    --radius-lg:  var(--r-xl);
+    --radius-xl:  20px;
+
+    --divider:          var(--border-subtle);
+    --badge-bg:         var(--accent-50);
+    --grid-line:        rgba(15,23,42,.04);
+    --glow-primary:     rgba(26,86,219,.04);
+    --gauge-color:      rgba(26,86,219,.20);
+
+    --toggle-track:     var(--surface-2);
+    --toggle-border:    var(--border-default);
+    --toggle-thumb:     #ffffff;
+    --toggle-icon:      var(--text-400);
+    --topbar-bg:        rgba(255,255,255,.95);
+    --topbar-border:    var(--border-subtle);
+
+    --transition-fast:  var(--dur-fast) var(--ease-out);
+    --transition-base:  var(--dur-base) var(--ease-out);
+    --transition-slow:  var(--dur-slow) var(--ease-inout);
+  }
+
+  /* ── Dark Mode ── */
+  [data-theme='dark'] {
+    --surface-page:   #09090b;
+    --surface-0:      #18181b;
+    --surface-1:      #27272a;
+    --surface-2:      #3f3f46;
+    --surface-raised: #1c1c1f;
+
+    --border-subtle:  rgba(255,255,255,.07);
+    --border-default: rgba(255,255,255,.12);
+    --border-strong:  rgba(255,255,255,.20);
+    --border-focus:   #60a5fa;
+
+    --accent-50:   rgba(96,165,250,.10);
+    --accent-100:  rgba(96,165,250,.15);
+    --accent-600:  #60a5fa;
+    --accent-700:  #93bbfc;
+    --accent-800:  #bfcffe;
+
+    --ok-50:    rgba(74,222,128,.08);
+    --ok-600:   #4ade80;
+    --ok-700:   #86efac;
+    --ok-border:rgba(74,222,128,.20);
+
+    --warn-50:  rgba(251,191,36,.08);
+    --warn-600: #fbbf24;
+    --warn-700: #fcd34d;
+    --warn-border:rgba(251,191,36,.20);
+
+    --crit-50:  rgba(248,113,113,.08);
+    --crit-600: #f87171;
+    --crit-700: #fca5a5;
+    --crit-border:rgba(248,113,113,.20);
+
+    --text-900:  #fafafa;
+    --text-700:  #e4e4e7;
+    --text-500:  #a1a1aa;
+    --text-400:  #71717a;
+    --text-300:  #52525b;
+    --text-200:  #3f3f46;
+
+    --e-1: 0 1px 3px rgba(0,0,0,.40);
+    --e-2: 0 4px 12px rgba(0,0,0,.50);
+    --e-3: 0 12px 32px rgba(0,0,0,.60);
+
+    --bg-card-rgb: 24, 24, 27;
+    --topbar-bg:   rgba(9,9,11,.95);
+    --topbar-border: rgba(255,255,255,.07);
+    --grid-line:   rgba(255,255,255,.03);
+  }
+}
+
+/* ============================================================
+   Reset & Base
+   ============================================================ */
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: inherit;
+  }
+
+  input, select, textarea, button, option {
+    font-family: var(--font-sans);
+  }
+
+  html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--surface-page);
+    color: var(--text-900);
+    line-height: 1.5;
+    min-height: 100vh;
+    transition:
+      background var(--dur-slow) var(--ease-inout),
+      color var(--dur-slow) var(--ease-inout);
+    overflow-x: hidden;
+  }
+
+  /* ── Structural grid — light: neutral, dark: dark ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Dark mode only: subtle glow at top */
+  [data-theme='dark'] body::after {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 320px;
+    background: radial-gradient(ellipse 60% 40% at 50% -10%, rgba(96,165,250,.06), transparent);
+    pointer-events: none;
+    z-index: 0;
+  }
+}
+
+/* ============================================================
+   Component primitives — used across module CSS files
+   ============================================================ */
+@layer components {
+
+  /* Data value — mono tabular */
+  .val {
+    font-family: var(--font-mono);
+    font-feature-settings: 'tnum' 1, 'zero' 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Status chips */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: var(--r-xs);
+    white-space: nowrap;
+    border: 1px solid currentColor;
+  }
+  .chip-ok   { color: var(--ok-700);   background: var(--ok-50);   border-color: var(--ok-border);   }
+  .chip-warn { color: var(--warn-700); background: var(--warn-50); border-color: var(--warn-border); }
+  .chip-crit { color: var(--crit-700); background: var(--crit-50); border-color: var(--crit-border); }
+
+  /* Focus ring — applied globally */
+  :focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+    border-radius: var(--r-sm);
+  }
+}
+
+/* ============================================================
+   Utility overrides
+   ============================================================ */
+@layer utilities {
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip: rect(0,0,0,0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+/* ── Remove number input spinners globally ── */
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
   margin: 0;
-  padding: 0;
-  font-family: inherit;
-}
-
-input, select, textarea, button, option {
-  font-family: var(--font-sans);
-}
-
-input::placeholder, textarea::placeholder {
-  font-family: var(--font-sans);
-}
-
-/* ============================================================
-   Dark Mode (default) — identical token names as Project 1
-   ============================================================ */
-:root,
-[data-theme='dark'] {
-
-  /* Backgrounds */
-  --bg-primary:      #0a0e17;
-  --bg-secondary:    #111827;
-  --bg-tertiary:     #1a2035;
-  --bg-card:         rgba(17, 24, 39, 0.88);
-  --bg-card-hover:   rgba(26, 32, 53, 0.95);
-
-  /* Aliases used by module CSS files */
-  --bg-page:         var(--bg-primary);
-  --bg-surface:      var(--bg-card);
-  --bg-elevated:     var(--bg-secondary);
-  --bg-input:        var(--bg-secondary);
-  --bg-subtle:       var(--bg-tertiary);
-
-  /* Borders */
-  --border-color:    rgba(0, 229, 255, 0.12);
-  --border-glow:     rgba(0, 229, 255, 0.25);
-  --border:          rgba(0, 229, 255, 0.12);
-  --border-strong:   rgba(0, 229, 255, 0.22);
-  --border-focus:    #00e5ff;
-
-  /* Accent — neon cyan */
-  --neon-cyan:       #00e5ff;
-  --neon-cyan-dim:   #0097a7;
-  --neon-cyan-glow:  rgba(0, 229, 255, 0.35);
-  --neon-cyan-subtle:rgba(0, 229, 255, 0.08);
-
-  /* Alias for module CSS */
-  --accent:          var(--neon-cyan);
-  --accent-hover:    var(--neon-cyan-dim);
-  --accent-glow:     var(--neon-cyan-glow);
-  --accent-subtle:   var(--neon-cyan-subtle);
-
-  /* Semantic */
-  --success-green:   #00e676;
-  --success:         #00e676;
-  --success-subtle:  rgba(0, 230, 118, 0.08);
-
-  --warning-amber:   #ffab00;
-  --warning:         #ffab00;
-  --warning-subtle:  rgba(255, 171, 0, 0.08);
-  --warning-border:  rgba(255, 171, 0, 0.22);
-
-  --alert-red:       #ff1744;
-  --alert-red-dim:   #d32f2f;
-  --alert-red-glow:  rgba(255, 23, 68, 0.30);
-  --error-text:      #ff1744;
-  --error-bg:        rgba(255, 23, 68, 0.08);
-  --error-border:    rgba(255, 23, 68, 0.22);
-
-  /* Text */
-  --text-primary:    #e0e6ed;
-  --text-secondary:  #8892a4;
-  --text-muted:      #4a5568;
-  --text-label:      #8892a4;
-
-  /* Shadows */
-  --shadow-sm:       0 2px 8px rgba(0,0,0,0.30);
-  --shadow-md:       0 4px 16px rgba(0,0,0,0.40);
-  --shadow-lg:       0 8px 32px rgba(0,0,0,0.50);
-  --shadow-neon:     0 0 20px rgba(0,229,255,0.15);
-  --shadow-neon-strong: 0 0 40px rgba(0,229,255,0.25);
-  --shadow-card:     0 4px 16px rgba(0,0,0,0.40), 0 1px 3px rgba(0,0,0,0.30);
-  --shadow-hover:    0 8px 32px rgba(0,0,0,0.50), 0 0 20px rgba(0,229,255,0.12);
-
-  /* Radii */
-  --radius-sm:       8px;
-  --radius-md:       12px;
-  --radius-lg:       16px;
-  --radius-xl:       24px;
-
-  /* Misc UI */
-  --divider:         rgba(0, 229, 255, 0.08);
-  --badge-bg:        rgba(0, 229, 255, 0.06);
-  --grid-line:       rgba(0, 229, 255, 0.05);
-  --glow-primary:    rgba(0, 229, 255, 0.10);
-  --glow-secondary:  rgba(0, 200, 150, 0.06);
-  --gauge-color:     rgba(0, 229, 255, 0.35);
-
-  /* Logo */
-  --logo-bg:         rgba(0, 229, 255, 0.10);
-  --logo-border:     rgba(0, 229, 255, 0.22);
-
-  /* Toggle */
-  --toggle-track:    rgba(0, 229, 255, 0.15);
-  --toggle-border:   rgba(0, 229, 255, 0.28);
-  --toggle-thumb:    #00e5ff;
-  --toggle-icon:     #ffffff;
-
-  /* Topbar */
-  --topbar-bg:       rgba(10, 14, 23, 0.88);
-  --topbar-border:   rgba(0, 229, 255, 0.08);
-
-  /* Transitions */
-  --transition-fast: 0.15s ease;
-  --transition-base: 0.25s ease;
-  --transition-slow: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-
-  /* Fonts */
-  --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
-}
-
-/* ============================================================
-   Light Mode Tokens
-   ============================================================ */
-[data-theme='light'] {
-
-  --bg-primary:      #fafbfe;
-  --bg-secondary:    #ffffff;
-  --bg-tertiary:     #f0f2f8;
-  --bg-card:         rgba(255, 255, 255, 0.88);
-  --bg-card-hover:   rgba(255, 255, 255, 1);
-
-  --bg-page:         var(--bg-primary);
-  --bg-surface:      var(--bg-card);
-  --bg-elevated:     var(--bg-secondary);
-  --bg-input:        var(--bg-secondary);
-  --bg-subtle:       var(--bg-tertiary);
-
-  --border-color:    rgba(0, 131, 143, 0.10);
-  --border-glow:     rgba(0, 151, 167, 0.35);
-  --border:          rgba(0, 131, 143, 0.10);
-  --border-strong:   rgba(0, 131, 143, 0.22);
-  --border-focus:    #0097a7;
-
-  --neon-cyan:       #0097a7;
-  --neon-cyan-dim:   #00838f;
-  --neon-cyan-glow:  rgba(0, 151, 167, 0.25);
-  --neon-cyan-subtle:rgba(0, 151, 167, 0.06);
-
-  --accent:          var(--neon-cyan);
-  --accent-hover:    var(--neon-cyan-dim);
-  --accent-glow:     var(--neon-cyan-glow);
-  --accent-subtle:   var(--neon-cyan-subtle);
-
-  --success-green:   #2e7d32;
-  --success:         #2e7d32;
-  --success-subtle:  rgba(46, 125, 50, 0.07);
-
-  --warning-amber:   #ef6c00;
-  --warning:         #ef6c00;
-  --warning-subtle:  rgba(239, 108, 0, 0.07);
-  --warning-border:  rgba(239, 108, 0, 0.22);
-
-  --alert-red:       #d32f2f;
-  --alert-red-dim:   #c62828;
-  --alert-red-glow:  rgba(211, 47, 47, 0.18);
-  --error-text:      #d32f2f;
-  --error-bg:        rgba(211, 47, 47, 0.05);
-  --error-border:    rgba(211, 47, 47, 0.18);
-
-  --text-primary:    #1a1a2e;
-  --text-secondary:  #4a5568;
-  --text-muted:      #94a3b8;
-  --text-label:      #4a5568;
-
-  --shadow-sm:       0 1px 3px rgba(0,0,0,0.05), 0 1px 2px rgba(0,0,0,0.03);
-  --shadow-md:       0 4px 14px rgba(0,71,79,0.07), 0 2px 4px rgba(0,0,0,0.03);
-  --shadow-lg:       0 12px 36px rgba(0,71,79,0.09), 0 4px 10px rgba(0,0,0,0.04);
-  --shadow-neon:     0 0 20px rgba(0,151,167,0.12);
-  --shadow-neon-strong: 0 0 40px rgba(0,151,167,0.20);
-  --shadow-card:     0 2px 8px rgba(0,83,90,0.06), 0 1px 2px rgba(0,0,0,0.03);
-  --shadow-hover:    0 8px 28px rgba(0,83,90,0.10), 0 0 0 1px rgba(0,151,167,0.08);
-
-  --radius-sm:       8px;
-  --radius-md:       12px;
-  --radius-lg:       16px;
-  --radius-xl:       24px;
-
-  --divider:         rgba(0, 131, 143, 0.10);
-  --badge-bg:        rgba(0, 151, 167, 0.06);
-  --grid-line:       rgba(0, 0, 0, 0.025);
-  --glow-primary:    rgba(0, 151, 167, 0.07);
-  --glow-secondary:  rgba(0, 180, 140, 0.05);
-  --gauge-color:     rgba(0, 151, 167, 0.25);
-
-  --logo-bg:         #0f1923;
-  --logo-border:     rgba(15, 25, 35, 0.10);
-
-  --toggle-track:    #e8e8e4;
-  --toggle-border:   #d0d0cc;
-  --toggle-thumb:    #ffffff;
-  --toggle-icon:     #6b7280;
-
-  --topbar-bg:       rgba(255, 255, 255, 0.88);
-  --topbar-border:   #e8e8e4;
-
-  --transition-fast: 0.15s ease;
-  --transition-base: 0.25s ease;
-  --transition-slow: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-
-  --font-sans: 'DM Sans', system-ui, sans-serif;
-  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
-}
-
-/* ============================================================
-   Base
-   ============================================================ */
-html {
-  font-size: 16px;
-  scroll-behavior: smooth;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-body {
-  font-family: var(--font-sans);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  min-height: 100vh;
-  transition: background var(--transition-slow), color var(--transition-slow);
-  overflow-x: hidden;
-}
-
-/* Subtle grid overlay — same as Project 1 reset.css */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background-image:
-    linear-gradient(var(--border-color) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border-color) 1px, transparent 1px);
-  background-size: 60px 60px;
-  opacity: 0.3;
-  pointer-events: none;
-  z-index: 0;
 }

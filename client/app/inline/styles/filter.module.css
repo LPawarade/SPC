@@ -1,95 +1,128 @@
 /* filter.module.css */
 
-/* Uses same .filter-bar pattern as components.css in Project 1 */
 .filterSection {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 16px 20px;
-  position: relative;
-  z-index: 50;
-  background: var(--bg-card);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-  transition: all var(--transition-base);
+  background: var(--surface-0);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  box-shadow: var(--e-1);
+  /* NOTE: overflow:hidden ถูกลบออก — มันสร้าง stacking context ที่กั้น z-index ของ
+     portal dropdown ไม่ให้ทะลุออกมาได้ แม้จะ render ที่ document.body ก็ตาม
+     ให้ใช้ clip-path บน ::before แทนถ้าต้องการ rounded header */
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+.filterSection:focus-within {
+  box-shadow: var(--e-2);
+  border-color: var(--border-default);
 }
 
-.filterSection:hover {
-  background: var(--bg-card-hover);
-  border-color: var(--border-glow);
-  box-shadow: var(--shadow-lg), var(--shadow-neon);
+/* Section label — ใช้ first-child div แทน ::before เพื่อไม่ให้ overflow:hidden */
+.filterSection::before {
+  content: 'Filter Parameters';
+  display: block;
+  padding: var(--sp-2) var(--sp-5);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent-600);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border-subtle);
+  /* rounded top corners ต้องทำผ่าน border-radius ของ filterSection แทน overflow:hidden */
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
 }
 
 .filterGrid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 12px;
-  margin-bottom: 12px;
-  width: 100%;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--border-subtle);
+  gap: 0;
 }
 
 .filterField {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-4) 0 0;
+  border-right: 1px solid var(--border-subtle);
+  margin-right: var(--sp-4);
 }
+.filterField:last-child { border-right: none; padding-right: 0; margin-right: 0; }
 
 .filterLabel {
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .12em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-secondary);
-  font-family: var(--font-sans);
+  color: var(--text-400);
 }
 
-/* Identical to .filter-select / .filter-input from components.css */
 .filterSelect,
 .filterInput {
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
+  height: 32px;
+  padding: 0 var(--sp-3);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  color: var(--text-700);
   font-family: var(--font-sans);
-  font-size: 0.85rem;
-  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 400;
   outline: none;
-  transition: all var(--transition-fast);
-  min-width: 100%;
-  height: 36px;
+  width: 100%;
   box-sizing: border-box;
+  transition: border-color var(--dur-fast) var(--ease-out),
+              box-shadow   var(--dur-fast) var(--ease-out);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.filterSelect {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2394a3b8'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 28px;
 }
 .filterSelect:focus,
 .filterInput:focus {
-  border-color: var(--neon-cyan);
-  box-shadow: 0 0 0 3px var(--neon-cyan-subtle);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(26,86,219,.12);
+  background: var(--surface-0);
 }
-.filterSelect:disabled { opacity: 0.35; cursor: not-allowed; }
+[data-theme='dark'] .filterSelect:focus,
+[data-theme='dark'] .filterInput:focus {
+  box-shadow: 0 0 0 3px rgba(96,165,250,.12);
+}
+.filterSelect:disabled { opacity: .38; cursor: not-allowed; }
 
 .filterActions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  gap: 10px;
-  width: 100%;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-5);
+  background: var(--surface-1);
+  /* rounded bottom */
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
 }
 
 .errorMsg {
-  margin-top: 8px;
-  font-size: 0.78rem;
-  color: var(--alert-red);
-  background: var(--error-bg);
-  border: 1px solid var(--error-border);
-  border-radius: var(--radius-sm);
-  padding: 7px 12px;
-  font-family: var(--font-sans);
+  margin: 0 var(--sp-5) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
   font-weight: 500;
-  width: 100%;
+  color: var(--crit-700);
+  background: var(--crit-50);
+  border: 1px solid var(--crit-border);
+  border-left: 3px solid var(--crit-600);
+  border-radius: var(--r-sm);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
-@media (max-width: 1200px) { .filterGrid { grid-template-columns: repeat(4, 1fr); } }
-@media (max-width: 900px)  { .filterGrid { grid-template-columns: repeat(3, 1fr); } }
-@media (max-width: 600px)  { .filterGrid { grid-template-columns: repeat(2, 1fr); } }
+@container (max-width: 1100px) { .filterGrid { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+@media (max-width: 1200px) { .filterGrid { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+@media (max-width: 900px)  { .filterGrid { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+@media (max-width: 600px)  { .filterGrid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
