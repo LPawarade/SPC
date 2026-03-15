@@ -1,76 +1,95 @@
-/* ============================================================
-   filter.module.css — SPC System / Inline Dashboard
-   Filter section: card, grid, form controls, action buttons,
-   error message
-   ============================================================ */
+/* filter.module.css */
 
+/* Uses same .filter-bar pattern as components.css in Project 1 */
 .filterSection {
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border);
-  border-radius: 14px;
-  padding: 20px 24px;
-  box-shadow: var(--shadow-card);
-  transition: background 0.35s, border-color 0.35s;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  position: relative;
+  z-index: 50;
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  transition: all var(--transition-base);
+}
+
+.filterSection:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-glow);
+  box-shadow: var(--shadow-lg), var(--shadow-neon);
 }
 
 .filterGrid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+  width: 100%;
 }
 
 .filterField {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .filterLabel {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-label);
-  letter-spacing: 0.03em;
-  transition: color 0.35s;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
 }
 
+/* Identical to .filter-select / .filter-input from components.css */
 .filterSelect,
 .filterInput {
-  height: 36px;
-  padding: 0 10px;
-  border: 1.5px solid var(--border);
-  border-radius: 8px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 13px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
   color: var(--text-primary);
-  background: var(--bg-input);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  padding: 8px 12px;
   outline: none;
-  transition: all 0.2s;
-  width: 100%;
+  transition: all var(--transition-fast);
+  min-width: 100%;
+  height: 36px;
   box-sizing: border-box;
 }
 .filterSelect:focus,
-.filterInput:focus  { border-color: var(--border-focus); box-shadow: 0 0 0 3px var(--accent-glow); }
-.filterSelect:disabled { opacity: 0.4; cursor: not-allowed; }
+.filterInput:focus {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 0 3px var(--neon-cyan-subtle);
+}
+.filterSelect:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .filterActions {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+  width: 100%;
 }
 
-/* Inline error below filter actions */
 .errorMsg {
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--error-text);
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--alert-red);
   background: var(--error-bg);
   border: 1px solid var(--error-border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 7px 12px;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  width: 100%;
 }
 
-/* ── Responsive ── */
 @media (max-width: 1200px) { .filterGrid { grid-template-columns: repeat(4, 1fr); } }
 @media (max-width: 900px)  { .filterGrid { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 600px)  { .filterGrid { grid-template-columns: repeat(2, 1fr); } }

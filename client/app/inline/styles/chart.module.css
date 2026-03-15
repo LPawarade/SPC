@@ -1,78 +1,107 @@
-/* ============================================================
-   chart.module.css — SPC System / Inline Dashboard
-   Chart section: X-Bar chart card, R-Chart card, legend,
-   chart/table toggle button, chart canvas wrapper
-   ============================================================ */
+/* chart.module.css — mirrors .chart-section / .glass-card from Project 1 */
 
-/* ── Section wrapper ── */
 .chartSection {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 
-/* Admin hint above charts (click to edit) */
+/* Same as .chart-admin-hint from auth.css */
 .adminHint {
-  font-family: 'DM Mono', monospace;
-  font-size: 11px;
-  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  color: var(--neon-cyan);
   opacity: 0.7;
   letter-spacing: 0.04em;
   text-align: right;
 }
 
-/* ── Chart card ── */
+/* Matches .chart-section.glass-card */
 .chartCard {
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border);
-  border-radius: 14px;
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
   padding: 20px 24px 8px;
-  box-shadow: var(--shadow-card);
-  transition: background 0.35s, border-color 0.35s;
+  box-shadow: var(--shadow-md);
+  transition: all var(--transition-base);
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 0;
 }
 
+.chartCard:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-glow);
+  box-shadow: var(--shadow-lg), var(--shadow-neon);
+  transform: translateY(-1px);
+}
+
+.chartCard::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.chartCard:hover::before { opacity: 0.45; }
+
+/* Matches .chart-header */
 .chartHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  padding: 0 0 16px 0;
 }
 
+/* Matches .chart-title */
 .chartTitle {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
+  font-size: 1rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
-  transition: color 0.35s;
+  color: var(--text-primary);
 }
 
-/* ── Legend ── */
+/* Matches .chart-legend */
 .chartLegend {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 16px;
   align-items: center;
 }
 
-/* Chart ↔ Table toggle */
+/* Chart↔Table toggle — matches .filter-btn pattern */
 .tableToggleBtn {
-  padding: 3px 10px;
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
   background: transparent;
-  border: 1.5px solid var(--border);
-  border-radius: 6px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 11px;
-  font-weight: 500;
   color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--transition-fast);
   white-space: nowrap;
   margin-left: 4px;
 }
-.tableToggleBtn:hover            { border-color: var(--accent); color: var(--accent); background: var(--accent-subtle); }
-.tableToggleBtn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-subtle); }
+.tableToggleBtn:hover {
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
+  background: var(--neon-cyan-subtle);
+  box-shadow: 0 0 10px var(--neon-cyan-glow);
+}
+.tableToggleBtn[aria-pressed="true"] {
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
+  background: var(--neon-cyan-subtle);
+}
 
-/* ── Canvas wrapper ── */
+/* Matches .chart-container--tall */
 .chartWrap {
   height: 380px;
   position: relative;

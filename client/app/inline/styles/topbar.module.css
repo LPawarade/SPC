@@ -1,239 +1,276 @@
-/* ============================================================
-   topbar.module.css — SPC System / Inline Dashboard
-   Sticky top bar: brand, nav buttons, user badge, shared
-   button primitives (btnPrimary / btnSecondary / iconBtn)
-   ============================================================ */
+/* topbar.module.css */
 
-/* ── Top Bar shell ── */
 .topBar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 40px;
-  background: var(--topbar-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--topbar-border);
+  padding: 16px 32px;
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border-color);
   position: sticky;
   top: 0;
-  z-index: 20;
-  transition: background 0.35s, border-color 0.35s;
+  z-index: 100;
+  transition: all var(--transition-base);
 }
 
-/* ── Brand ── */
+/* Matches .header neon bottom line from light-theme.css */
+.topBar::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+  opacity: 0.25;
+}
+
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
 
 .logoMark {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background: var(--logo-bg);
-  border: 1.5px solid var(--logo-border);
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--neon-cyan), var(--neon-cyan-dim));
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 0 15px var(--neon-cyan-glow);
   flex-shrink: 0;
   position: relative;
-  transition: background 0.35s;
 }
 
 .logoMark::before {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: #007aff;
-  box-shadow: 0 0 6px rgba(0, 122, 255, 0.6);
+  background: var(--bg-primary);
+  box-shadow: 0 0 6px rgba(0,0,0,0.4);
 }
 
 .brandName {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.18em;
   color: var(--text-muted);
   text-transform: uppercase;
-  transition: color 0.35s;
+  transition: color var(--transition-fast);
 }
 
 .pageBreadcrumb {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--accent);
+  color: var(--neon-cyan);
   letter-spacing: 0.06em;
+  opacity: 0.85;
 }
 
-/* ── Right cluster ── */
 .topRight {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 16px;
 }
 
-/* DB Toggle (Fake / Real data) */
+/* DB Toggle */
 .dbToggle {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  border-radius: 8px;
-  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
   background: transparent;
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--transition-fast);
   letter-spacing: 0.04em;
 }
-.dbToggle:hover   { border-color: var(--accent); color: var(--accent); background: var(--accent-subtle); }
-.dbToggleReal     { border-color: var(--success); color: var(--success); background: var(--success-subtle); }
+.dbToggle:hover {
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
+  background: var(--neon-cyan-subtle);
+  box-shadow: 0 0 12px var(--neon-cyan-glow);
+}
+.dbToggleReal {
+  border-color: var(--success-green);
+  color: var(--success-green);
+  background: var(--success-subtle);
+}
 
-/* Icon button (Settings, etc.) */
+/* Icon button — matches .icon-btn from auth.css */
 .iconBtn {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  border: 1.5px solid var(--border);
-  background: transparent;
-  color: var(--text-muted);
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--transition-fast);
   flex-shrink: 0;
   font-size: 14px;
 }
-.iconBtn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-subtle); }
+.iconBtn:hover {
+  color: var(--neon-cyan);
+  border-color: var(--neon-cyan);
+  background: var(--neon-cyan-subtle);
+  box-shadow: 0 0 12px var(--neon-cyan-glow);
+}
 
-/* User badge */
+/* User badge — matches .user-badge from auth.css */
 .userBadge {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   padding: 4px 10px;
-  background: var(--bg-subtle);
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  transition: all 0.35s;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  user-select: none;
 }
 
 .avatar {
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  background: var(--accent);
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--neon-cyan);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 9px;
-  color: #fff;
+  color: var(--bg-primary);
   font-weight: 700;
   flex-shrink: 0;
+  box-shadow: 0 0 8px var(--neon-cyan-glow);
 }
 
 .userName {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-primary);
-  transition: color 0.35s;
+  transition: color var(--transition-fast);
 }
 
 .rolePill {
-  font-family: 'DM Mono', monospace;
-  font-size: 9px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
   text-transform: uppercase;
-  padding: 2px 6px;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
   border-radius: 3px;
+  border: 1px solid var(--border-color);
 }
-.pillAdmin { background: var(--accent-subtle);  color: var(--accent); }
-.pillProd  { background: var(--success-subtle); color: var(--success); }
+.pillAdmin {
+  background: var(--neon-cyan-subtle);
+  color: var(--neon-cyan);
+}
+.pillProd {
+  background: var(--success-subtle);
+  color: var(--success-green);
+}
 
 /* Sign out */
 .logoutBtn {
   padding: 5px 12px;
   background: transparent;
-  border: 1.5px solid var(--border);
-  border-radius: 8px;
-  font-family: 'DM Sans', sans-serif;
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--transition-fast);
 }
-.logoutBtn:hover { border-color: var(--text-primary); color: var(--bg-page); background: var(--text-primary); }
+.logoutBtn:hover {
+  border-color: var(--alert-red);
+  color: var(--alert-red);
+  background: var(--error-bg);
+}
 
-/* ── Shared button primitives ──────────────────────────────────
-   btnPrimary / btnSecondary / btnDanger ใช้ทั้งใน InlinePage
-   และ EditModal — เก็บไว้ที่นี่จุดเดียว
-   ─────────────────────────────────────────────────────────── */
+/* ── Shared button primitives ── */
+
+/* Primary = ghost neon cyan → fills on hover (same as .filter-btn) */
 .btnPrimary {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 8px 20px;
-  background: var(--accent);
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 13px;
-  font-weight: 500;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--neon-cyan);
+  background: transparent;
+  color: var(--neon-cyan);
+  font-weight: 600;
+  font-size: 0.85rem;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--transition-fast);
+  font-family: var(--font-sans);
 }
 .btnPrimary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px var(--accent-glow);
+  background: var(--neon-cyan);
+  color: var(--bg-primary);
+  box-shadow: 0 0 20px var(--neon-cyan-glow);
 }
-.btnPrimary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+.btnPrimary:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .btnSecondary {
   padding: 8px 16px;
   background: transparent;
-  border: 1.5px solid var(--border);
-  border-radius: 8px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 13px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--transition-fast);
 }
-.btnSecondary:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
+.btnSecondary:hover:not(:disabled) {
+  border-color: var(--border-glow);
+  color: var(--text-primary);
+}
 .btnSecondary:disabled { opacity: 0.4; cursor: not-allowed; }
 
+/* Danger = ghost alert-red → same as .filter-btn--clear */
 .btnDanger {
   padding: 8px 16px;
   background: transparent;
-  border: 1.5px solid var(--error-border);
-  border-radius: 8px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 13px;
+  border: 1px solid var(--alert-red);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
   font-weight: 500;
-  color: var(--error-text);
+  color: var(--alert-red);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--transition-fast);
 }
-.btnDanger:hover:not(:disabled) { background: var(--error-bg); border-color: var(--error-text); }
-.btnDanger:disabled   { opacity: 0.4; cursor: not-allowed; }
-.btnDangerConfirm     { background: var(--error-bg) !important; font-weight: 700 !important; }
+.btnDanger:hover:not(:disabled) {
+  background: var(--alert-red);
+  color: #ffffff;
+  box-shadow: 0 0 16px var(--alert-red-glow);
+}
+.btnDanger:disabled    { opacity: 0.4; cursor: not-allowed; }
+.btnDangerConfirm      { background: var(--error-bg) !important; font-weight: 700 !important; }
 
-/* Spinner for loading state inside btnPrimary */
 @keyframes spin { to { transform: rotate(360deg); } }
 .spinIcon { animation: spin 0.8s linear infinite; }
 
-/* ── Responsive ── */
 @media (max-width: 900px) {
-  .topBar { padding: 12px 20px; }
+  .topBar { padding: 12px 16px; }
 }

@@ -1,27 +1,44 @@
-/* ============================================================
-   spec.module.css — SPC System / Inline Dashboard
-   Spec + KPI section: drawing-space card, limits table,
-   sampling row, KPI cards (Cpk, X̄ Average)
-   ============================================================ */
+/* spec.module.css */
 
-/* ── Section layout ── */
 .specSection {
   display: grid;
   grid-template-columns: 1fr 220px;
   gap: 16px;
 }
 
-/* ── Base card ── */
+/* Matches .glass-card from components.css */
 .specCard {
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border);
-  border-radius: 14px;
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
   padding: 20px 24px;
-  box-shadow: var(--shadow-card);
-  transition: background 0.35s, border-color 0.35s;
+  box-shadow: var(--shadow-md);
+  transition: all var(--transition-base);
+  position: relative;
+  overflow: hidden;
 }
 
-/* ── Card header ── */
+.specCard:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-glow);
+  box-shadow: var(--shadow-lg), var(--shadow-neon);
+  transform: translateY(-1px);
+}
+
+/* Top shimmer — same pattern as light-theme.css glass-card */
+.specCard::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.specCard:hover::before { opacity: 0.5; }
+
 .specCardHeader {
   display: flex;
   align-items: flex-start;
@@ -30,116 +47,112 @@
 }
 
 .specCardTitle {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.2em;
+  font-weight: 600;
+  letter-spacing: 0.20em;
   text-transform: uppercase;
-  color: var(--accent);
-  transition: color 0.35s;
+  color: var(--neon-cyan);
+  opacity: 0.85;
 }
 
 .specCardMeta {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-muted);
   letter-spacing: 0.05em;
 }
 
-/* ── Process + machine name ── */
 .specCardProcess {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   margin-bottom: 16px;
 }
 
 .specProcessName {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-primary);
-  letter-spacing: -0.01em;
-  transition: color 0.35s;
+  letter-spacing: -0.02em;
 }
 
 .specMachine {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
   letter-spacing: 0.04em;
 }
 
-/* ── Limits table ── */
+/* Limit rows — same as .table-cell concept */
 .specLimitsTable {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
 .specLimitsRow {
   display: grid;
   grid-template-columns: 1fr 1px 1fr;
-  border-bottom: 1px solid var(--border);
-  transition: background 0.2s;
+  border-bottom: 1px solid var(--border-color);
+  transition: background var(--transition-fast);
 }
 .specLimitsRow:last-of-type { border-bottom: none; }
-.specLimitsRow:hover        { background: var(--bg-subtle); }
+.specLimitsRow:hover        { background: var(--neon-cyan-subtle); }
 
 .specCell {
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
-.specDivider { background: var(--border); width: 1px; }
+.specDivider { background: var(--border-color); width: 1px; }
 
 .specCellLabel {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-muted);
-  transition: color 0.35s;
 }
 
 .specCellValue {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
-  transition: color 0.35s;
 }
 
 .specUnit {
   text-align: right;
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-muted);
   padding: 6px 14px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  letter-spacing: 0.06em;
 }
 
-/* ── Sampling row ── */
 .specSampling {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 12px;
   padding: 8px 12px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
 }
 
 .specSamplingLabel {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -147,20 +160,20 @@
 }
 
 .specSamplingValue {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 500;
-  color: var(--accent);
+  font-weight: 600;
+  color: var(--neon-cyan);
   letter-spacing: 0.02em;
 }
 
-/* ── KPI side column ── */
 .specCardSide {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
+/* KPI cards — matches .kpi-card from components.css */
 .specCardKpi {
   flex: 1;
   display: flex;
@@ -174,42 +187,51 @@
   overflow: hidden;
 }
 
-/* top accent bar */
 .specCardKpi::before {
   content: '';
   position: absolute;
   top: 0; left: 0; right: 0;
   height: 3px;
-  background: var(--accent);
-  opacity: 0.6;
+  background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+  opacity: 0.55;
+}
+
+.specCardKpi::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 100%, var(--neon-cyan-subtle) 0%, transparent 70%);
+  pointer-events: none;
 }
 
 .kpiLabel {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.2em;
+  font-weight: 600;
+  letter-spacing: 0.20em;
   text-transform: uppercase;
-  color: var(--text-muted);
-  transition: color 0.35s;
+  color: var(--text-secondary);
+  position: relative;
+  z-index: 1;
 }
 
 .kpiValue {
-  font-family: 'DM Mono', monospace;
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-family: var(--font-mono);
+  font-size: 2.2rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
   line-height: 1.1;
-  transition: color 0.35s;
+  position: relative;
+  z-index: 1;
 }
 
 .kpiSub {
-  font-size: 11px;
+  font-size: 0.8rem;
   color: var(--text-muted);
-  transition: color 0.35s;
+  position: relative;
+  z-index: 1;
 }
 
-/* ── Responsive ── */
 @media (max-width: 900px) {
   .specSection  { grid-template-columns: 1fr; }
   .specCardSide { flex-direction: row; }

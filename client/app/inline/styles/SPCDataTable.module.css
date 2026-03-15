@@ -1,285 +1,284 @@
-/* ============================================================
-   SPCDataTable.module.css — SPC System
-   ใช้ CSS variables จาก globals.css ทั้งหมด
-   ============================================================ */
+/* SPCDataTable.module.css — mirrors SPCDataTable.css token names */
 
 .wrap {
   display: flex;
   flex-direction: column;
   height: 400px;
-  font-family: 'DM Sans', sans-serif;
+  font-family: var(--font-sans);
 }
 
-/* ── Toolbar ── */
+/* Toolbar — matches .spc-table-hint */
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 12px;
-  background: var(--bg-subtle);
-  border-bottom: 1px solid var(--border);
+  padding: 6px 16px;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
   gap: 8px;
+  user-select: none;
+  flex-wrap: wrap;
 }
 
 .hint {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
   color: var(--text-muted);
   flex-wrap: wrap;
 }
 
+/* Matches .spc-table-hint-key */
 .hintKey {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 1px 6px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-family: 'DM Mono', monospace;
-  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  font-size: 0.65rem;
+  font-weight: 700;
   color: var(--text-secondary);
-  line-height: 1.6;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
 }
 
 .hintSep {
+  display: inline-block;
   width: 1px;
   height: 12px;
-  background: var(--border);
+  background: var(--border-color);
   margin: 0 4px;
 }
 
-.hintMuted { color: var(--text-muted); font-size: 10px; }
+.hintMuted { color: var(--text-muted); font-size: 0.65rem; }
 
+/* Matches .spc-table-hint-count */
 .hintCount {
-  font-family: 'DM Mono', monospace;
-  font-size: 10px;
-  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--neon-cyan);
+  opacity: 0.7;
+  letter-spacing: 0.04em;
 }
 
-/* ── Insert button ── */
+/* Insert button — matches .filter-btn ghost pattern */
 .insertBtn {
   display: flex;
   align-items: center;
   gap: 5px;
   padding: 4px 12px;
   background: transparent;
-  border: 1.5px solid var(--accent);
-  border-radius: 6px;
-  font-family: 'DM Sans', sans-serif;
+  border: 1px solid var(--neon-cyan);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--neon-cyan);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--transition-fast);
   white-space: nowrap;
 }
-.insertBtn:hover  { background: var(--accent-subtle); }
-.insertBtnActive  { background: var(--accent-subtle); }
+.insertBtn:hover {
+  background: var(--neon-cyan-subtle);
+  box-shadow: 0 0 10px var(--neon-cyan-glow);
+}
+.insertBtnActive { background: var(--neon-cyan-subtle); }
 
-/* ── Summary bar ── */
+/* Summary — matches .spc-table-summary */
 .summary {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
-  font-size: 11px;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 0.75rem;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
   flex-wrap: wrap;
 }
 
 .summaryTotal {
-  font-family: 'DM Mono', monospace;
-  font-size: 11px;
-  color: var(--text-secondary);
-  font-weight: 500;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
 }
 
 .summarySep {
+  display: inline-block;
   width: 1px;
   height: 12px;
-  background: var(--border);
+  background: var(--border-color);
+  margin: 0 2px;
 }
 
 .summaryItem {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
 }
 
-.summaryOk   { color: var(--success); }
-.summaryWarn { color: var(--warning, #f59e0b); }
-.summaryOoc  { color: var(--error-text); }
+.summaryOk   { color: var(--success-green); background: rgba(0,230,118,0.07);  border: 1px solid rgba(0,230,118,0.15); }
+.summaryWarn { color: var(--warning-amber); background: rgba(255,171,0,0.07);  border: 1px solid rgba(255,171,0,0.15); }
+.summaryOoc  { color: var(--alert-red);     background: rgba(255,23,68,0.07);  border: 1px solid rgba(255,23,68,0.15); }
 
-/* ── Scroll container ── */
+/* Scroll */
 .scroll {
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
+  max-height: 420px;
 }
-
-.scroll::-webkit-scrollbar       { width: 6px; height: 6px; }
+.scroll::-webkit-scrollbar       { width: 4px; height: 4px; }
 .scroll::-webkit-scrollbar-track { background: transparent; }
-.scroll::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: 3px;
-}
+.scroll::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
+.scroll::-webkit-scrollbar-thumb:hover { background: var(--neon-cyan); }
 
-/* ── Table ── */
+/* Table */
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 0.8rem;
   table-layout: fixed;
 }
 
+/* Matches .spc-table-th */
 .th {
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 8px 10px;
-  background: var(--bg-elevated);
-  border-bottom: 2px solid var(--border);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  padding: 9px 12px;
   text-align: left;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border-bottom: 2px solid var(--border-color);
   white-space: nowrap;
-  transition: background 0.35s;
+  user-select: none;
+  font-family: var(--font-mono);
 }
-
-.thIdx  { width: 44px; text-align: center; }
+.thIdx  { width: 44px; color: var(--text-muted); text-align: center; }
 .thNum  { text-align: right; }
 
-/* ── Row ── */
+/* Rows — matches .spc-table-row variants */
 .row {
-  border-bottom: 1px solid var(--border);
-  transition: background 0.12s;
+  transition: background 0.1s ease;
+  outline: none;
   cursor: pointer;
 }
+.row:nth-child(even) { background: rgba(255,255,255,0.015); }
+.row:hover           { background: var(--neon-cyan-subtle); }
+.rowFocused          { background: rgba(0,229,255,0.07) !important; outline: 2px solid var(--neon-cyan); outline-offset: -2px; }
+.rowOoc              { background: rgba(255,23,68,0.06); }
+.rowWarn             { background: rgba(255,171,0,0.04); }
+.rowEditable:hover   { cursor: pointer; }
 
-.row:hover         { background: var(--bg-subtle); }
-.rowFocused        { background: var(--accent-subtle) !important; outline: none; }
-.rowOoc            { background: rgba(207, 19, 34, 0.04); }
-.rowWarn           { background: rgba(245, 158, 11, 0.04); }
-.rowEditable:hover { cursor: pointer; }
-
-/* ── Cells ── */
+/* Cells — matches .spc-table-td */
 .td {
-  padding: 7px 10px;
+  padding: 7px 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
   color: var(--text-secondary);
   vertical-align: middle;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: color 0.35s;
 }
-
-.tdIdx       { text-align: center; color: var(--text-muted); font-size: 11px; }
+.tdIdx       { color: var(--text-muted); font-family: var(--font-mono); font-size: 0.7rem; text-align: center; }
 .tdNum       { text-align: right; }
-.tdMono      { font-family: 'DM Mono', monospace; font-size: 11px; }
-.tdPrimary   { color: var(--text-primary); font-weight: 600; }
-.tdViolation { color: var(--error-text) !important; font-weight: 600; }
+.tdMono      { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.02em; }
+.tdPrimary   { color: var(--text-primary); font-weight: 700; }
+.tdViolation { color: var(--alert-red) !important; font-weight: 700; }
 
-/* ── Shift badge ── */
+/* Machine badge */
 .shiftBadge {
   display: inline-flex;
   align-items: center;
-  padding: 1px 7px;
-  border-radius: 4px;
-  font-family: 'DM Mono', monospace;
-  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.06em;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
   color: var(--text-secondary);
 }
 
-/* ── Status badge ── */
+/* Status badge — matches .spc-table-status */
 .statusBadge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 600;
-  font-family: 'DM Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
   letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
-  border: 1px solid;
 }
+.status_ok   { background: rgba(0,230,118,0.09);  border: 1px solid rgba(0,230,118,0.18);  color: var(--success-green); }
+.status_warn { background: rgba(255,171,0,0.09);  border: 1px solid rgba(255,171,0,0.18);  color: var(--warning-amber); }
+.status_ooc  { background: rgba(255,23,68,0.09);  border: 1px solid rgba(255,23,68,0.18);  color: var(--alert-red); }
 
-.status_ok {
-  background: var(--success-subtle);
-  border-color: rgba(0, 168, 85, 0.2);
-  color: var(--success);
-}
-.status_warn {
-  background: rgba(245, 158, 11, 0.08);
-  border-color: rgba(245, 158, 11, 0.2);
-  color: var(--warning, #f59e0b);
-}
-.status_ooc {
-  background: var(--error-bg);
-  border-color: var(--error-border);
-  color: var(--error-text);
-}
-
-/* ── Edit / Delete buttons ── */
+/* Action buttons */
 .editBtn {
   padding: 2px 8px;
   background: transparent;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-color);
   border-radius: 5px;
-  font-family: 'DM Sans', sans-serif;
+  font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 500;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all var(--transition-fast);
   white-space: nowrap;
 }
 .editBtn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-subtle);
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
+  background: var(--neon-cyan-subtle);
 }
 
 .deleteBtn {
   padding: 2px 8px;
   background: transparent;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-color);
   border-radius: 5px;
-  font-family: 'DM Sans', sans-serif;
+  font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 500;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all var(--transition-fast);
   white-space: nowrap;
 }
 .deleteBtn:hover:not(:disabled) {
-  border-color: var(--error-text);
-  color: var(--error-text);
+  border-color: var(--alert-red);
+  color: var(--alert-red);
   background: var(--error-bg);
 }
 .deleteBtn:disabled    { opacity: 0.4; cursor: not-allowed; }
-.deleteBtnConfirm {
-  border-color: var(--error-text) !important;
-  color: var(--error-text) !important;
-  background: var(--error-bg) !important;
-  font-weight: 700 !important;
-}
+.deleteBtnConfirm      { border-color: var(--alert-red) !important; color: var(--alert-red) !important; background: var(--error-bg) !important; font-weight: 700 !important; }
 
 .tdActions {
   display: flex;
@@ -288,10 +287,10 @@
   padding: 4px 8px;
 }
 
-/* ── Insert panel ── */
+/* Insert panel */
 .insertPanel {
-  border-top: 2px solid var(--accent);
-  background: var(--accent-subtle);
+  border-top: 2px solid var(--neon-cyan);
+  background: var(--neon-cyan-subtle);
   padding: 10px 12px;
   flex-shrink: 0;
 }
@@ -304,17 +303,17 @@
 }
 
 .insertPanelTitle {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--neon-cyan);
 }
 
 .insertPanelError {
   font-size: 11px;
-  color: var(--error-text);
+  color: var(--alert-red);
   background: var(--error-bg);
   border: 1px solid var(--error-border);
   border-radius: 4px;
@@ -342,27 +341,31 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-muted);
+  font-family: var(--font-mono);
 }
 
 .insertInput {
   height: 28px;
   padding: 3px 6px;
-  border: 1.5px solid var(--border);
+  border: 1.5px solid var(--border-color);
   border-radius: 5px;
-  font-family: 'DM Sans', sans-serif;
+  font-family: var(--font-sans);
   font-size: 11px;
   color: var(--text-primary);
-  background: var(--bg-input);
+  background: var(--bg-tertiary);
   outline: none;
   box-sizing: border-box;
-  transition: border-color 0.2s;
+  transition: border-color var(--transition-fast);
   width: 100%;
 }
-.insertInput:focus { border-color: var(--border-focus); box-shadow: 0 0 0 2px var(--accent-glow); }
+.insertInput:focus {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 0 2px var(--neon-cyan-subtle);
+}
 
 .insertInputNum {
   text-align: right;
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   width: 72px;
 }
 
@@ -371,54 +374,59 @@
   display: flex;
   align-items: center;
   padding: 0 8px;
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-secondary);
-  background: var(--bg-subtle);
-  border: 1px dashed var(--border);
+  background: var(--bg-secondary);
+  border: 1px dashed var(--border-color);
   border-radius: 5px;
 }
 
 .saveInsertBtn {
   padding: 4px 12px;
-  background: var(--accent);
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  font-family: 'DM Sans', sans-serif;
+  background: transparent;
+  color: var(--neon-cyan);
+  border: 1px solid var(--neon-cyan);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--transition-fast);
   white-space: nowrap;
 }
 .saveInsertBtn:hover:not(:disabled) {
-  background: var(--accent-hover);
-  box-shadow: 0 2px 8px var(--accent-glow);
+  background: var(--neon-cyan);
+  color: var(--bg-primary);
+  box-shadow: 0 0 14px var(--neon-cyan-glow);
 }
 .saveInsertBtn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* ── Footer ── */
+/* Footer — matches .spc-table-footer */
 .footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 12px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-subtle);
+  padding: 5px 16px;
+  background: var(--bg-tertiary);
+  border-top: 1px solid var(--border-color);
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .footerPos {
-  font-family: 'DM Mono', monospace;
-  font-size: 10px;
-  color: var(--text-muted);
+  color: var(--neon-cyan);
+  font-weight: 700;
+  opacity: 0.85;
+  letter-spacing: 0.04em;
 }
 
 .footerHint {
-  font-size: 11px;
   color: var(--text-muted);
+  font-size: 0.65rem;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -428,10 +436,40 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 5px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
   border-radius: 3px;
-  font-family: 'DM Mono', monospace;
-  font-size: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  font-size: 0.63rem;
+  font-weight: 700;
   color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+/* Light mode overrides — mirrors SPCDataTable.css light section */
+@media (prefers-color-scheme: light) { /* fallback, actual override below */ }
+
+[data-theme="light"] .th        { background: #f0f2f8; border-color: rgba(0,131,143,0.15); color: #4a5568; }
+[data-theme="light"] .td        { border-color: rgba(0,0,0,0.05); color: #4a5568; }
+[data-theme="light"] .tdPrimary { color: #1a202c; }
+[data-theme="light"] .row:nth-child(even)  { background: rgba(0,0,0,0.018); }
+[data-theme="light"] .rowFocused           { background: rgba(0,151,167,0.07) !important; outline-color: #0097a7; }
+[data-theme="light"] .rowOoc   { background: rgba(211,47,47,0.05); }
+[data-theme="light"] .rowWarn  { background: rgba(239,108,0,0.04); }
+[data-theme="light"] .summary  { background: #f0f2f8; border-color: rgba(0,131,143,0.1); }
+[data-theme="light"] .toolbar  { background: #f8fafc; border-color: rgba(0,131,143,0.1); }
+[data-theme="light"] .hintKey  { background: #fff; border-color: rgba(0,131,143,0.18); color: #4a5568; }
+[data-theme="light"] .hintCount { color: #0097a7; }
+[data-theme="light"] .footer   { background: #f8fafc; border-color: rgba(0,131,143,0.1); }
+[data-theme="light"] .footerPos { color: #0097a7; }
+[data-theme="light"] .footerHint kbd { background: #fff; border-color: rgba(0,131,143,0.18); color: #4a5568; }
+[data-theme="light"] .summaryOk   { background: rgba(46,125,50,0.06);  border-color: rgba(46,125,50,0.15);  color: #2e7d32; }
+[data-theme="light"] .summaryWarn { background: rgba(239,108,0,0.06);  border-color: rgba(239,108,0,0.15);  color: #ef6c00; }
+[data-theme="light"] .summaryOoc  { background: rgba(211,47,47,0.06);  border-color: rgba(211,47,47,0.15);  color: #c62828; }
+[data-theme="light"] .status_ok   { background: rgba(46,125,50,0.07);  border-color: rgba(46,125,50,0.2);   color: #2e7d32; }
+[data-theme="light"] .status_warn { background: rgba(239,108,0,0.07);  border-color: rgba(239,108,0,0.2);   color: #ef6c00; }
+[data-theme="light"] .status_ooc  { background: rgba(211,47,47,0.07);  border-color: rgba(211,47,47,0.2);   color: #c62828; }
+
+@media (max-width: 768px) {
+  .toolbar { display: none; }
+  .scroll  { max-height: 320px; }
 }

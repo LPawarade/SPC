@@ -1,14 +1,9 @@
-/* ============================================================
-   EditModal.module.css — SPC System / Inline Dashboard
-   Edit subgroup modal: backdrop, shell, spec reference pills,
-   X1–X5 value inputs, live preview stats
-   ============================================================ */
+/* EditModal.module.css — mirrors auth.css edit-modal styles */
 
-/* ── Backdrop ── */
 .modalBackdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   z-index: 100;
@@ -24,167 +19,217 @@
   to   { opacity: 1; }
 }
 
-/* ── Modal shell ── */
+/* Matches .edit-modal.glass-card */
 .modal {
   width: 100%;
-  max-width: 460px;
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border-strong);
-  border-radius: 16px;
-  box-shadow: var(--shadow-hover);
+  max-width: 480px;
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-glow);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg), var(--shadow-neon);
   display: flex;
   flex-direction: column;
-  animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: modalSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   max-height: 90vh;
   overflow-y: auto;
+  position: relative;
 }
 
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(12px) scale(0.97); }
-  to   { opacity: 1; transform: translateY(0)    scale(1); }
+/* Top neon accent */
+.modal::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+  opacity: 0.65;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 
-/* ── Header ── */
+/* Lock hover position — same as .edit-modal.glass-card:hover override */
+.modal:hover {
+  transform: none !important;
+  box-shadow: var(--shadow-lg), var(--shadow-neon);
+}
+
+@keyframes modalSlideIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 .modalHeader {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 20px 14px;
-  border-bottom: 1px solid var(--border);
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--border-color);
 }
 
 .modalTitle {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
+  font-size: 1.05rem;
+  font-weight: 800;
   letter-spacing: -0.01em;
-  margin-bottom: 2px;
+  color: var(--text-primary);
+  margin-bottom: 3px;
 }
 
 .modalMeta {
-  font-family: 'DM Mono', monospace;
-  font-size: 11px;
-  color: var(--text-muted);
-  letter-spacing: 0.03em;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
 }
 
-/* ── Body ── */
 .modalBody {
-  padding: 18px 20px;
+  padding: 20px 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
-/* Spec reference pills */
-.specPills { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Pills — matches auth.css .edit-modal-limit-pill variants */
+.specPills { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .pill {
-  font-family: 'DM Mono', monospace;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
   padding: 3px 8px;
-  border-radius: 4px;
-  letter-spacing: 0.06em;
-  border: 1px solid var(--border);
-  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
   color: var(--text-secondary);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
-.pillSpec { border-color: rgba(207,19,34,0.25); background: rgba(207,19,34,0.06); color: var(--error-text); }
-.pillNom  { border-color: var(--accent-glow);   background: var(--accent-subtle);  color: var(--accent); }
-.pillCl   { border-color: rgba(245,158,11,0.25); background: rgba(245,158,11,0.06); color: var(--warning, #f59e0b); }
+.pillSpec {
+  border-color: rgba(255, 23, 68, 0.25);
+  background: rgba(255, 23, 68, 0.06);
+  color: var(--alert-red);
+}
+.pillNom {
+  border-color: rgba(0, 229, 255, 0.25);
+  background: rgba(0, 229, 255, 0.06);
+  color: var(--neon-cyan);
+}
+.pillCl {
+  border-color: rgba(255, 171, 0, 0.25);
+  background: rgba(255, 171, 0, 0.06);
+  color: var(--warning-amber);
+}
 
-/* X1–X5 inputs grid */
+/* Input grid */
 .valInputs {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
+  gap: 10px;
 }
 
-.valField { display: flex; flex-direction: column; gap: 3px; }
+.valField { display: flex; flex-direction: column; gap: 4px; }
 
 .valLabel {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 0.68rem;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
 }
 
+/* Matches .filter-input + .edit-modal-input */
 .valInput {
   width: 100%;
-  padding: 7px 6px;
-  border: 1.5px solid var(--border);
-  border-radius: 7px;
-  font-family: 'DM Mono', monospace;
-  font-size: 12px;
-  text-align: right;
+  padding: 6px 8px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
   color: var(--text-primary);
-  background: var(--bg-input);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  text-align: right;
   outline: none;
-  transition: all 0.2s;
+  transition: all var(--transition-fast);
   box-sizing: border-box;
 }
-.valInput:focus    { border-color: var(--border-focus); box-shadow: 0 0 0 2px var(--accent-glow); }
-.valInputError     { border-color: var(--error-text)  !important; box-shadow: 0 0 0 2px rgba(207,19,34,0.12)  !important; }
-.valInputWarn      { border-color: #f59e0b            !important; box-shadow: 0 0 0 2px rgba(245,158,11,0.12) !important; }
+.valInput:focus {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 0 3px var(--neon-cyan-subtle);
+}
+.valInputError {
+  border-color: var(--alert-red) !important;
+  box-shadow: 0 0 0 2px var(--alert-red-glow) !important;
+}
+.valInputWarn {
+  border-color: var(--warning-amber) !important;
+  box-shadow: 0 0 0 2px rgba(255, 171, 0, 0.15) !important;
+}
 
-.valWarnText { font-size: 10px; color: #f59e0b; font-weight: 600; text-align: center; }
+.valWarnText {
+  font-size: 0.62rem;
+  color: var(--warning-amber);
+  font-weight: 600;
+  text-align: center;
+  font-family: var(--font-mono);
+}
 
-/* Live preview (X̄ / R) */
+/* Preview stats — matches .edit-modal-stats */
 .previewStats {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 
 .previewStat {
-  padding: 10px 12px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  border-radius: 8px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
 }
 
 .previewLabel {
-  font-family: 'DM Mono', monospace;
-  font-size: 9px;
-  font-weight: 600;
+  font-size: 0.7rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
 }
 
 .previewValue {
-  font-family: 'DM Mono', monospace;
-  font-size: 18px;
+  font-family: var(--font-mono);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 1.1rem;
 }
 
-/* Inline error */
+/* Error/OK banners — matches .edit-modal-feedback */
 .modalError {
-  font-size: 12px;
-  color: var(--error-text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 500;
   background: var(--error-bg);
   border: 1px solid var(--error-border);
-  border-radius: 6px;
-  padding: 8px 12px;
+  color: var(--alert-red);
 }
 
-/* ── Footer ── */
 .modalFooter {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding: 14px 20px 18px;
-  border-top: 1px solid var(--border);
+  padding: 14px 24px 20px;
+  border-top: 1px solid var(--border-color);
 }
 
-/* ── Responsive ── */
 @media (max-width: 600px) {
   .valInputs { grid-template-columns: repeat(3, 1fr); }
 }
