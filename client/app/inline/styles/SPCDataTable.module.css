@@ -1,16 +1,16 @@
 /* ============================================================
-   SPCDataTable — SPC System
+   SPCDataTable.module.css — SPC System
    ใช้ CSS variables จาก globals.css ทั้งหมด
    ============================================================ */
 
 .wrap {
   display: flex;
   flex-direction: column;
-  height: 400px;          /* ความสูงเดียวกับ chartWrap */
+  height: 400px;
   font-family: 'DM Sans', sans-serif;
 }
 
-/* ── Toolbar (hint + insert button row) ── */
+/* ── Toolbar ── */
 .toolbar {
   display: flex;
   align-items: center;
@@ -22,7 +22,6 @@
   gap: 8px;
 }
 
-/* ── Keyboard hint ── */
 .hint {
   display: flex;
   align-items: center;
@@ -61,7 +60,7 @@
   color: var(--text-muted);
 }
 
-/* ── Insert button (top-right of toolbar) ── */
+/* ── Insert button ── */
 .insertBtn {
   display: flex;
   align-items: center;
@@ -78,8 +77,8 @@
   transition: all 0.2s;
   white-space: nowrap;
 }
-.insertBtn:hover        { background: var(--accent-subtle); }
-.insertBtnActive        { background: var(--accent-subtle); }
+.insertBtn:hover  { background: var(--accent-subtle); }
+.insertBtnActive  { background: var(--accent-subtle); }
 
 /* ── Summary bar ── */
 .summary {
@@ -167,10 +166,10 @@
   cursor: pointer;
 }
 
-.row:hover       { background: var(--bg-subtle); }
-.rowFocused      { background: var(--accent-subtle) !important; outline: none; }
-.rowOoc          { background: rgba(207, 19, 34, 0.04); }
-.rowWarn         { background: rgba(245, 158, 11, 0.04); }
+.row:hover         { background: var(--bg-subtle); }
+.rowFocused        { background: var(--accent-subtle) !important; outline: none; }
+.rowOoc            { background: rgba(207, 19, 34, 0.04); }
+.rowWarn           { background: rgba(245, 158, 11, 0.04); }
 .rowEditable:hover { cursor: pointer; }
 
 /* ── Cells ── */
@@ -184,11 +183,11 @@
   transition: color 0.35s;
 }
 
-.tdIdx         { text-align: center; color: var(--text-muted); font-size: 11px; }
-.tdNum         { text-align: right; }
-.tdMono        { font-family: 'DM Mono', monospace; font-size: 11px; }
-.tdPrimary     { color: var(--text-primary); font-weight: 600; }
-.tdViolation   { color: var(--error-text) !important; font-weight: 600; }
+.tdIdx       { text-align: center; color: var(--text-muted); font-size: 11px; }
+.tdNum       { text-align: right; }
+.tdMono      { font-family: 'DM Mono', monospace; font-size: 11px; }
+.tdPrimary   { color: var(--text-primary); font-weight: 600; }
+.tdViolation { color: var(--error-text) !important; font-weight: 600; }
 
 /* ── Shift badge ── */
 .shiftBadge {
@@ -225,20 +224,18 @@
   border-color: rgba(0, 168, 85, 0.2);
   color: var(--success);
 }
-
 .status_warn {
   background: rgba(245, 158, 11, 0.08);
   border-color: rgba(245, 158, 11, 0.2);
   color: var(--warning, #f59e0b);
 }
-
 .status_ooc {
   background: var(--error-bg);
   border-color: var(--error-border);
   color: var(--error-text);
 }
 
-/* ── Edit button ── */
+/* ── Edit / Delete buttons ── */
 .editBtn {
   padding: 2px 8px;
   background: transparent;
@@ -258,7 +255,6 @@
   background: var(--accent-subtle);
 }
 
-/* ── Delete button ── */
 .deleteBtn {
   padding: 2px 8px;
   background: transparent;
@@ -277,7 +273,7 @@
   color: var(--error-text);
   background: var(--error-bg);
 }
-.deleteBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+.deleteBtn:disabled    { opacity: 0.4; cursor: not-allowed; }
 .deleteBtnConfirm {
   border-color: var(--error-text) !important;
   color: var(--error-text) !important;
@@ -285,7 +281,6 @@
   font-weight: 700 !important;
 }
 
-/* Actions cell — side-by-side Edit + Delete */
 .tdActions {
   display: flex;
   align-items: center;
@@ -293,71 +288,7 @@
   padding: 4px 8px;
 }
 
-/* ── Insert row ── */
-.insertRow {
-  background: var(--accent-subtle);
-  border-bottom: 1px solid var(--border);
-  border-top: 2px solid var(--accent);
-}
-
-.insertInput {
-  width: 100%;
-  min-width: 0;
-  padding: 3px 6px;
-  border: 1.5px solid var(--border);
-  border-radius: 5px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 11px;
-  color: var(--text-primary);
-  background: var(--bg-input);
-  outline: none;
-  box-sizing: border-box;
-  transition: border-color 0.2s;
-}
-.insertInput:focus { border-color: var(--border-focus); box-shadow: 0 0 0 2px var(--accent-glow); }
-
-.insertInputNum {
-  composes: insertInput;
-  text-align: right;
-  font-family: 'DM Mono', monospace;
-  width: 72px;
-}
-
-.insertSelect {
-  composes: insertInput;
-  padding: 3px 4px;
-  width: 52px;
-}
-
-.saveInsertBtn {
-  padding: 4px 12px;
-  background: var(--accent);
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-  white-space: nowrap;
-}
-.saveInsertBtn:hover:not(:disabled) {
-  background: var(--accent-hover);
-  box-shadow: 0 2px 8px var(--accent-glow);
-}
-.saveInsertBtn:disabled { opacity: 0.4; cursor: not-allowed; }
-
-.insertError {
-  padding: 6px 12px;
-  font-size: 11px;
-  color: var(--error-text);
-  background: var(--error-bg);
-  border-top: 1px solid var(--error-border);
-  text-align: center;
-}
-
-/* ── Insert panel (below table, always visible) ── */
+/* ── Insert panel ── */
 .insertPanel {
   border-top: 2px solid var(--accent);
   background: var(--accent-subtle);
@@ -413,6 +344,28 @@
   color: var(--text-muted);
 }
 
+.insertInput {
+  height: 28px;
+  padding: 3px 6px;
+  border: 1.5px solid var(--border);
+  border-radius: 5px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 11px;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.2s;
+  width: 100%;
+}
+.insertInput:focus { border-color: var(--border-focus); box-shadow: 0 0 0 2px var(--accent-glow); }
+
+.insertInputNum {
+  text-align: right;
+  font-family: 'DM Mono', monospace;
+  width: 72px;
+}
+
 .insertPreview {
   height: 28px;
   display: flex;
@@ -425,6 +378,25 @@
   border: 1px dashed var(--border);
   border-radius: 5px;
 }
+
+.saveInsertBtn {
+  padding: 4px 12px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.saveInsertBtn:hover:not(:disabled) {
+  background: var(--accent-hover);
+  box-shadow: 0 2px 8px var(--accent-glow);
+}
+.saveInsertBtn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ── Footer ── */
 .footer {

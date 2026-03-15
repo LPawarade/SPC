@@ -1,0 +1,90 @@
+/* ============================================================
+   skeleton.module.css — SPC System / Inline Dashboard
+   Shimmer animation + skeleton classes for spec section,
+   KPI cards, and chart cards
+   ============================================================ */
+
+/* ── Shimmer animation ── */
+@keyframes shimmer {
+  0%   { background-position: -600px 0; }
+  100% { background-position:  600px 0; }
+}
+
+/* Base block — every skeleton element composes from this */
+.skeletonBlock {
+  border-radius: 5px;
+  background: linear-gradient(
+    90deg,
+    var(--bg-subtle) 0%,
+    var(--border)    40%,
+    var(--bg-subtle) 60%,
+    var(--bg-subtle) 100%
+  );
+  background-size: 600px 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/* Disable all pointer events while skeleton is shown */
+.specCardSkeleton { pointer-events: none; }
+
+/* ── Spec card skeleton ── */
+.skeletonHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.skeletonTitle { width: 100px; height: 10px; }
+.skeletonMeta  { width:  60px; height: 10px; }
+
+.skeletonProcessGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.skeletonProcessName { width: 200px; height: 16px; border-radius: 6px; }
+.skeletonMachineName { width: 120px; height: 11px; }
+
+.skeletonLimitsTable {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.skeletonLimitsRow {
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  border-bottom: 1px solid var(--border);
+}
+.skeletonLimitsRow:last-child { border-bottom: none; }
+
+.skeletonCell {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skeletonDivider   { background: var(--border); width: 1px; }
+.skeletonCellLabel { width: 32px; height: 8px; }
+.skeletonCellValue { width: 64px; height: 15px; border-radius: 4px; }
+
+/* ── KPI skeleton ── */
+.skeletonKpiLabel { width: 48px; height:  9px; margin-bottom: 6px; }
+.skeletonKpiValue { width: 80px; height: 28px; border-radius: 6px; margin-bottom: 6px; }
+.skeletonKpiSub   { width: 60px; height: 10px; }
+
+/* ── Chart card skeleton ── */
+.skeletonChartTitle { width: 120px; height: 14px; border-radius: 5px; }
+
+.skeletonLegendGroup { display: flex; gap: 16px; align-items: center; }
+.skeletonLegendItem  { display: flex; align-items: center; gap: 6px; }
+.skeletonLegendLine  { width: 20px; height: 2px; border-radius: 1px; }
+.skeletonLegendText  { width: 48px; height: 10px; }
+
+/* Chart area placeholder */
+.skeletonChartArea {
+  background: var(--bg-subtle);
+  border-radius: 8px;
+  opacity: 0.5;
+}

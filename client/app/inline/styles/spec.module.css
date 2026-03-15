@@ -1,0 +1,220 @@
+/* ============================================================
+   spec.module.css — SPC System / Inline Dashboard
+   Spec + KPI section: drawing-space card, limits table,
+   sampling row, KPI cards (Cpk, X̄ Average)
+   ============================================================ */
+
+/* ── Section layout ── */
+.specSection {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  gap: 16px;
+}
+
+/* ── Base card ── */
+.specCard {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 20px 24px;
+  box-shadow: var(--shadow-card);
+  transition: background 0.35s, border-color 0.35s;
+}
+
+/* ── Card header ── */
+.specCardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.specCardTitle {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+  transition: color 0.35s;
+}
+
+.specCardMeta {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+}
+
+/* ── Process + machine name ── */
+.specCardProcess {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 16px;
+}
+
+.specProcessName {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  transition: color 0.35s;
+}
+
+.specMachine {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+/* ── Limits table ── */
+.specLimitsTable {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.specLimitsRow {
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.2s;
+}
+.specLimitsRow:last-of-type { border-bottom: none; }
+.specLimitsRow:hover        { background: var(--bg-subtle); }
+
+.specCell {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.specDivider { background: var(--border); width: 1px; }
+
+.specCellLabel {
+  font-family: 'DM Mono', monospace;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  transition: color 0.35s;
+}
+
+.specCellValue {
+  font-family: 'DM Mono', monospace;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: color 0.35s;
+}
+
+.specUnit {
+  text-align: right;
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  color: var(--text-muted);
+  padding: 6px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+/* ── Sampling row ── */
+.specSampling {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.specSamplingLabel {
+  font-family: 'DM Mono', monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.specSamplingValue {
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+  letter-spacing: 0.02em;
+}
+
+/* ── KPI side column ── */
+.specCardSide {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.specCardKpi {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  padding: 20px 16px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* top accent bar */
+.specCardKpi::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: var(--accent);
+  opacity: 0.6;
+}
+
+.kpiLabel {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  transition: color 0.35s;
+}
+
+.kpiValue {
+  font-family: 'DM Mono', monospace;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  transition: color 0.35s;
+}
+
+.kpiSub {
+  font-size: 11px;
+  color: var(--text-muted);
+  transition: color 0.35s;
+}
+
+/* ── Responsive ── */
+@media (max-width: 900px) {
+  .specSection  { grid-template-columns: 1fr; }
+  .specCardSide { flex-direction: row; }
+  .specCardKpi  { flex: 1; }
+}
+@media (max-width: 600px) {
+  .specCardSide { flex-direction: column; }
+}

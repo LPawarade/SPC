@@ -1,11 +1,17 @@
 'use client'
 
+// ============================================================
+// SPCDataTable.tsx — SPC System / Inline Dashboard
+// Virtualized data table with keyboard nav, inline insert,
+// row delete — shared by X-Bar and R-Chart views
+// ============================================================
+
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { AlertTriangle, CheckCircle2, Plus } from 'lucide-react'
 import type { ChartDataPoint, InlineSpec, SPCStatus } from '../lib/spcTypes'
 import { deleteInlineRow, insertInlineRow } from '../lib/api'
-import styles from './SPCDataTable.module.css'
+import styles from './styles/SPCDataTable.module.css'   // ← moved into styles/
 
 // ── Types ──────────────────────────────────────────────────────────────────
 export type TableMode = 'xbar' | 'r'
@@ -17,11 +23,10 @@ interface SPCDataTableProps {
   mode:        TableMode
   isAdmin?:    boolean
   onEdit?:     (point: ChartDataPoint) => void
-  onDeleted?:  () => void   // parent re-fetches
-  onInserted?: () => void   // parent re-fetches
+  onDeleted?:  () => void
+  onInserted?: () => void
 }
 
-// ── Insert row state ───────────────────────────────────────────────────────
 interface InsertDraft {
   dateTime: string
   lotMO:    string
@@ -34,7 +39,6 @@ const EMPTY_DRAFT: InsertDraft = {
   x1: '', x2: '', x3: '', x4: '', x5: '',
 }
 
-// ── Constants ──────────────────────────────────────────────────────────────
 const ROW_HEIGHT   = 38
 const OVERSCAN     = 5
 const DEFAULT_PAGE = 10
@@ -80,19 +84,19 @@ export default function SPCDataTable({
   const isXBar  = mode === 'xbar'
   const tableId = useId()
 
-  const [focusedIdx,  setFocusedIdx]  = useState<number | null>(null)
-  const [deletingId,  setDeletingId]  = useState<number | null>(null)
+  const [focusedIdx,   setFocusedIdx]   = useState<number | null>(null)
+  const [deletingId,   setDeletingId]   = useState<number | null>(null)
   const [confirmDelId, setConfirmDelId] = useState<number | null>(null)
-  const [showInsert,  setShowInsert]  = useState(false)
-  const [draft,       setDraft]       = useState<InsertDraft>(EMPTY_DRAFT)
-  const [inserting,   setInserting]   = useState(false)
-  const [insertError, setInsertError] = useState<string | null>(null)
+  const [showInsert,   setShowInsert]   = useState(false)
+  const [draft,        setDraft]        = useState<InsertDraft>(EMPTY_DRAFT)
+  const [inserting,    setInserting]    = useState(false)
+  const [insertError,  setInsertError]  = useState<string | null>(null)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const tbodyRef  = useRef<HTMLTableSectionElement>(null)
   const pageSize  = useDynamicPageSize(scrollRef)
 
-  // ── Virtualizer ──────────────────────────────────────────────────────────
+  // ── Virtualizer ───────────────────────────────────────────────────────────
   const virtualizer = useVirtualizer({
     count:            data.length,
     getScrollElement: () => scrollRef.current,
@@ -102,18 +106,20 @@ export default function SPCDataTable({
   const virtualRows = virtualizer.getVirtualItems()
   const totalHeight = virtualizer.getTotalSize()
 
-  // ── Statuses ─────────────────────────────────────────────────────────────
+  // ── Statuses ──────────────────────────────────────────────────────────────
   const statuses = useMemo<SPCStatus[]>(
     () => data.map(d => isXBar ? getXBarStatus(d.Avg, spec) : getRStatus(d.r, spec)),
     [data, spec, isXBar],
   )
   const counts = useMemo(() => {
     let ok = 0, warn = 0, ooc = 0
-    for (const s of statuses) { if (s==='ok') ok++; else if (s==='warn') warn++; else ooc++ }
+    for (const s of statuses) {
+      if (s === 'ok') ok++; else if (s === 'warn') warn++; else ooc++
+    }
     return { ok, warn, ooc }
   }, [statuses])
 
-  // ── Navigation ────────────────────────────────────────────────────────────
+  // ── Keyboard navigation ───────────────────────────────────────────────────
   const navigateTo = useCallback((idx: number) => {
     const clamped = Math.max(0, Math.min(idx, data.length - 1))
     virtualizer.scrollToIndex(clamped, { align: 'auto' })
@@ -143,22 +149,21 @@ export default function SPCDataTable({
     if (focusedIdx === null) navigateTo(0)
   }, [focusedIdx, navigateTo])
 
-  // ── Delete row ────────────────────────────────────────────────────────────
+  // ── Delete ────────────────────────────────────────────────────────────────
   const handleDeleteRow = useCallback(async (id: number) => {
     if (confirmDelId !== id) { setConfirmDelId(id); return }
     setDeletingId(id); setConfirmDelId(null)
     try {
       await deleteInlineRow(id)
-      onDeleted?.()   // parent re-fetches
+      onDeleted?.()
     } catch {
-      // reset on error — row stays
+      // row stays on error
     } finally {
       setDeletingId(null)
     }
   }, [confirmDelId, onDeleted])
 
-  // ── Insert row ────────────────────────────────────────────────────────────
-  // ── Insert validation — explicit Boolean() ป้องกัน string truthy ผิด ──────
+  // ── Insert ────────────────────────────────────────────────────────────────
   const draftParsed = [draft.x1, draft.x2, draft.x3, draft.x4, draft.x5].map(v => parseFloat(v))
   const draftValid  = Boolean(draft.dateTime)
                    && Boolean(draft.lotMO.trim())
@@ -169,7 +174,7 @@ export default function SPCDataTable({
     if (!draftValid) return
     setInserting(true); setInsertError(null)
     try {
-      const row = await insertInlineRow({
+      await insertInlineRow({
         specId,
         dateTime: draft.dateTime,
         lotMO:    draft.lotMO,
@@ -177,7 +182,7 @@ export default function SPCDataTable({
         x1: draftParsed[0], x2: draftParsed[1], x3: draftParsed[2],
         x4: draftParsed[3], x5: draftParsed[4],
       })
-      onInserted?.()   // parent re-fetches
+      onInserted?.()
       setDraft(EMPTY_DRAFT)
       setShowInsert(false)
     } catch (e) {
@@ -192,7 +197,7 @@ export default function SPCDataTable({
   return (
     <div className={styles.wrap}>
 
-      {/* ── Toolbar: hint + Insert button ── */}
+      {/* ── Toolbar ── */}
       <div className={styles.toolbar}>
         <div className={styles.hint} aria-hidden="true">
           <span className={styles.hintKey}>↑↓</span> Navigate
@@ -245,7 +250,7 @@ export default function SPCDataTable({
         )}
       </div>
 
-      {/* ── Scroll container ── */}
+      {/* ── Scroll area ── */}
       <div className={styles.scroll} ref={scrollRef}>
         <table className={styles.table} role="grid" aria-rowcount={data.length}>
           <thead>
@@ -254,7 +259,7 @@ export default function SPCDataTable({
               <th className={styles.th}>Timestamp</th>
               <th className={styles.th}>LotMO</th>
               <th className={styles.th}>Shift</th>
-              {[1,2,3,4,5].map(n => (
+              {[1, 2, 3, 4, 5].map(n => (
                 <th key={n} className={`${styles.th} ${styles.thNum}`}>X{n}</th>
               ))}
               <th className={`${styles.th} ${styles.thNum}`}>{isXBar ? 'X̄ Avg' : 'R Range'}</th>
@@ -272,18 +277,17 @@ export default function SPCDataTable({
             onFocus={handleTbodyFocus}
             style={{ outline: 'none' }}
           >
-            {/* Top spacer */}
             {virtualRows.length > 0 && (
               <tr aria-hidden="true" style={{ height: virtualRows[0].start, padding: 0, border: 'none' }} />
             )}
 
             {virtualRows.map(vRow => {
-              const d         = data[vRow.index]
-              const status    = statuses[vRow.index]
-              const meta      = STATUS_META[status]
-              const Icon      = meta.icon
-              const focused   = focusedIdx === vRow.index
-              const val       = isXBar ? d.Avg : d.r
+              const d          = data[vRow.index]
+              const status     = statuses[vRow.index]
+              const meta       = STATUS_META[status]
+              const Icon       = meta.icon
+              const focused    = focusedIdx === vRow.index
+              const val        = isXBar ? d.Avg : d.r
               const isDeleting = deletingId === d.ID
               const isConfirm  = confirmDelId === d.ID
 
@@ -297,10 +301,10 @@ export default function SPCDataTable({
                   style={{ height: ROW_HEIGHT }}
                   className={[
                     styles.row,
-                    status === 'ooc'  ? styles.rowOoc     : '',
-                    status === 'warn' ? styles.rowWarn    : '',
-                    focused           ? styles.rowFocused : '',
-                    isAdmin && onEdit ? styles.rowEditable: '',
+                    status === 'ooc'  ? styles.rowOoc      : '',
+                    status === 'warn' ? styles.rowWarn     : '',
+                    focused           ? styles.rowFocused  : '',
+                    isAdmin && onEdit ? styles.rowEditable : '',
                   ].filter(Boolean).join(' ')}
                   onClick={() => { navigateTo(vRow.index); setConfirmDelId(null) }}
                   onDoubleClick={() => { if (isAdmin && onEdit) onEdit(d) }}
@@ -311,13 +315,16 @@ export default function SPCDataTable({
                   <td className={styles.td}>
                     <span className={styles.shiftBadge}>Shift {d.Shift}</span>
                   </td>
-                  {([1,2,3,4,5] as const).map(i => {
+                  {([1, 2, 3, 4, 5] as const).map(i => {
                     const xVal    = d[`X${i}` as keyof ChartDataPoint] as number
                     const outSpec = xVal > spec.MaxVal || xVal < spec.MinVal
                     return (
                       <td key={i} role="gridcell"
-                        className={[styles.td, styles.tdNum, styles.tdMono, outSpec ? styles.tdViolation : ''].filter(Boolean).join(' ')}
-                        title={outSpec ? `${xVal > spec.MaxVal ? '▲ Above USL' : '▼ Below LSL'}` : undefined}
+                        className={[
+                          styles.td, styles.tdNum, styles.tdMono,
+                          outSpec ? styles.tdViolation : '',
+                        ].filter(Boolean).join(' ')}
+                        title={outSpec ? (xVal > spec.MaxVal ? '▲ Above USL' : '▼ Below LSL') : undefined}
                       >
                         {xVal.toFixed(4)}
                       </td>
@@ -350,7 +357,6 @@ export default function SPCDataTable({
               )
             })}
 
-            {/* Bottom spacer */}
             {virtualRows.length > 0 && (
               <tr aria-hidden="true" style={{
                 height: totalHeight - virtualRows[virtualRows.length - 1].end,
@@ -375,7 +381,7 @@ export default function SPCDataTable({
         </div>
       )}
 
-      {/* ── Insert panel — ใต้ตาราง มองเห็นเสมอ ── */}
+      {/* ── Insert panel ── */}
       {isAdmin && showInsert && (
         <div className={styles.insertPanel}>
           <div className={styles.insertPanelHeader}>
@@ -409,7 +415,7 @@ export default function SPCDataTable({
               </select>
             </div>
 
-            {(['x1','x2','x3','x4','x5'] as const).map((k, i) => (
+            {(['x1', 'x2', 'x3', 'x4', 'x5'] as const).map((k, i) => (
               <div key={k} className={styles.insertField} style={{ maxWidth: 90 }}>
                 <label className={styles.insertLabel}>X{i + 1}</label>
                 <input type="number" step="any" placeholder="0.0000"
@@ -419,13 +425,12 @@ export default function SPCDataTable({
               </div>
             ))}
 
-            {/* Preview */}
             <div className={styles.insertField} style={{ maxWidth: 90 }}>
               <label className={styles.insertLabel}>{isXBar ? 'X̄ Avg' : 'R Range'}</label>
               <div className={styles.insertPreview}>
                 {draftParsed.every(v => Number.isFinite(v))
                   ? isXBar
-                    ? (draftParsed.reduce((a,b) => a+b,0) / 5).toFixed(4)
+                    ? (draftParsed.reduce((a, b) => a + b, 0) / 5).toFixed(4)
                     : (Math.max(...draftParsed) - Math.min(...draftParsed)).toFixed(4)
                   : '—'
                 }

@@ -1,0 +1,76 @@
+/* ============================================================
+   filter.module.css — SPC System / Inline Dashboard
+   Filter section: card, grid, form controls, action buttons,
+   error message
+   ============================================================ */
+
+.filterSection {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 20px 24px;
+  box-shadow: var(--shadow-card);
+  transition: background 0.35s, border-color 0.35s;
+}
+
+.filterGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.filterLabel {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-label);
+  letter-spacing: 0.03em;
+  transition: color 0.35s;
+}
+
+.filterSelect,
+.filterInput {
+  height: 36px;
+  padding: 0 10px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  outline: none;
+  transition: all 0.2s;
+  width: 100%;
+  box-sizing: border-box;
+}
+.filterSelect:focus,
+.filterInput:focus  { border-color: var(--border-focus); box-shadow: 0 0 0 3px var(--accent-glow); }
+.filterSelect:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.filterActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Inline error below filter actions */
+.errorMsg {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--error-text);
+  background: var(--error-bg);
+  border: 1px solid var(--error-border);
+  border-radius: 6px;
+  padding: 7px 12px;
+}
+
+/* ── Responsive ── */
+@media (max-width: 1200px) { .filterGrid { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 900px)  { .filterGrid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 600px)  { .filterGrid { grid-template-columns: repeat(2, 1fr); } }

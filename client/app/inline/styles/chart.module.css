@@ -1,0 +1,80 @@
+/* ============================================================
+   chart.module.css — SPC System / Inline Dashboard
+   Chart section: X-Bar chart card, R-Chart card, legend,
+   chart/table toggle button, chart canvas wrapper
+   ============================================================ */
+
+/* ── Section wrapper ── */
+.chartSection {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Admin hint above charts (click to edit) */
+.adminHint {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--accent);
+  opacity: 0.7;
+  letter-spacing: 0.04em;
+  text-align: right;
+}
+
+/* ── Chart card ── */
+.chartCard {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 20px 24px 8px;
+  box-shadow: var(--shadow-card);
+  transition: background 0.35s, border-color 0.35s;
+}
+
+.chartHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.chartTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  transition: color 0.35s;
+}
+
+/* ── Legend ── */
+.chartLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}
+
+/* Chart ↔ Table toggle */
+.tableToggleBtn {
+  padding: 3px 10px;
+  background: transparent;
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+  margin-left: 4px;
+}
+.tableToggleBtn:hover            { border-color: var(--accent); color: var(--accent); background: var(--accent-subtle); }
+.tableToggleBtn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-subtle); }
+
+/* ── Canvas wrapper ── */
+.chartWrap {
+  height: 380px;
+  position: relative;
+  width: 100%;
+}
