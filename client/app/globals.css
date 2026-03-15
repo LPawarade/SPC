@@ -1,26 +1,126 @@
-@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&family=DM+Mono:wght@400;500&display=swap');
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ── Reset ── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* ── Light theme (default) ── */
+:root,
+[data-theme='light'] {
+  --bg-page:          #f5f5f3;
+  --bg-surface:       #ffffff;
+  --bg-elevated:      #ffffff;
+  --bg-input:         #ffffff;
+  --bg-subtle:        #f0f0ee;
+
+  --border:           #e0e0dc;
+  --border-strong:    #c8c8c4;
+  --border-focus:     #007aff;
+
+  --text-primary:     #0f1923;
+  --text-secondary:   #6b7280;
+  --text-muted:       #b0b0ac;
+  --text-label:       #4b5563;
+
+  --accent:           #007aff;
+  --accent-hover:     #0066d6;
+  --accent-glow:      rgba(0, 122, 255, 0.10);
+  --accent-subtle:    rgba(0, 122, 255, 0.07);
+
+  --success:          #00a855;
+  --success-subtle:   rgba(0, 168, 85, 0.08);
+
+  --error-bg:         #fff1f0;
+  --error-border:     #ffccc7;
+  --error-text:       #cf1322;
+
+  --grid-line:        rgba(0, 0, 0, 0.030);
+  --glow-primary:     rgba(0, 122, 255, 0.07);
+  --glow-secondary:   rgba(0, 180, 140, 0.05);
+
+  --shadow-card:      0 1px 3px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.06);
+  --shadow-hover:     0 4px 20px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.04);
+
+  --logo-bg:          #0f1923;
+  --logo-border:      rgba(15, 25, 35, 0.10);
+
+  --toggle-track:     #e8e8e4;
+  --toggle-border:    #d0d0cc;
+  --toggle-thumb:     #ffffff;
+  --toggle-icon:      #6b7280;
+
+  --badge-bg:         #ebebе8;
+  --divider:          #e8e8e4;
+
+  --topbar-bg:        rgba(255, 255, 255, 0.85);
+  --topbar-border:    #e8e8e4;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* ── Dark theme ── */
+[data-theme='dark'] {
+  --bg-page:          #0d1720;
+  --bg-surface:       #131e2b;
+  --bg-elevated:      #182535;
+  --bg-input:         #182535;
+  --bg-subtle:        rgba(255, 255, 255, 0.04);
+
+  --border:           rgba(255, 255, 255, 0.08);
+  --border-strong:    rgba(255, 255, 255, 0.14);
+  --border-focus:     #3d9bff;
+
+  --text-primary:     #edf0f3;
+  --text-secondary:   rgba(255, 255, 255, 0.45);
+  --text-muted:       rgba(255, 255, 255, 0.22);
+  --text-label:       rgba(255, 255, 255, 0.55);
+
+  --accent:           #3d9bff;
+  --accent-hover:     #5aaeff;
+  --accent-glow:      rgba(61, 155, 255, 0.14);
+  --accent-subtle:    rgba(61, 155, 255, 0.08);
+
+  --success:          #34d680;
+  --success-subtle:   rgba(52, 214, 128, 0.08);
+
+  --error-bg:         rgba(207, 19, 34, 0.10);
+  --error-border:     rgba(207, 19, 34, 0.25);
+  --error-text:       #ff6b72;
+
+  --grid-line:        rgba(255, 255, 255, 0.032);
+  --glow-primary:     rgba(61, 155, 255, 0.10);
+  --glow-secondary:   rgba(0, 200, 150, 0.06);
+
+  --shadow-card:      0 1px 3px rgba(0,0,0,0.20), 0 8px 32px rgba(0,0,0,0.28);
+  --shadow-hover:     0 4px 24px rgba(0,0,0,0.35), 0 1px 4px rgba(0,0,0,0.20);
+
+  --logo-bg:          #1e2d3d;
+  --logo-border:      rgba(255, 255, 255, 0.10);
+
+  --toggle-track:     rgba(61, 155, 255, 0.20);
+  --toggle-border:    rgba(61, 155, 255, 0.30);
+  --toggle-thumb:     #3d9bff;
+  --toggle-icon:      #ffffff;
+
+  --badge-bg:         rgba(255, 255, 255, 0.06);
+  --divider:          rgba(255, 255, 255, 0.07);
+
+  --topbar-bg:        rgba(13, 23, 32, 0.90);
+  --topbar-border:    rgba(255, 255, 255, 0.07);
+}
+
+/* ── Base ── */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  transition: background 0.35s ease, color 0.35s ease;
 }
