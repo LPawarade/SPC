@@ -18,6 +18,19 @@ export interface EditModalProps {
   onDelete: () => void
 }
 
+// ── Format date/time Thai style ───────────────────────────────────────────
+function formatThaiDateTime(raw: string | undefined): string {
+  if (!raw) return ''
+  const d = new Date(raw)
+  if (isNaN(d.getTime())) return raw ?? ''
+  const dd   = String(d.getDate()).padStart(2, '0')
+  const mm   = String(d.getMonth() + 1).padStart(2, '0')
+  const yyyy = d.getFullYear()
+  const hh   = String(d.getHours()).padStart(2, '0')
+  const min  = String(d.getMinutes()).padStart(2, '0')
+  return `${dd}/${mm}/${yyyy} ${hh}.${min} น.`
+}
+
 export default function EditModal({ point, spec, onClose, onSaved, onDelete }: EditModalProps) {
   const [vals, setVals] = useState(
     [point.X1, point.X2, point.X3, point.X4, point.X5].map(String)
@@ -32,7 +45,6 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
   const avg      = allValid ? parsed.reduce((a, b) => a + b, 0) / 5 : null
   const r        = allValid ? Math.max(...parsed) - Math.min(...parsed) : null
 
-  // Spec status for avg preview
   const avgStatus = avg !== null
     ? avg > spec.MaxVal || avg < spec.MinVal ? 'ooc'
     : avg > spec.UCL    || avg < spec.LCL   ? 'ooc'
@@ -91,7 +103,8 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
               Edit Subgroup
             </h3>
             <div className={styles.modalMeta}>
-              <span>{point.label}</span>
+              {/* แสดงวันที่แบบไทย แทน raw label */}
+              <span>{formatThaiDateTime(point.label)}</span>
               <span className={styles.modalMetaDot} />
               <span>{point.LotMO}</span>
               <span className={styles.modalMetaDot} />
@@ -108,38 +121,22 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
         {/* ── Body ── */}
         <div className={styles.modalBody}>
 
-          {/* Spec reference strip — all 5 limits in a row */}
+          {/* Spec reference strip */}
           <div className={styles.specStrip}>
-            <div className={styles.specStripCell}>
-              <span className={styles.specStripLabel}>USL</span>
-              <span className={`${styles.specStripValue} ${styles.specStripUsl}`}>
-                {spec.MaxVal.toFixed(3)}
-              </span>
-            </div>
-            <div className={styles.specStripCell}>
-              <span className={styles.specStripLabel}>UCL</span>
-              <span className={`${styles.specStripValue} ${styles.specStripUcl}`}>
-                {spec.UCL.toFixed(3)}
-              </span>
-            </div>
-            <div className={styles.specStripCell}>
-              <span className={styles.specStripLabel}>NOM</span>
-              <span className={`${styles.specStripValue} ${styles.specStripNom}`}>
-                {spec.AvgVal.toFixed(3)}
-              </span>
-            </div>
-            <div className={styles.specStripCell}>
-              <span className={styles.specStripLabel}>LCL</span>
-              <span className={`${styles.specStripValue} ${styles.specStripLcl}`}>
-                {spec.LCL.toFixed(3)}
-              </span>
-            </div>
-            <div className={styles.specStripCell}>
-              <span className={styles.specStripLabel}>LSL</span>
-              <span className={`${styles.specStripValue} ${styles.specStripLsl}`}>
-                {spec.MinVal.toFixed(3)}
-              </span>
-            </div>
+            {[
+              { label: 'USL', value: spec.MaxVal, cls: styles.specStripUsl },
+              { label: 'UCL', value: spec.UCL,    cls: styles.specStripUcl },
+              { label: 'NOM', value: spec.AvgVal, cls: styles.specStripNom },
+              { label: 'LCL', value: spec.LCL,    cls: styles.specStripLcl },
+              { label: 'LSL', value: spec.MinVal, cls: styles.specStripLsl },
+            ].map(cell => (
+              <div key={cell.label} className={styles.specStripCell}>
+                <span className={styles.specStripLabel}>{cell.label}</span>
+                <span className={`${styles.specStripValue} ${cell.cls}`}>
+                  {cell.value.toFixed(2)}
+                </span>
+              </div>
+            ))}
           </div>
 
           {/* Section label */}
@@ -156,8 +153,8 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                   <label className={styles.valLabel}>X{i + 1}</label>
                   <input
                     type="number"
-                    step="0.0001"
-                    placeholder="0.0000"
+                    step="0.01"
+                    placeholder="0.00"
                     className={[
                       styles.valInput,
                       invalid  ? styles.valInputError : '',
@@ -203,7 +200,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                     : avg !== null ? 'var(--accent-700)' : 'var(--text-300)',
                 }}
               >
-                {avg !== null ? avg.toFixed(4) : '—'}
+                {avg !== null ? avg.toFixed(2) : '—'}
               </span>
               <span className={styles.previewSub}>
                 {avgStatus === 'ooc' ? '⚠ Out of spec' : avg !== null ? 'In range' : 'Enter values'}
@@ -221,7 +218,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                 className={styles.previewValue}
                 style={{ color: r !== null ? '#059669' : 'var(--text-300)' }}
               >
-                {r !== null ? r.toFixed(4) : '—'}
+                {r !== null ? r.toFixed(2) : '—'}
               </span>
               <span className={styles.previewSub}>
                 {r !== null ? `max − min` : 'Enter values'}

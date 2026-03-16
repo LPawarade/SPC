@@ -22,14 +22,43 @@ function requireAdmin(req, res, next) {
 // SECTION 1: FILTER DROPDOWNS
 // ============================================================
 
-// ── GET /api/inline/filters/models ─────────────────────────
-router.get('/filters/models', async (_req, res) => {
+
+// recordsets[0] = ID, Type
+// ── GET /api/inline/filters/types ──────────────────────────
+router.get('/filters/types', async (_req, res) => {
   try {
     const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
-    const data = result.recordsets[0].map(r => ({
-      FullModelID:   r.FullModelID,
-      FullModelName: r.FullModelName,
-    }))
+    const data = result.recordsets[0]
+      .filter(r => r.Type?.trim().toUpperCase() !== 'ALL') // ← กรอง ALL ออก
+      .map(r => ({
+        TypeID: r.ID,
+        Type:   r.Type,
+      }))
+    res.json({ success: true, data })
+  } catch (err) {
+    console.error('[inline] /filters/types:', err.message)
+    res.status(500).json({ success: false, message: err.message })
+  }
+})
+
+// ── GET /api/inline/filters/models?typeId= ─────────────────
+// recordsets[1] = ModelTypeID, ModelCoreID, FullModelName
+router.get('/filters/models', async (req, res) => {
+  const { typeId } = req.query
+  try {
+    const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
+
+    let rows = result.recordsets[1]
+    if (typeId) rows = rows.filter(r => r.ModelTypeID === parseInt(typeId))
+
+    const seen = new Set()
+    const data = rows
+      .filter(r => seen.has(r.FullModelName) ? false : seen.add(r.FullModelName))
+      .map(r => ({
+        FullModelID:   r.ModelCoreID,
+        FullModelName: r.FullModelName,
+      }))
+
     res.json({ success: true, data })
   } catch (err) {
     console.error('[inline] /filters/models:', err.message)
@@ -38,6 +67,7 @@ router.get('/filters/models', async (_req, res) => {
 })
 
 // ── GET /api/inline/filters/processes?modelId= ─────────────
+// recordsets[2] = ID, ModelCoreID, ProcessName, Parameter, Machine
 router.get('/filters/processes', async (req, res) => {
   const { modelId } = req.query
   if (!modelId)
@@ -45,13 +75,9 @@ router.get('/filters/processes', async (req, res) => {
   try {
     const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
 
-    const fullModel = result.recordsets[0].find(r => r.FullModelID === parseInt(modelId))
-    if (!fullModel)
-      return res.status(404).json({ success: false, message: 'Model not found' })
-
     const seen = new Set()
-    const data = result.recordsets[1]
-      .filter(r => r.ModelCoreID === fullModel.ModelCoreID)
+    const data = result.recordsets[2]
+      .filter(r => r.ModelCoreID === parseInt(modelId))
       .filter(r => seen.has(r.ProcessName) ? false : seen.add(r.ProcessName))
       .map(r => ({ ProcessName: r.ProcessName }))
 
@@ -70,13 +96,9 @@ router.get('/filters/parameters', async (req, res) => {
   try {
     const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
 
-    const fullModel = result.recordsets[0].find(r => r.FullModelID === parseInt(modelId))
-    if (!fullModel)
-      return res.status(404).json({ success: false, message: 'Model not found' })
-
     const seen = new Set()
-    const data = result.recordsets[1]
-      .filter(r => r.ModelCoreID === fullModel.ModelCoreID && r.ProcessName === process)
+    const data = result.recordsets[2]
+      .filter(r => r.ModelCoreID === parseInt(modelId) && r.ProcessName === process)
       .filter(r => seen.has(r.Parameter) ? false : seen.add(r.Parameter))
       .map(r => ({ Parameter: r.Parameter }))
 
@@ -95,15 +117,10 @@ router.get('/filters/machines', async (req, res) => {
   try {
     const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
 
-    const fullModel = result.recordsets[0].find(r => r.FullModelID === parseInt(modelId))
-    if (!fullModel)
-      return res.status(404).json({ success: false, message: 'Model not found' })
-
-    // map recordsets[1] กับ recordsets[2] ตาม index (ID ตรงกัน)
-    const data = result.recordsets[1]
-      .map((p, i) => ({ ...p, SpecInlineID: result.recordsets[2][i]?.ID ?? null }))
+    const data = result.recordsets[2]
+      .map((p, i) => ({ ...p, SpecInlineID: result.recordsets[3][i]?.ID ?? null }))
       .filter(r =>
-        r.ModelCoreID === fullModel.ModelCoreID &&
+        r.ModelCoreID === parseInt(modelId) &&
         r.ProcessName === process &&
         r.Parameter   === parameter
       )
@@ -120,7 +137,7 @@ router.get('/filters/machines', async (req, res) => {
   }
 })
 
-// ── GET /api/inline/filters/shifts?specId=&startDate=&endDate= ────────────
+// ── GET /api/inline/filters/shifts ─────────────────────────
 router.get('/filters/shifts', async (req, res) => {
   const { specId, startDate, endDate } = req.query
   if (!specId || !startDate || !endDate)
@@ -130,8 +147,15 @@ router.get('/filters/shifts', async (req, res) => {
       .input('SpecInlineID', sql.Int,  parseInt(specId))
       .input('StartDate',    sql.Date, new Date(startDate))
       .input('EndDate',      sql.Date, new Date(endDate))
-      .execute('dbo.sp_Get_Shift')
-    res.json({ success: true, data: result.recordset.map(r => r.Shift?.trim?.() ?? r.Shift) })
+      .execute('dbo.sp_Get_SPC_Inline_Data_F') // ← เปลี่ยนจาก sp_Get_Shift
+
+    const shifts = [...new Set(
+      result.recordset
+        .map(r => r.Shift?.trim?.() ?? r.Shift)
+        .filter(Boolean)
+    )].sort()
+
+    res.json({ success: true, data: shifts })
   } catch (err) {
     console.error('[inline] /filters/shifts:', err.message)
     res.status(500).json({ success: false, message: err.message })
@@ -142,7 +166,8 @@ router.get('/filters/shifts', async (req, res) => {
 // SECTION 2: SPEC
 // ============================================================
 
-// ── GET /api/inline/spec?specId= ──────────────────────────────────────────
+// ── GET /api/inline/spec?specId= ───────────────────────────
+// recordsets[3] = ID, Max, Avg, Min, UCL, CL, LCL, R-UCL, R-CL, R-LCL, Unit, Frequency
 router.get('/spec', async (req, res) => {
   const { specId } = req.query
   if (!specId)
@@ -150,7 +175,7 @@ router.get('/spec', async (req, res) => {
   try {
     const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
 
-    const raw = result.recordsets[2].find(r => r.ID === parseInt(specId))
+    const raw = result.recordsets[3].find(r => r.ID === parseInt(specId))
     if (!raw)
       return res.status(404).json({ success: false, message: 'Spec not found' })
 
@@ -214,7 +239,6 @@ router.get('/data', async (req, res) => {
   }
 })
 
-// ── POST /api/inline/data (admin only) ───────────────────────────────────
 router.post('/data', requireAdmin, async (req, res) => {
   const { specId, dateTime, lotMO, shift, x1, x2, x3, x4, x5 } = req.body
   if (!specId || !dateTime || !lotMO || !shift ||
@@ -239,7 +263,6 @@ router.post('/data', requireAdmin, async (req, res) => {
   }
 })
 
-// ── PUT /api/inline/data/:id (admin only) ────────────────────────────────
 router.put('/data/:id', requireAdmin, async (req, res) => {
   const { id }                  = req.params
   const { x1, x2, x3, x4, x5 } = req.body
@@ -263,7 +286,6 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
   }
 })
 
-// ── DELETE /api/inline/data/:id (admin only) ─────────────────────────────
 router.delete('/data/:id', requireAdmin, async (req, res) => {
   const { id } = req.params
   try {

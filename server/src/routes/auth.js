@@ -6,7 +6,7 @@ const router = express.Router()
 // ⚠️  password ควร hash ด้วย bcrypt ก่อน store ใน DB จริง
 const MOCK_USERS = [
   { id: 1, username: 'admin', password: 'admin', role: 'admin', displayName: 'Administrator' },
-  { id: 2, username: 'prod01', password: 'prod1234', role: 'prod', displayName: 'Production User 1' },
+  { id: 2, username: 'prod', password: 'prod', role: 'prod', displayName: 'Production User 1' },
 ]
 
 /**

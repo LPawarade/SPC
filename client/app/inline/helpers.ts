@@ -24,14 +24,12 @@ export function computeR(d: RawDataPoint): number {
   return Math.max(d.X1, d.X2, d.X3, d.X4, d.X5) - Math.min(d.X1, d.X2, d.X3, d.X4, d.X5)
 }
 
+// เก็บ DateTime ดิบไว้ใน label เพื่อให้ formatThaiDateTime parse ได้ถูกต้อง
 export function toChartPoint(d: RawDataPoint): ChartDataPoint {
-  const dt = new Date(d.DateTime)
   return {
     ...d,
     r:     computeR(d),
-    label: dt.toLocaleString('en-US', {
-      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-    }),
+    label: d.DateTime,   // ← เก็บ ISO string ดิบ เช่น "2026-03-14T22:00:00"
   }
 }
 
@@ -68,8 +66,6 @@ export function getRStatus(r: number, spec: InlineSpec): SPCStatus {
 }
 
 // ── Chart colors hook ─────────────────────────────────────────────────────
-// ใช้ token จาก globals.css เพื่อให้ consistent กับ design system
-// SVG ไม่รองรับ CSS variables โดยตรง จึงต้อง resolve เป็น hex ที่นี่
 export interface ChartColors {
   grid:    string
   axis:    string

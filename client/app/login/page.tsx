@@ -7,8 +7,6 @@ import ThemeToggle from '../components/ThemeToggle'
 import styles from './login.module.css'
 
 // ── Cookie helper ──────────────────────────────────────────────
-// ใช้ document.cookie แทน sessionStorage เพื่อให้ middleware (Edge Runtime)
-// อ่านได้ — sessionStorage ไม่สามารถเข้าถึงจาก middleware ได้เลย
 function setCookie(name: string, value: string, hours = 8) {
   const expires = new Date(Date.now() + hours * 60 * 60 * 1000).toUTCString()
   document.cookie = `${name}=${encodeURIComponent(value)}; path=/; expires=${expires}; SameSite=Strict`
@@ -34,7 +32,6 @@ export default function LoginPage() {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          // ✅ ไม่ส่ง role จาก client — ให้ server เป็นคนกำหนด
           body: JSON.stringify({ username, password }),
         }
       )
@@ -46,8 +43,6 @@ export default function LoginPage() {
         return
       }
 
-      // ✅ token → cookie (middleware อ่านได้)
-      // ✅ role/user → sessionStorage (ใช้แสดงผล UI เท่านั้น ไม่ใช่ auth guard)
       setCookie('spc_token', data.token, 8)
       sessionStorage.setItem('spc_role', data.user.role)
       sessionStorage.setItem('spc_user', data.user.username)
@@ -72,7 +67,6 @@ export default function LoginPage() {
       <div className={styles.card}>
         {/* Brand */}
         <div className={styles.brand}>
-          <div className={styles.logoMark} />
           <span className={styles.brandName}>SPC System</span>
         </div>
 

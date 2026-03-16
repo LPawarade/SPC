@@ -67,9 +67,10 @@ function toYMD(d: Date): string {
 function formatDisplay(ymd: string): string {
   const d = parseYMD(ymd)
   if (!d) return ''
-  return d.toLocaleDateString('en-US', {
-    month: '2-digit', day: '2-digit', year: 'numeric',
-  })
+  const dd   = String(d.getDate()).padStart(2, '0')
+  const mm   = String(d.getMonth() + 1).padStart(2, '0')
+  const yyyy = d.getFullYear()
+  return `${dd}/${mm}/${yyyy}`
 }
 
 function buildCalendar(year: number, month: number): (number | null)[][] {
@@ -114,7 +115,6 @@ export default function DateInput({
     return { y: t.getFullYear(), m: t.getMonth(), d: t.getDate() }
   }, [])
 
-  // ── Position ─────────────────────────────────────────────────────────────
   const calcPos = useCallback(() => {
     const trigger = triggerRef.current
     if (!trigger) return
@@ -145,7 +145,6 @@ export default function DateInput({
     setPos(null)
   }, [])
 
-  // ── Outside click — mousedown + smart scroll handler ────────────────────
   useEffect(() => {
     if (!open) return
     const onMouseDown = (e: MouseEvent) => {
@@ -154,7 +153,6 @@ export default function DateInput({
       if (triggerRef.current?.contains(t)) return
       closeCal()
     }
-    // Only close on scroll that originates OUTSIDE the calendar
     const onScroll = (e: Event) => {
       if (calRef.current?.contains(e.target as Node)) return
       closeCal()
@@ -170,7 +168,6 @@ export default function DateInput({
     }
   }, [open, closeCal])
 
-  // ── Navigation ────────────────────────────────────────────────────────────
   const prevMonth = () => {
     if (viewMonth === 0) { setViewMonth(11); setViewYear(y => y - 1) }
     else setViewMonth(m => m - 1)
@@ -180,7 +177,6 @@ export default function DateInput({
     else setViewMonth(m => m + 1)
   }
 
-  // Use mousedown on day buttons so selection fires before outside-click handler
   const handleDayMouseDown = (e: React.MouseEvent, day: number) => {
     e.preventDefault()
     onChange(toYMD(new Date(viewYear, viewMonth, day)))
@@ -213,7 +209,6 @@ export default function DateInput({
     if (e.key === 'Escape') closeCal()
   }
 
-  // ── Calendar portal ───────────────────────────────────────────────────────
   const calendar_el = open && pos && mounted
     ? createPortal(
         <div
@@ -230,7 +225,6 @@ export default function DateInput({
             zIndex:   9999,
           }}
         >
-          {/* Header */}
           <div className={s.calHeader}>
             <button type="button" className={s.navBtn}
               onMouseDown={e => { e.preventDefault(); prevMonth() }}
@@ -247,7 +241,6 @@ export default function DateInput({
             </button>
           </div>
 
-          {/* Grid */}
           <div className={s.calGrid}>
             {DAYS.map(d => (
               <div key={d} className={s.dayLabel}>{d}</div>
@@ -278,7 +271,7 @@ export default function DateInput({
                     isToday && !isSelected ? s.dayToday    : '',
                   ].filter(Boolean).join(' ')}
                   onMouseDown={e => handleDayMouseDown(e, day)}
-                  aria-label={`${day} ${MONTHS[viewMonth]} ${viewYear}`}
+                  aria-label={`${String(day).padStart(2,'0')}/${String(viewMonth+1).padStart(2,'0')}/${viewYear}`}
                   aria-pressed={isSelected}
                 >
                   {day}
@@ -287,7 +280,6 @@ export default function DateInput({
             })}
           </div>
 
-          {/* Footer */}
           <div className={s.calFooter}>
             <button type="button" className={s.footerBtn}
               onMouseDown={clearValue}>
@@ -319,7 +311,7 @@ export default function DateInput({
           onKeyDown={handleTriggerKey}
         >
           <span className={value ? s.triggerValue : s.triggerPlaceholder}>
-            {value ? formatDisplay(value) : 'Select date'}
+            {value ? formatDisplay(value) : 'dd/mm/yyyy'}
           </span>
           <CalIcon className={s.calIcon} />
         </button>

@@ -15,7 +15,6 @@
   z-index: 200;
 }
 
-/* Dark: subtle top accent */
 [data-theme='dark'] .topBar::after {
   content: '';
   position: absolute;
@@ -27,41 +26,9 @@
 
 .brand { display: flex; align-items: center; gap: var(--sp-3); }
 
-.logoMark {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r-md);
-  background: var(--accent-800);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  position: relative;
-  overflow: hidden;
-}
-[data-theme='dark'] .logoMark { background: var(--accent-600); }
-
-/* Crosshair mark */
-.logoMark::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(to right, transparent 44%, rgba(255,255,255,.35) 44%, rgba(255,255,255,.35) 56%, transparent 56%),
-    linear-gradient(to bottom, transparent 44%, rgba(255,255,255,.35) 44%, rgba(255,255,255,.35) 56%, transparent 56%);
-}
-.logoMark::after {
-  content: '';
-  width: 7px; height: 7px;
-  border-radius: 50%;
-  background: #fff;
-  position: relative;
-  z-index: 1;
-}
-
 .brandName {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: .18em;
   color: var(--text-500);
@@ -77,21 +44,16 @@
 
 .topRight { display: flex; align-items: center; gap: var(--sp-2); }
 
-/* DB toggle */
+/* DB toggle — icon only, color changes by state */
 .dbToggle {
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
-  padding: 0 var(--sp-3);
-  height: 30px;
+  justify-content: center;
   border-radius: var(--r-sm);
   border: 1px solid var(--border-subtle);
   background: transparent;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .06em;
-  text-transform: uppercase;
   color: var(--text-400);
   cursor: pointer;
   transition: all var(--dur-base) var(--ease-out);
@@ -271,5 +233,4 @@
 
 @media (max-width: 900px) {
   .topBar { padding: 0 var(--sp-4); height: 50px; }
-  .brandName { display: none; }
 }

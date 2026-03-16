@@ -1,13 +1,13 @@
-// client/app/lib/api.ts
-// ── API Client สำหรับ SPC System ─────────────────────────────────────────
+// ============================================================
+// api.ts — API Client สำหรับ SPC System
+// ============================================================
 import type {
-  ModelOption, ProcessOption, ParameterOption, MachineOption,
+  TypeOption, ModelOption, ProcessOption, ParameterOption, MachineOption,
   InlineSpec, RawDataPoint,
 } from './spcTypes'
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
 
-// ── Auth token helper ──────────────────────────────────────────────────────
 function getToken(): string {
   if (typeof document === 'undefined') return ''
   return decodeURIComponent(
@@ -20,12 +20,11 @@ function getToken(): string {
 
 function authHeaders(): Record<string, string> {
   return {
-    'Content-Type': 'application/json',
+    'Content-Type':  'application/json',
     'Authorization': `Bearer ${getToken()}`,
   }
 }
 
-// ── Generic fetch wrapper ──────────────────────────────────────────────────
 async function apiFetch<T>(
   path:    string,
   options: RequestInit = {},
@@ -36,7 +35,6 @@ async function apiFetch<T>(
     headers: { ...authHeaders(), ...(options.headers ?? {}) },
     signal,
   })
-
   const data = await res.json()
   if (!res.ok || !data.success) {
     throw new Error(data.message ?? `Request failed: ${res.status}`)
@@ -48,14 +46,20 @@ async function apiFetch<T>(
 // FILTER DROPDOWNS
 // ============================================================
 
-export async function fetchModels(signal?: AbortSignal): Promise<ModelOption[]> {
-  const res = await apiFetch<{ data: ModelOption[] }>('/api/inline/filters/models', {}, signal)
+export async function fetchTypes(signal?: AbortSignal): Promise<TypeOption[]> {
+  const res = await apiFetch<{ data: TypeOption[] }>('/api/inline/filters/types', {}, signal)
+  return res.data
+}
+
+export async function fetchModels(typeId?: number, signal?: AbortSignal): Promise<ModelOption[]> {
+  const qs = typeId ? `?typeId=${typeId}` : ''
+  const res = await apiFetch<{ data: ModelOption[] }>(`/api/inline/filters/models${qs}`, {}, signal)
   return res.data
 }
 
 export async function fetchProcesses(modelId: number, signal?: AbortSignal): Promise<ProcessOption[]> {
   const res = await apiFetch<{ data: ProcessOption[] }>(
-    `/api/inline/filters/processes?modelId=${modelId}`, {}, signal
+    `/api/inline/filters/processes?modelId=${modelId}`, {}, signal,
   )
   return res.data
 }
@@ -135,8 +139,8 @@ export async function fetchInlineData(
     specId:    String(params.specId),
     startDate: params.startDate,
     endDate:   params.endDate,
-    ...(params.shift    ? { shift:   params.shift             } : {}),
-    ...(params.useReal  ? { useReal: String(params.useReal)   } : {}),
+    ...(params.shift   ? { shift:   params.shift           } : {}),
+    ...(params.useReal ? { useReal: String(params.useReal) } : {}),
   })
   const res = await apiFetch<FetchDataResult>(`/api/inline/data?${qs}`, {}, signal)
   return res

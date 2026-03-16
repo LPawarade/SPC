@@ -6,18 +6,18 @@
 /* ── Trigger ── */
 .trigger {
   width: 100%;
-  height: 32px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  padding: 0 var(--sp-3);
-  background: var(--surface-1);
-  border: 1px solid var(--border-subtle);
+  padding: 0 var(--sp-2);
+  background: var(--surface-0);
+  border: 1px solid var(--border-default);
   border-radius: var(--r-sm);
   color: var(--text-700);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
   cursor: pointer;
   text-align: left;
@@ -35,18 +35,18 @@
 .triggerOpen {
   border-color: var(--border-focus);
   background: var(--surface-0);
-  box-shadow: 0 0 0 3px rgba(26,86,219,.12);
+  box-shadow: 0 0 0 3px rgba(26,86,219,.10);
 }
 [data-theme='dark'] .trigger:focus-visible,
 [data-theme='dark'] .triggerOpen {
   box-shadow: 0 0 0 3px rgba(96,165,250,.12);
 }
 
-.triggerValue       { color: var(--text-700); flex: 1; font-variant-numeric: tabular-nums; }
-.triggerPlaceholder { color: var(--text-300); flex: 1; }
+.triggerValue       { color: var(--text-700); flex: 1; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; }
+.triggerPlaceholder { color: var(--text-300); flex: 1; font-size: 12px; }
 .calIcon            { color: var(--text-400); flex-shrink: 0; }
 
-/* ── Calendar panel — position:fixed injected via inline style ── */
+/* ── Calendar panel ── */
 .calendar {
   background: var(--surface-0);
   border: 1px solid var(--border-default);
@@ -96,14 +96,13 @@
   background: var(--surface-2);
 }
 
-/* ── Grid — 7 columns ── */
+/* ── Grid ── */
 .calGrid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 2px;
-  padding: var(--sp-2) var(--sp-2);
+  padding: var(--sp-2);
 }
-
 .dayLabel {
   height: 28px;
   display: flex;
@@ -116,9 +115,8 @@
   color: var(--text-300);
   text-transform: uppercase;
 }
-
 .dayBtn {
-  height: 32px;
+  height: 30px;
   width: 100%;
   display: flex;
   align-items: center;
@@ -138,8 +136,6 @@
   border-color: var(--border-subtle);
   color: var(--text-900);
 }
-
-/* Today indicator */
 .dayToday {
   color: var(--accent-600);
   font-weight: 700;
@@ -150,18 +146,11 @@
   border-color: rgba(96,165,250,.25);
   background: rgba(96,165,250,.08);
 }
-
-/* Selected day */
 .daySelected {
   background: var(--accent-600) !important;
   border-color: var(--accent-600) !important;
   color: #fff !important;
   font-weight: 700;
-}
-[data-theme='dark'] .daySelected {
-  background: var(--accent-600) !important;
-  border-color: var(--accent-600) !important;
-  color: var(--surface-page) !important;
 }
 
 /* ── Footer ── */
@@ -195,12 +184,13 @@
 }
 .footerBtnToday {
   border-color: var(--accent-200);
-  color: var(--accent-800);
+  color: var(--accent-700);
   background: var(--accent-50);
 }
 .footerBtnToday:hover {
   background: var(--accent-100);
   border-color: var(--accent-400);
+  color: var(--accent-800);
 }
 [data-theme='dark'] .footerBtnToday {
   border-color: rgba(96,165,250,.25);
