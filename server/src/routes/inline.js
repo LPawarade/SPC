@@ -22,18 +22,15 @@ function requireAdmin(req, res, next) {
 // SECTION 1: FILTER DROPDOWNS
 // ============================================================
 
-
-// recordsets[0] = ID, Type
 // ── GET /api/inline/filters/types ──────────────────────────
+// recordsets[0] = ID, Type
 router.get('/filters/types', async (_req, res) => {
   try {
     const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
-    const data = result.recordsets[0]
-      .filter(r => r.Type?.trim().toUpperCase() !== 'ALL') // ← กรอง ALL ออก
-      .map(r => ({
-        TypeID: r.ID,
-        Type:   r.Type,
-      }))
+    const data = result.recordsets[0].map(r => ({
+      TypeID: r.ID,
+      Type:   r.Type,
+    }))
     res.json({ success: true, data })
   } catch (err) {
     console.error('[inline] /filters/types:', err.message)
@@ -147,7 +144,7 @@ router.get('/filters/shifts', async (req, res) => {
       .input('SpecInlineID', sql.Int,  parseInt(specId))
       .input('StartDate',    sql.Date, new Date(startDate))
       .input('EndDate',      sql.Date, new Date(endDate))
-      .execute('dbo.sp_Get_SPC_Inline_Data_F') // ← เปลี่ยนจาก sp_Get_Shift
+      .execute('dbo.sp_Get_SPC_Inline_Data_F')
 
     const shifts = [...new Set(
       result.recordset
@@ -161,7 +158,6 @@ router.get('/filters/shifts', async (req, res) => {
     res.status(500).json({ success: false, message: err.message })
   }
 })
-
 // ============================================================
 // SECTION 2: SPEC
 // ============================================================
