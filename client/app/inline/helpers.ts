@@ -94,6 +94,8 @@ export function useChartColors(theme: string): ChartColors {
 // ── URL ↔ Filters helpers ─────────────────────────────────────────────────
 export function filtersToParams(f: InlineFilters): URLSearchParams {
   const p = new URLSearchParams()
+  if (f.typeId)      p.set('typeId',      String(f.typeId))   // ← จำเป็นสำหรับ rehydrate หลัง refresh
+  if (f.typeName)    p.set('typeName',    f.typeName)         // ← จำเป็นสำหรับ rehydrate หลัง refresh
   if (f.modelId)     p.set('modelId',     String(f.modelId))
   if (f.modelName)   p.set('modelName',   f.modelName)
   if (f.processName) p.set('processName', f.processName)
@@ -108,6 +110,8 @@ export function filtersToParams(f: InlineFilters): URLSearchParams {
 
 export function paramsToFilters(p: URLSearchParams): InlineFilters {
   return {
+    typeId:      p.get('typeId')      ? +p.get('typeId')!     : undefined,  // ← จำเป็นสำหรับ rehydrate
+    typeName:    p.get('typeName')    ?? undefined,                          // ← จำเป็นสำหรับ rehydrate
     modelId:     p.get('modelId')     ? +p.get('modelId')!    : undefined,
     modelName:   p.get('modelName')   ?? undefined,
     processName: p.get('processName') ?? undefined,

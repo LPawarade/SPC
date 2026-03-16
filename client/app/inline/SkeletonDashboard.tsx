@@ -55,6 +55,8 @@ export function SkeletonSpecSection() {
 }
 
 // ── Chart cards skeleton ──────────────────────────────────────────────────
+// FIX: SVG <polyline> points ต้องเป็นตัวเลข absolute เท่านั้น
+// ไม่รองรับ % — ใช้ viewBox="0 0 1000 300" แล้วใช้ตัวเลขภายใน viewBox แทน
 export function SkeletonChartSection() {
   const s = skeletonStyles
   const c = chartStyles
@@ -75,20 +77,42 @@ export function SkeletonChartSection() {
             </div>
           </div>
 
-          {/* Chart area — fake reference lines + flat line */}
+          {/* Chart area — fake reference lines + fake data line
+              viewBox="0 0 1000 300" → ใช้ตัวเลขสัมบูรณ์ภายใน viewBox
+              preserveAspectRatio="none" → ยืด/หดตาม container */}
           <div className={`${c.chartWrap} ${s.skeletonChartArea}`}>
-            <svg width="100%" height="100%" preserveAspectRatio="none">
-              <line x1="0" y1="30%" x2="100%" y2="30%"
-                stroke="var(--border)" strokeDasharray="5 3" strokeWidth="1" />
-              <line x1="0" y1="50%" x2="100%" y2="50%"
-                stroke="var(--border)" strokeWidth="1.5" />
-              <line x1="0" y1="70%" x2="100%" y2="70%"
-                stroke="var(--border)" strokeDasharray="5 3" strokeWidth="1" />
+            <svg
+              viewBox="0 0 1000 300"
+              preserveAspectRatio="none"
+              width="100%"
+              height="100%"
+            >
+              {/* UCL dashed line */}
+              <line
+                x1="0" y1="90" x2="1000" y2="90"
+                stroke="var(--border)"
+                strokeDasharray="8 5"
+                strokeWidth="1.5"
+              />
+              {/* CL solid line */}
+              <line
+                x1="0" y1="150" x2="1000" y2="150"
+                stroke="var(--border)"
+                strokeWidth="2"
+              />
+              {/* LCL dashed line */}
+              <line
+                x1="0" y1="210" x2="1000" y2="210"
+                stroke="var(--border)"
+                strokeDasharray="8 5"
+                strokeWidth="1.5"
+              />
+              {/* Fake data polyline — absolute coordinates inside viewBox */}
               <polyline
-                points="0,65 10%,55 20%,50 30%,58 40%,45 50%,52 60%,48 70%,55 80%,47 90%,53 100%,50"
+                points="0,195 100,165 200,150 300,174 400,135 500,156 600,144 700,165 800,141 900,159 1000,150"
                 fill="none"
                 stroke="var(--border-strong)"
-                strokeWidth="1.5"
+                strokeWidth="2"
                 vectorEffect="non-scaling-stroke"
               />
             </svg>

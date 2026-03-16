@@ -24,24 +24,28 @@ interface SPCDataTableProps {
   isAdmin?:    boolean
   onEdit?:     (point: ChartDataPoint) => void
   onDeleted?:  () => void
-  onInserted?: () => void
+  onInserted?: () => Promise<void> | void   // ← รองรับทั้ง async และ sync
 }
 
 interface InsertDraft {
-  date:  string   // yyyy-mm-dd (native date picker value)
+  date:  string   // yyyy-mm-dd
   lotMO: string
   shift: string
   x1: string; x2: string; x3: string; x4: string; x5: string
 }
 
-const EMPTY_DRAFT: InsertDraft = { date:'', lotMO:'', shift:'A', x1:'', x2:'', x3:'', x4:'', x5:'' }
+const EMPTY_DRAFT: InsertDraft = {
+  date: '', lotMO: '', shift: 'A',
+  x1: '', x2: '', x3: '', x4: '', x5: '',
+}
 
 // Combine selected date + current time → ISO string
 function buildDateTime(dateValue: string): string {
   if (!dateValue) return ''
   const now = new Date()
-  return `${dateValue}T${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`
+  return `${dateValue}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
 }
+
 const ROW_HEIGHT   = 38
 const OVERSCAN     = 5
 const DEFAULT_PAGE = 10
@@ -66,6 +70,7 @@ function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
   if (avg > spec.UCL - warn || avg < spec.LCL + warn) return 'warn'
   return 'ok'
 }
+
 function getRStatus(r: number, spec: InlineSpec): SPCStatus {
   if (r > spec.R_UCL)        return 'ooc'
   if (r > spec.R_UCL * 0.8) return 'warn'
@@ -77,7 +82,6 @@ const STATUS_META = {
   warn: { label: 'Near Limit',     dotColor: '#d97706' },
   ooc:  { label: 'Out of Control', dotColor: '#dc2626' },
 }
-
 
 // ── Format date only (dd/mm/yyyy) ─────────────────────────────────────────
 function formatThaiDate(raw: string | undefined): string {
@@ -122,15 +126,16 @@ function useColResize(initial: Record<string, number>) {
     const onUp = () => {
       dragState.current = null
       window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('mouseup',   onUp)
     }
     window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    window.addEventListener('mouseup',   onUp)
   }, [widths])
 
   return { widths, onResizeStart }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
 export default function SPCDataTable({
   data, spec, specId, mode, isAdmin, onEdit, onDeleted, onInserted,
 }: SPCDataTableProps) {
@@ -152,10 +157,10 @@ export default function SPCDataTable({
   const { widths, onResizeStart } = useColResize(DEFAULT_COL_WIDTHS)
 
   const virtualizer = useVirtualizer({
-    count: data.length,
+    count:            data.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: OVERSCAN,
+    estimateSize:     () => ROW_HEIGHT,
+    overscan:         OVERSCAN,
   })
   const virtualRows = virtualizer.getVirtualItems()
   const totalHeight = virtualizer.getTotalSize()
@@ -172,6 +177,41 @@ export default function SPCDataTable({
     }
     return { ok, warn, ooc }
   }, [statuses])
+
+  // ── Derived insert values ─────────────────────────────────────────────────
+  const draftParsed = useMemo(
+    () => [draft.x1, draft.x2, draft.x3, draft.x4, draft.x5].map(v => parseFloat(v)),
+    [draft.x1, draft.x2, draft.x3, draft.x4, draft.x5],
+  )
+
+  const draftFinite = useMemo(
+    () => draftParsed.filter(v => Number.isFinite(v)),
+    [draftParsed],
+  )
+
+  const draftAvgLive = useMemo(
+    () => draftFinite.length > 0
+      ? (draftFinite.reduce((a, b) => a + b, 0) / draftFinite.length).toFixed(2)
+      : null,
+    [draftFinite],
+  )
+
+  const draftRangeLive = useMemo(
+    () => draftFinite.length > 0
+      ? (Math.max(...draftFinite) - Math.min(...draftFinite)).toFixed(2)
+      : null,
+    [draftFinite],
+  )
+
+  const draftValid = useMemo(
+    () =>
+      Boolean(draft.date) &&
+      Boolean((draft.lotMO ?? '').trim()) &&
+      Boolean(draft.shift) &&
+      draftParsed.length === 5 &&
+      draftParsed.every(v => Number.isFinite(v)),
+    [draft.date, draft.lotMO, draft.shift, draftParsed],
+  )
 
   // ── Keyboard nav ──────────────────────────────────────────────────────────
   const navigateTo = useCallback((idx: number) => {
@@ -191,7 +231,10 @@ export default function SPCDataTable({
       case 'PageDown':  e.preventDefault(); navigateTo(cur + pageSize);  break
       case 'PageUp':    e.preventDefault(); navigateTo(cur - pageSize);  break
       case 'Enter':
-        if (isAdmin && onEdit && focusedIdx !== null) { e.preventDefault(); onEdit(data[focusedIdx]) }
+        if (isAdmin && onEdit && focusedIdx !== null) {
+          e.preventDefault()
+          onEdit(data[focusedIdx])
+        }
         break
     }
   }, [focusedIdx, navigateTo, data, isAdmin, onEdit, pageSize])
@@ -204,45 +247,70 @@ export default function SPCDataTable({
   // ── Delete ────────────────────────────────────────────────────────────────
   const handleDeleteRow = useCallback(async (id: number) => {
     if (confirmDelId !== id) { setConfirmDelId(id); return }
-    setDeletingId(id); setConfirmDelId(null)
-    try { await deleteInlineRow(id); onDeleted?.() }
-    catch { /* row stays */ }
-    finally { setDeletingId(null) }
+    setDeletingId(id)
+    setConfirmDelId(null)
+    try {
+      await deleteInlineRow(id)
+      onDeleted?.()
+    } catch (e) {
+      console.error('deleteInlineRow error:', e)
+    } finally {
+      setDeletingId(null)
+    }
   }, [confirmDelId, onDeleted])
 
   // ── Insert ────────────────────────────────────────────────────────────────
-  const draftParsed    = [draft.x1, draft.x2, draft.x3, draft.x4, draft.x5].map(v => parseFloat(v))
-  const draftFinite    = draftParsed.filter(v => Number.isFinite(v))
-  const draftAvgLive   = draftFinite.length > 0
-    ? (draftFinite.reduce((a, b) => a + b, 0) / draftFinite.length).toFixed(2)
-    : null
-  const draftRangeLive = draftFinite.length > 0
-    ? (Math.max(...draftFinite) - Math.min(...draftFinite)).toFixed(2)
-    : null
-  const draftValid =
-    Boolean(draft.date) &&
-    Boolean(draft.lotMO.trim()) &&
-    Boolean(draft.shift) &&
-    draftParsed.every(v => Number.isFinite(v))
+  const handleInsert = useCallback(async () => {
+    if (!draftValid) {
+      console.warn('handleInsert: draftValid is false', {
+        date: draft.date,
+        lotMO: draft.lotMO,
+        shift: draft.shift,
+        draftParsed,
+      })
+      return
+    }
 
-  const handleInsert = async () => {
-    if (!draftValid) return
-    setInserting(true); setInsertError(null)
+    const dateTime = buildDateTime(draft.date)
+    if (!dateTime) {
+      setInsertError('Invalid date — please select a date')
+      return
+    }
+
+    setInserting(true)
+    setInsertError(null)
+
     try {
       await insertInlineRow({
-        specId, dateTime: buildDateTime(draft.date), lotMO: draft.lotMO, shift: draft.shift,
-        x1: draftParsed[0], x2: draftParsed[1], x3: draftParsed[2],
-        x4: draftParsed[3], x5: draftParsed[4],
+        specId,
+        dateTime,
+        lotMO: (draft.lotMO ?? '').trim(),
+        shift: draft.shift,
+        x1: draftParsed[0],
+        x2: draftParsed[1],
+        x3: draftParsed[2],
+        x4: draftParsed[3],
+        x5: draftParsed[4],
       })
-      onInserted?.(); setDraft(EMPTY_DRAFT); setShowInsert(false)
+
+      // ── รอ refetch เสร็จก่อน แล้วค่อยปิด panel ──────────────────────────
+      // await ที่นี่ทำให้ "Saving…" แสดงจนกว่าตารางจะอัปเดตแล้ว
+      // จึงไม่ดูเหมือน "ไม่มีอะไรเกิดขึ้น"
+      await onInserted?.()
+
+      setDraft(EMPTY_DRAFT)
+      setShowInsert(false)
     } catch (e) {
+      console.error('insertInlineRow error:', e)
       setInsertError(e instanceof Error ? e.message : 'Insert failed')
-    } finally { setInserting(false) }
-  }
+    } finally {
+      setInserting(false)
+    }
+  }, [draftValid, draft, draftParsed, specId, onInserted])
 
   const activeRowId = focusedIdx !== null ? `${tableId}-row-${focusedIdx}` : undefined
 
-  // ── Helper: render resize handle ─────────────────────────────────────────
+  // ── Resize handle ─────────────────────────────────────────────────────────
   const ResizeHandle = ({ colKey }: { colKey: string }) => (
     <span
       className={styles.resizeHandle}
@@ -252,6 +320,7 @@ export default function SPCDataTable({
     />
   )
 
+  // ─────────────────────────────────────────────────────────────────────────
   return (
     <div className={styles.wrap}>
 
@@ -277,13 +346,14 @@ export default function SPCDataTable({
             </span>
           )}
         </div>
-        {/* Insert button moved to summary bar */}
+
         {isAdmin && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className={styles.hintCount}>{data.length.toLocaleString()} rows</span>
             <button
               className={`${styles.insertBtn} ${showInsert ? styles.insertBtnActive : ''}`}
               onClick={() => { setShowInsert(p => !p); setInsertError(null) }}
+              type="button"
             >
               <Plus size={11} />
               {showInsert ? 'Cancel' : 'Insert Row'}
@@ -329,7 +399,7 @@ export default function SPCDataTable({
               <th className={styles.th}>
                 Shift <ResizeHandle colKey="shift" />
               </th>
-              {[1,2,3,4,5].map(n => (
+              {[1, 2, 3, 4, 5].map(n => (
                 <th key={n} className={`${styles.th} ${styles.thNum}`}>
                   X{n} <ResizeHandle colKey={`x${n}`} />
                 </th>
@@ -393,15 +463,16 @@ export default function SPCDataTable({
                   </td>
                   <td className={`${styles.td} ${styles.tdMono}`}>{d.LotMO}</td>
                   <td className={styles.td}>
-                    {/* Shift badge — no border */}
                     <span className={styles.shiftBadge}>{d.Shift}</span>
                   </td>
 
-                  {([1,2,3,4,5] as const).map(i => {
+                  {([1, 2, 3, 4, 5] as const).map(i => {
                     const xVal    = d[`X${i}` as keyof ChartDataPoint] as number
                     const outSpec = xVal > spec.MaxVal || xVal < spec.MinVal
                     return (
-                      <td key={i} role="gridcell"
+                      <td
+                        key={i}
+                        role="gridcell"
                         className={[
                           styles.td, styles.tdNum, styles.tdMono,
                           outSpec ? styles.tdViolation : '',
@@ -427,13 +498,20 @@ export default function SPCDataTable({
                   {isAdmin && (
                     <td className={`${styles.td} ${styles.tdActions}`} onClick={e => e.stopPropagation()}>
                       {onEdit && (
-                        <button className={styles.editBtn} onClick={() => onEdit(d)}>Edit</button>
+                        <button
+                          className={styles.editBtn}
+                          onClick={() => onEdit(d)}
+                          type="button"
+                        >
+                          Edit
+                        </button>
                       )}
                       <button
                         className={`${styles.deleteBtn} ${isConfirm ? styles.deleteBtnConfirm : ''}`}
                         onClick={() => handleDeleteRow(d.ID)}
                         disabled={isDeleting}
                         title={isConfirm ? 'Click again to confirm' : 'Delete row'}
+                        type="button"
                       >
                         {isDeleting ? '…' : isConfirm ? '⚠ Confirm' : 'Delete'}
                       </button>
@@ -458,10 +536,14 @@ export default function SPCDataTable({
         <div className={styles.insertPanel}>
           <div className={styles.insertPanelHeader}>
             <span className={styles.insertPanelTitle}>+ New Row</span>
-            {insertError && <span className={styles.insertPanelError}>{insertError}</span>}
+            {insertError && (
+              <span className={styles.insertPanelError}>{insertError}</span>
+            )}
           </div>
+
           <div className={styles.insertPanelFields}>
-            {/* Date picker */}
+
+            {/* Date */}
             <div className={styles.insertField} style={{ maxWidth: 150 }}>
               <label className={styles.insertLabel}>Date</label>
               <DateInput
@@ -469,36 +551,56 @@ export default function SPCDataTable({
                 onChange={v => setDraft(p => ({ ...p, date: v }))}
               />
             </div>
+
+            {/* Lot / MO */}
             <div className={styles.insertField}>
               <label className={styles.insertLabel}>Lot / MO</label>
-              <input type="text" className={styles.insertInput}
+              <input
+                type="text"
+                className={styles.insertInput}
                 value={draft.lotMO}
-                onChange={e => setDraft(p => ({ ...p, lotMO: e.target.value }))} />
+                onChange={e => setDraft(p => ({ ...p, lotMO: e.target.value }))}
+              />
             </div>
+
+            {/* Shift */}
             <div className={styles.insertField} style={{ maxWidth: 80 }}>
               <label className={styles.insertLabel}>Shift</label>
-              <select className={styles.insertInputBorderless} value={draft.shift}
-                onChange={e => setDraft(p => ({ ...p, shift: e.target.value }))}>
+              <select
+                className={styles.insertInputBorderless}
+                value={draft.shift}
+                onChange={e => setDraft(p => ({ ...p, shift: e.target.value }))}
+              >
                 <option value="A">A</option>
                 <option value="B">B</option>
                 <option value="C">C</option>
               </select>
             </div>
-            {(['x1','x2','x3','x4','x5'] as const).map((k, i) => (
+
+            {/* X1–X5 */}
+            {(['x1', 'x2', 'x3', 'x4', 'x5'] as const).map((k, i) => (
               <div key={k} className={styles.insertField} style={{ maxWidth: 90 }}>
                 <label className={styles.insertLabel}>X{i + 1}</label>
-                <input type="number" step="0.01" placeholder="0.00"
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
                   className={`${styles.insertInput} ${styles.insertInputNum}`}
                   value={draft[k]}
-                  onChange={e => setDraft(p => ({ ...p, [k]: e.target.value }))} />
+                  onChange={e => setDraft(p => ({ ...p, [k]: e.target.value }))}
+                />
               </div>
             ))}
+
+            {/* Live preview */}
             <div className={styles.insertField} style={{ maxWidth: 90 }}>
               <label className={styles.insertLabel}>{isXBar ? 'X̄ Avg' : 'R'}</label>
               <div className={styles.insertPreview}>
                 {isXBar ? (draftAvgLive ?? '—') : (draftRangeLive ?? '—')}
               </div>
             </div>
+
+            {/* Actions */}
             <div className={styles.insertField} style={{ justifyContent: 'flex-end' }}>
               <label className={styles.insertLabel}>&nbsp;</label>
               <div style={{ display: 'flex', gap: 6 }}>
@@ -520,6 +622,7 @@ export default function SPCDataTable({
                 </button>
               </div>
             </div>
+
           </div>
         </div>
       )}

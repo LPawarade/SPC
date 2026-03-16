@@ -72,9 +72,9 @@ function DotRenderer({ cx, cy, payload, spec, valueKey, isAdmin, onClick }: DotR
     : getRStatus(payload.r, spec)
 
   const cfg = {
-    ooc: { fill: '#dc2626', r: 6, pulse: true },
+    ooc:  { fill: '#dc2626', r: 6,   pulse: true  },
     warn: { fill: '#d97706', r: 4.5, pulse: false },
-    ok: { fill: '#059669', r: 4, pulse: false },
+    ok:   { fill: '#059669', r: 4,   pulse: false },
   }[status]
 
   const style = isAdmin ? { cursor: 'pointer' } : undefined
@@ -110,7 +110,7 @@ function XBarTooltip({ active, payload, spec }: TooltipProps) {
   if (!active || !payload?.length || !spec) return null
   const d = payload[0].payload
   const status = getXBarStatus(d.Avg, spec)
-  const isOOC = status === 'ooc'
+  const isOOC  = status === 'ooc'
   const isWarn = status === 'warn'
 
   const warningMsg =
@@ -188,9 +188,9 @@ function XBarTooltip({ active, payload, spec }: TooltipProps) {
 
 function RTooltip({ active, payload, spec }: TooltipProps) {
   if (!active || !payload?.length) return null
-  const d = payload[0].payload
+  const d      = payload[0].payload
   const status = spec ? getRStatus(d.r, spec) : 'ok'
-  const isOOC = status === 'ooc'
+  const isOOC  = status === 'ooc'
   const isWarn = status === 'warn'
   const valueColor = isOOC ? '#dc2626' : isWarn ? '#d97706' : '#059669'
 
@@ -263,14 +263,14 @@ function LegendGroup({ items }: LegendGroupProps) {
 }
 
 export default function InlinePage() {
-  const router = useRouter()
-  const pathname = usePathname()
+  const router       = useRouter()
+  const pathname     = usePathname()
   const searchParams = useSearchParams()
-  const { theme } = useTheme()
-  const colors = useChartColors(theme)
+  const { theme }    = useTheme()
+  const colors       = useChartColors(theme)
 
-  const [role, setRole] = useState('')
-  const [user, setUser] = useState('')
+  const [role,  setRole]  = useState('')
+  const [user,  setUser]  = useState('')
   const [ready, setReady] = useState(false)
 
   // ── Dropdown data ────────────────────────────────────────────────────────
@@ -281,18 +281,18 @@ export default function InlinePage() {
   const [machines,   setMachines]   = useState<MachineOption[]>([])
   const [shifts,     setShifts]     = useState<string[]>([])
 
-  const [filters, setFilters] = useState<InlineFilters>(() => paramsToFilters(searchParams))
-  const [spec, setSpec] = useState<InlineSpec | null>(null)
-  const [rawData, setRawData] = useState<RawDataPoint[]>([])
-  const [isReal, setIsReal] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [applied, setApplied] = useState(false)
-  const [editPoint, setEditPoint] = useState<ChartDataPoint | null>(null)
+  const [filters,     setFilters]     = useState<InlineFilters>(() => paramsToFilters(searchParams))
+  const [spec,        setSpec]        = useState<InlineSpec | null>(null)
+  const [rawData,     setRawData]     = useState<RawDataPoint[]>([])
+  const [isReal,      setIsReal]      = useState(false)
+  const [loading,     setLoading]     = useState(false)
+  const [error,       setError]       = useState<string | null>(null)
+  const [applied,     setApplied]     = useState(false)
+  const [editPoint,   setEditPoint]   = useState<ChartDataPoint | null>(null)
   const [showXBarTable, setShowXBarTable] = useState(false)
-  const [showRTable, setShowRTable] = useState(false)
-  const abortRef = useRef<AbortController | null>(null)
-  const didAutoApply = useRef(false)
+  const [showRTable,    setShowRTable]    = useState(false)
+  const abortRef      = useRef<AbortController | null>(null)
+  const didAutoApply  = useRef(false)
 
   // ── SelectOption arrays ──────────────────────────────────────────────────
   const typeOptions    = useMemo(() => types.map(t => ({ value: String(t.TypeID), label: t.Type })), [types])
@@ -300,10 +300,11 @@ export default function InlinePage() {
   const processOptions = useMemo(() => processes.map(p => ({ value: p.ProcessName, label: p.ProcessName })), [processes])
   const paramOptions   = useMemo(() => parameters.map(p => ({ value: p.Parameter, label: p.Parameter })), [parameters])
   const machineOptions = useMemo(() => machines.map(m => ({ value: m.Machine, label: m.Machine })), [machines])
-  const shiftOptions = useMemo(() => [
+  const shiftOptions   = useMemo(() => [
     { value: '', label: 'All Shifts' },
     ...shifts.map(s => ({ value: s, label: s })),
   ], [shifts])
+
   // ── Auth check ───────────────────────────────────────────────────────────
   useEffect(() => {
     const storedRole = sessionStorage.getItem('spc_role') ?? ''
@@ -352,9 +353,10 @@ export default function InlinePage() {
           setShifts(sh)
         }
 
+        // ── Auto-apply on refresh — ไม่ใช้ setTimeout เพื่อให้ reliable ──
         if (!didAutoApply.current && filters.specId && filters.startDate && filters.endDate) {
           didAutoApply.current = true
-          setTimeout(() => applyFilters(filters), 0)
+          applyFilters(filters)
         }
       } catch (e) { console.error('rehydrate failed:', e) }
     }
@@ -476,7 +478,7 @@ export default function InlinePage() {
 
   const handleEditSaved   = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
   const handleDeleteRow   = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
-  const handleInsertedRow = useCallback(() => { refetchData() }, [refetchData])
+  const handleInsertedRow = useCallback(() => refetchData(), [refetchData])
   const handleDotClick    = useCallback((point: ChartDataPoint) => {
     if (role !== 'admin' || isReal) return
     setEditPoint(point)
@@ -494,7 +496,7 @@ export default function InlinePage() {
     const allY = chartData.map(d => d.Avg)
     const minY = Math.min(spec.MinVal, spec.LCL, ...allY)
     const maxY = Math.max(spec.MaxVal, spec.UCL, ...allY)
-    const pad = (maxY - minY) * 0.04 || 0.5
+    const pad  = (maxY - minY) * 0.04 || 0.5
     return [minY - pad, maxY + pad]
   }, [spec, chartData])
   const rDomain = useMemo((): [number, number] => {
@@ -640,8 +642,15 @@ export default function InlinePage() {
           </div>
           <div className={filterStyles.filterActions}>
             <button className={topbarStyles.btnSecondary} onClick={handleClear}>Clear</button>
-            <button className={topbarStyles.btnPrimary} onClick={handleApply} disabled={loading || !filters.specId || !filters.startDate || !filters.endDate}>
-              {loading ? <><RefreshCw size={13} className={topbarStyles.spinIcon} /> Loading…</> : 'Apply Filter'}
+            <button
+              className={topbarStyles.btnPrimary}
+              onClick={handleApply}
+              disabled={loading || !filters.specId || !filters.startDate || !filters.endDate}
+            >
+              {loading
+                ? <><RefreshCw size={13} className={topbarStyles.spinIcon} /> Loading…</>
+                : 'Apply Filter'
+              }
             </button>
           </div>
           {error && <p className={filterStyles.errorMsg}>{error}</p>}
@@ -649,67 +658,74 @@ export default function InlinePage() {
 
         {/* ── Spec + KPI ── */}
         {showSkeleton && !error ? <SkeletonSpecSection /> : applied && spec && (
-  <section className={specStyles.specSection}>
-    <div className={specStyles.specCard}>
-      <div className={specStyles.specCardHeader}>
-        <span className={specStyles.specCardTitle}>Drawing Spec</span>
-      </div>
-      <div className={specStyles.specCardProcess}>
-        <span className={specStyles.specProcessName}>{filters.processName} — {filters.parameter}</span>
-        <span className={specStyles.specMachine}>{filters.machine}</span>
-      </div>
-      <div className={specStyles.specLimitsTable}>
-        {[
-          { label: 'UCL', value: spec.UCL,    color: '#b45309' },
-          { label: 'CL',  value: spec.CL,     color: 'var(--accent-700)' },
-          { label: 'LCL', value: spec.LCL,    color: '#b45309' },
-          { label: 'MAX', value: spec.MaxVal, color: '#be123c' },
-          { label: 'AVG', value: spec.AvgVal, color: 'var(--accent-700)' },
-          { label: 'MIN', value: spec.MinVal, color: '#be123c' },
-        ].map(cell => (
-          <div key={cell.label} className={specStyles.specCell}>
-            <span className={specStyles.specCellLabel}>{cell.label}</span>
-            <span className={specStyles.specCellValue} style={{ color: cell.color }}>
-              {cell.value.toFixed(2)}
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className={specStyles.specSampling}>
-        <span className={specStyles.specSamplingLabel}>Sampling</span>
-        <span className={specStyles.specSamplingValue}>{spec.Frequency}</span>
-      </div>
-    </div>
+          <section className={specStyles.specSection}>
+            <div className={specStyles.specCard}>
+              <div className={specStyles.specCardHeader}>
+                <span className={specStyles.specCardTitle}>Drawing Spec</span>
+              </div>
+              <div className={specStyles.specCardProcess}>
+                <span className={specStyles.specProcessName}>{filters.processName} — {filters.parameter}</span>
+                <span className={specStyles.specMachine}>{filters.machine}</span>
+              </div>
+              <div className={specStyles.specLimitsTable}>
+                {[
+                  { label: 'UCL', value: spec.UCL,    color: '#b45309' },
+                  { label: 'CL',  value: spec.CL,     color: 'var(--accent-700)' },
+                  { label: 'LCL', value: spec.LCL,    color: '#b45309' },
+                  { label: 'MAX', value: spec.MaxVal, color: '#be123c' },
+                  { label: 'AVG', value: spec.AvgVal, color: 'var(--accent-700)' },
+                  { label: 'MIN', value: spec.MinVal, color: '#be123c' },
+                ].map(cell => (
+                  <div key={cell.label} className={specStyles.specCell}>
+                    <span className={specStyles.specCellLabel}>{cell.label}</span>
+                    <span className={specStyles.specCellValue} style={{ color: cell.color }}>
+                      {cell.value.toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className={specStyles.specSampling}>
+                <span className={specStyles.specSamplingLabel}>Sampling</span>
+                {/* ── เพิ่ม μm หน่วยวัด ── */}
+                <span className={specStyles.specSamplingValue}>{spec.Frequency} μm</span>
+              </div>
+            </div>
 
-    {/* KPI column */}
-    <div className={specStyles.specCardSide}>
-      <div className={[specStyles.specCard, specStyles.specCardKpi,
-        cpk == null ? specStyles.kpiDefault : cpk >= 1.33 ? specStyles.kpiCapable
-        : cpk >= 1.00 ? specStyles.kpiMarginal : specStyles.kpiNotCap].join(' ')}
-        style={{ '--kpi-bg': cpk == null ? 'transparent' : cpk >= 1.33 ? 'rgba(5,150,105,.06)' : cpk >= 1.00 ? 'rgba(217,119,6,.06)' : 'rgba(220,38,38,.06)' } as React.CSSProperties}
-      >
-        <span className={specStyles.kpiLabel}>Cpk Index</span>
-        <span className={specStyles.kpiValue} style={{ color: cpk == null ? 'var(--text-400)' : cpk >= 1.33 ? '#059669' : cpk >= 1.00 ? '#d97706' : '#dc2626' }}>
-          {cpk != null ? cpk.toFixed(2) : '—'}
-        </span>
-        <span className={specStyles.kpiSub} style={{ color: cpk == null ? 'var(--text-300)' : cpk >= 1.33 ? '#059669' : cpk >= 1.00 ? '#d97706' : '#dc2626' }}>
-          {cpk == null ? 'No data' : cpk >= 1.33 ? '✓ Capable' : cpk >= 1.00 ? '△ Marginal' : '✕ Not Capable'}
-        </span>
-      </div>
-      <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${specStyles.kpiDefault}`}
-        style={{ '--kpi-bg': 'rgba(26,86,219,.05)' } as React.CSSProperties}
-      >
-        <span className={specStyles.kpiLabel}>X̄ Average</span>
-        <span className={specStyles.kpiValue} style={{ color: 'var(--accent-700)' }}>
-          {avgValue != null ? avgValue.toFixed(2) : '—'}
-        </span>
-        <span className={specStyles.kpiSub} style={{ color: 'var(--text-400)' }}>
-          {spec.Unit} · {chartData.length} pts
-        </span>
-      </div>
-    </div>
-  </section>
-)}
+            {/* KPI column */}
+            <div className={specStyles.specCardSide}>
+              <div className={[
+                specStyles.specCard,
+                specStyles.specCardKpi,
+                cpk == null        ? specStyles.kpiDefault
+                : cpk >= 1.33      ? specStyles.kpiCapable
+                : cpk >= 1.00      ? specStyles.kpiMarginal
+                :                    specStyles.kpiNotCap,
+              ].join(' ')}
+                style={{ '--kpi-bg': cpk == null ? 'transparent' : cpk >= 1.33 ? 'rgba(5,150,105,.06)' : cpk >= 1.00 ? 'rgba(217,119,6,.06)' : 'rgba(220,38,38,.06)' } as React.CSSProperties}
+              >
+                <span className={specStyles.kpiLabel}>Cpk Index</span>
+                <span className={specStyles.kpiValue} style={{ color: cpk == null ? 'var(--text-400)' : cpk >= 1.33 ? '#059669' : cpk >= 1.00 ? '#d97706' : '#dc2626' }}>
+                  {cpk != null ? cpk.toFixed(2) : '—'}
+                </span>
+                <span className={specStyles.kpiSub} style={{ color: cpk == null ? 'var(--text-300)' : cpk >= 1.33 ? '#059669' : cpk >= 1.00 ? '#d97706' : '#dc2626' }}>
+                  {cpk == null ? 'No data' : cpk >= 1.33 ? '✓ Capable' : cpk >= 1.00 ? '△ Marginal' : '✕ Not Capable'}
+                </span>
+              </div>
+              <div
+                className={`${specStyles.specCard} ${specStyles.specCardKpi} ${specStyles.kpiDefault}`}
+                style={{ '--kpi-bg': 'rgba(26,86,219,.05)' } as React.CSSProperties}
+              >
+                <span className={specStyles.kpiLabel}>X̄ Average</span>
+                <span className={specStyles.kpiValue} style={{ color: 'var(--accent-700)' }}>
+                  {avgValue != null ? avgValue.toFixed(2) : '—'}
+                </span>
+                <span className={specStyles.kpiSub} style={{ color: 'var(--text-400)' }}>
+                  {spec.Unit} · {chartData.length} pts
+                </span>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* ── Charts ── */}
         {showSkeleton && !error ? <SkeletonChartSection /> : applied && spec && chartData.length > 0 && (
@@ -722,41 +738,80 @@ export default function InlinePage() {
                 <div className={chartStyles.chartLegend}>
                   <LegendGroup items={[
                     { color: colors.error,   label: `USL ${spec.MaxVal.toFixed(2)} / LSL ${spec.MinVal.toFixed(2)}`, dashed: true },
-                    { color: colors.warning, label: `UCL ${spec.UCL.toFixed(2)} / LCL ${spec.LCL.toFixed(2)}`, dashed: true },
-                    { color: colors.cl,      label: `CL ${spec.CL.toFixed(2)}`, solid: true },
+                    { color: colors.warning, label: `UCL ${spec.UCL.toFixed(2)} / LCL ${spec.LCL.toFixed(2)}`,       dashed: true },
+                    { color: colors.cl,      label: `CL ${spec.CL.toFixed(2)}`,                                      solid: true  },
                   ]} />
-                  <button className={chartStyles.tableToggleBtn} onClick={() => setShowXBarTable(p => !p)} aria-pressed={showXBarTable}>
+                  <button
+                    className={chartStyles.tableToggleBtn}
+                    onClick={() => setShowXBarTable(p => !p)}
+                    aria-pressed={showXBarTable}
+                  >
                     {showXBarTable ? 'Chart' : 'Table'}
                   </button>
                 </div>
               </div>
               {showXBarTable ? (
-                <SPCDataTable data={chartData} spec={spec} specId={filters.specId!} mode="xbar" isAdmin={role === 'admin' && !isReal} onEdit={role === 'admin' && !isReal ? handleDotClick : undefined} onDeleted={handleDeleteRow} onInserted={handleInsertedRow} />
+                <SPCDataTable
+                  data={chartData} spec={spec} specId={filters.specId!} mode="xbar"
+                  isAdmin={role === 'admin' && !isReal}
+                  onEdit={role === 'admin' && !isReal ? handleDotClick : undefined}
+                  onDeleted={handleDeleteRow}
+                  onInserted={handleInsertedRow}
+                />
               ) : (
                 <div className={chartStyles.chartWrap}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
                       <defs>
                         <linearGradient id="xbarGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={colors.accent} stopOpacity={0.15} />
+                          <stop offset="0%"   stopColor={colors.accent} stopOpacity={0.15} />
                           <stop offset="100%" stopColor={colors.accent} stopOpacity={0} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid stroke={colors.grid} vertical={false} strokeDasharray="0" />
-                      <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80}
+                      <XAxis
+                        dataKey="label"
+                        stroke={colors.axis}
+                        tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }}
+                        tickLine={false}
+                        axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }}
+                        angle={40}
+                        textAnchor="start"
+                        interval={tickInterval}
+                        height={80}
                         tickFormatter={(val: string) => formatThaiDateTime(val)}
                       />
-                      <YAxis domain={xBarDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(2)} width={48} />
-                      <Tooltip content={<XBarTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
-                      <ReferenceLine y={spec.MaxVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.MinVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.LCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.CL} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.55} />
-                      <Area type="monotone" dataKey="Avg" stroke="none" fill="url(#xbarGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
-                      <Line type="monotone" dataKey="Avg" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
-                        dot={(p: DotRendererProps) => <DotRenderer key={`xb-${p.payload?.ID}`} {...p} spec={spec} valueKey="avg" isAdmin={role === 'admin' && !isReal} onClick={handleDotClick} />}
-                        activeDot={false} isAnimationActive={chartData.length < 200} />
+                      <YAxis
+                        domain={xBarDomain}
+                        tick={{ fontSize: 11, fill: colors.axis }}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(v: number) => v.toFixed(2)}
+                        width={48}
+                      />
+                      <Tooltip
+                        content={<XBarTooltip spec={spec} />}
+                        cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }}
+                      />
+                      <ReferenceLine y={spec.MaxVal} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.MinVal} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.UCL}    stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.LCL}    stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.CL}     stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.55} />
+                      <Area
+                        type="monotone" dataKey="Avg" stroke="none" fill="url(#xbarGrad)"
+                        dot={false} activeDot={false} legendType="none"
+                        isAnimationActive={chartData.length < 200}
+                      />
+                      <Line
+                        type="monotone" dataKey="Avg"
+                        stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
+                        dot={(p: DotRendererProps) => (
+                          <DotRenderer key={`xb-${p.payload?.ID}`} {...p} spec={spec} valueKey="avg" isAdmin={role === 'admin' && !isReal} onClick={handleDotClick} />
+                        )}
+                        activeDot={false}
+                        isAnimationActive={chartData.length < 200}
+                      />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -770,53 +825,100 @@ export default function InlinePage() {
                 <div className={chartStyles.chartLegend}>
                   <LegendGroup items={[
                     { color: colors.warning, label: `R-UCL ${spec.R_UCL.toFixed(2)}`, dashed: true },
-                    { color: colors.cl,      label: `R-CL ${spec.R_CL.toFixed(2)}`,   solid: true },
+                    { color: colors.cl,      label: `R-CL ${spec.R_CL.toFixed(2)}`,   solid: true  },
                   ]} />
-                  <button className={chartStyles.tableToggleBtn} onClick={() => setShowRTable(p => !p)} aria-pressed={showRTable}>
+                  <button
+                    className={chartStyles.tableToggleBtn}
+                    onClick={() => setShowRTable(p => !p)}
+                    aria-pressed={showRTable}
+                  >
                     {showRTable ? 'Chart' : 'Table'}
                   </button>
                 </div>
               </div>
               {showRTable ? (
-                <SPCDataTable data={chartData} spec={spec} specId={filters.specId!} mode="r" isAdmin={role === 'admin' && !isReal} onEdit={role === 'admin' && !isReal ? handleDotClick : undefined} onDeleted={handleDeleteRow} onInserted={handleInsertedRow} />
+                <SPCDataTable
+                  data={chartData} spec={spec} specId={filters.specId!} mode="r"
+                  isAdmin={role === 'admin' && !isReal}
+                  onEdit={role === 'admin' && !isReal ? handleDotClick : undefined}
+                  onDeleted={handleDeleteRow}
+                  onInserted={handleInsertedRow}
+                />
               ) : (
                 <div className={chartStyles.chartWrap}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
                       <defs>
                         <linearGradient id="rGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={colors.success} stopOpacity={0.12} />
+                          <stop offset="0%"   stopColor={colors.success} stopOpacity={0.12} />
                           <stop offset="100%" stopColor={colors.success} stopOpacity={0} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid stroke={colors.grid} vertical={false} strokeDasharray="0" />
-                      <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80}
+                      <XAxis
+                        dataKey="label"
+                        stroke={colors.axis}
+                        tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }}
+                        tickLine={false}
+                        axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }}
+                        angle={40}
+                        textAnchor="start"
+                        interval={tickInterval}
+                        height={80}
                         tickFormatter={(val: string) => formatThaiDateTime(val)}
                       />
-                      <YAxis domain={rDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(2)} width={62} />
-                      <Tooltip content={<RTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
+                      <YAxis
+                        domain={rDomain}
+                        tick={{ fontSize: 11, fill: colors.axis }}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(v: number) => v.toFixed(2)}
+                        width={62}
+                      />
+                      <Tooltip
+                        content={<RTooltip spec={spec} />}
+                        cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }}
+                      />
                       <ReferenceLine y={spec.R_UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.R_CL} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.55} />
-                      <ReferenceLine y={0} stroke={colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
-                      <Area type="monotone" dataKey="r" stroke="none" fill="url(#rGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
-                      <Line type="monotone" dataKey="r" stroke={colors.success} strokeWidth={2.5} strokeOpacity={0.95}
-                        dot={(p: DotRendererProps) => <DotRenderer key={`r-${p.payload?.ID}`} {...p} spec={spec} valueKey="r" isAdmin={role === 'admin' && !isReal} onClick={handleDotClick} />}
-                        activeDot={false} isAnimationActive={chartData.length < 200} />
+                      <ReferenceLine y={spec.R_CL}  stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.55} />
+                      <ReferenceLine y={0}           stroke={colors.axis}    strokeDasharray="2 2" strokeWidth={1}     strokeOpacity={0.3} />
+                      <Area
+                        type="monotone" dataKey="r" stroke="none" fill="url(#rGrad)"
+                        dot={false} activeDot={false} legendType="none"
+                        isAnimationActive={chartData.length < 200}
+                      />
+                      <Line
+                        type="monotone" dataKey="r"
+                        stroke={colors.success} strokeWidth={2.5} strokeOpacity={0.95}
+                        dot={(p: DotRendererProps) => (
+                          <DotRenderer key={`r-${p.payload?.ID}`} {...p} spec={spec} valueKey="r" isAdmin={role === 'admin' && !isReal} onClick={handleDotClick} />
+                        )}
+                        activeDot={false}
+                        isAnimationActive={chartData.length < 200}
+                      />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
               )}
             </div>
+
           </section>
         )}
 
         {applied && spec && chartData.length === 0 && !loading && (
-          <div className={layoutStyles.emptyState}><p>No data found for the selected filters.</p></div>
+          <div className={layoutStyles.emptyState}>
+            <p>No data found for the selected filters.</p>
+          </div>
         )}
       </main>
 
       {editPoint && spec && (
-        <EditModal point={editPoint} spec={spec} onClose={() => setEditPoint(null)} onSaved={handleEditSaved} onDelete={handleDeleteRow} />
+        <EditModal
+          point={editPoint} spec={spec}
+          onClose={() => setEditPoint(null)}
+          onSaved={handleEditSaved}
+          onDelete={handleDeleteRow}
+        />
       )}
     </div>
   )
