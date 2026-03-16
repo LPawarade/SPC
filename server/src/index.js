@@ -13,7 +13,7 @@ const PORT = process.env.PORT || 3001
 const ALLOWED_ORIGINS =
   process.env.NODE_ENV === 'production'
     ? [process.env.CLIENT_URL].filter(Boolean)
-    : ['http://localhost:3000', 'http://127.0.0.1:3000']
+    : ['http://localhost:3002']
 
 app.use(cors({
   origin: (origin, callback) => {
@@ -50,11 +50,13 @@ connectAll()
   .then(() => {
     app.listen(PORT, () => {
       console.log(`✅ Server running on http://localhost:${PORT}`)
-      console.log(`   Environment   : ${process.env.NODE_ENV ?? 'development'}`)
-      console.log(`   Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`)
     })
   })
   .catch((err) => {
     console.error('❌ Failed to connect to database:', err.message)
-    process.exit(1)
+    console.warn('⚠️  Starting server without DB (mock mode)...')
+    // ลบ process.exit(1) ออก แล้วให้ server start ต่อ
+    app.listen(PORT, () => {
+      console.log(`✅ Server running on http://localhost:${PORT} (no DB)`)
+    })
   })

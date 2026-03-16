@@ -5,7 +5,7 @@ const router = express.Router()
 // ── Mock user store (replace with MSSQL query later) ──
 // ⚠️  password ควร hash ด้วย bcrypt ก่อน store ใน DB จริง
 const MOCK_USERS = [
-  { id: 1, username: 'admin', password: 'admin1234', role: 'admin', displayName: 'Administrator' },
+  { id: 1, username: 'admin', password: 'admin', role: 'admin', displayName: 'Administrator' },
   { id: 2, username: 'prod01', password: 'prod1234', role: 'prod', displayName: 'Production User 1' },
 ]
 
