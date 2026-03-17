@@ -8,7 +8,7 @@
   background: var(--surface-0);
 }
 
-/* â”€â”€ Summary bar (now also contains insert button) â”€â”€ */
+/* ── Summary bar ── */
 .summary {
   display: flex;
   align-items: center;
@@ -25,7 +25,13 @@
   font-weight: 700;
   color: var(--text-700);
 }
-.summarySep { width: 1px; height: 12px; background: var(--border-subtle); display: inline-block; margin: 0 4px; }
+.summarySep {
+  width: 1px;
+  height: 12px;
+  background: var(--border-subtle);
+  display: inline-block;
+  margin: 0 4px;
+}
 
 .summaryItem {
   display: inline-flex;
@@ -38,7 +44,8 @@
   border-radius: var(--r-xs);
 }
 .summaryDot {
-  width: 7px; height: 7px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -46,7 +53,6 @@
 .summaryWarn { color: #b45309; background: #fffbeb; border: 1px solid #fde68a; }
 .summaryOoc  { color: #be123c; background: #fff1f2; border: 1px solid #fecdd3; }
 
-/* Row count + insert button â€” shared hint styles kept for insert button area */
 .hintCount {
   font-family: var(--font-sans);
   font-size: 0.8125rem;
@@ -70,78 +76,74 @@
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: .06em;
-  text-transform: none;
   color: #fff;
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
   box-shadow: 0 1px 3px rgba(26,86,219,.25);
 }
-.insertBtn:hover { background: var(--accent-700); box-shadow: 0 3px 8px rgba(26,86,219,.30); transform: translateY(-1px); }
-.insertBtnActive { background: var(--accent-700); }
+.insertBtn:hover      { background: var(--accent-700); box-shadow: 0 3px 8px rgba(26,86,219,.30); transform: translateY(-1px); }
+.insertBtnActive      { background: var(--accent-700); }
 [data-theme='dark'] .insertBtn { box-shadow: 0 1px 3px rgba(96,165,250,.20); }
 
-/* â”€â”€ Scroll â”€â”€ */
+/* ── Scroll area ── */
 .scroll { flex: 1; overflow: auto; overscroll-behavior: contain; }
 .scroll::-webkit-scrollbar       { width: 5px; height: 5px; }
 .scroll::-webkit-scrollbar-track { background: transparent; }
 .scroll::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 3px; }
 .scroll::-webkit-scrollbar-thumb:hover { background: var(--accent-400); }
 
-/* â”€â”€ Table â”€â”€ */
+/* ── Table ── */
 .table {
   border-collapse: collapse;
   font-size: 0.875rem;
 }
 
-/* â”€â”€ Header â”€â”€ */
+/* ── Header ── */
 .th {
   position: sticky;
   top: 0;
   z-index: 2;
   padding: var(--sp-2) var(--sp-3);
+  padding-right: 18px;
   text-align: left;
   font-family: var(--font-sans);
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: .12em;
-  text-transform: none;
   color: var(--text-400);
   background: var(--surface-2);
   border-bottom: 2px solid var(--border-default);
   white-space: nowrap;
   user-select: none;
-  overflow: hidden;
-  /* relative so the resize handle can be absolute inside */
-  position: sticky;
+  overflow: visible;
 }
 .thIdx { text-align: center; }
 .thNum { text-align: right; }
 
-/* â”€â”€ Column resize handle â”€â”€ */
+/* ── Column resize handle ── */
 .resizeHandle {
   position: absolute;
   top: 0;
-  right: 0;
-  width: 5px;
+  right: -3px;
+  width: 6px;
   height: 100%;
   cursor: col-resize;
-  z-index: 3;
-  /* subtle visual indicator */
+  z-index: 10;
   background: transparent;
-  transition: background var(--dur-fast) var(--ease-out);
 }
 .resizeHandle::after {
   content: '';
   position: absolute;
   top: 20%;
-  right: 1px;
+  left: 50%;
+  transform: translateX(-50%);
   width: 2px;
   height: 60%;
   border-radius: 1px;
   background: var(--border-default);
+  opacity: 0;
   transition: background var(--dur-fast) var(--ease-out),
               opacity  var(--dur-fast) var(--ease-out);
-  opacity: 0;
 }
 .th:hover .resizeHandle::after,
 .resizeHandle:hover::after {
@@ -152,17 +154,18 @@
   opacity: 1 !important;
   background: var(--accent-600) !important;
 }
-/* Make th position relative so handle is positioned correctly */
-.th { position: sticky; }
 
-/* â”€â”€ Rows â”€â”€ */
+/* ── Rows ── */
 .row {
   transition: background var(--dur-fast) var(--ease-out);
   outline: none;
   cursor: pointer;
+  /* FIX: border-left on the row itself — consistent across all cells including actions */
   border-left: 3px solid transparent;
 }
-.row:nth-child(even) { background: rgba(15,23,42,.018); }
+
+/* FIX: Use JS-driven class instead of CSS nth-child to avoid virtual row mismatch */
+.rowEven { background: rgba(15,23,42,.018); }
 .row:hover           { background: var(--accent-50); border-left-color: var(--accent-200); }
 
 .rowFocused {
@@ -171,26 +174,19 @@
   box-shadow: inset 0 0 0 1px var(--accent-200);
 }
 
-.rowOoc {
-  background: #fff1f2 !important;
-  border-left-color: #dc2626 !important;
-}
-.rowOoc:hover { background: #ffe4e6 !important; }
-
-.rowWarn {
-  background: #fffbeb !important;
-  border-left-color: #d97706 !important;
-}
+.rowOoc  { background: #fff1f2 !important; border-left-color: #dc2626 !important; }
+.rowOoc:hover  { background: #ffe4e6 !important; }
+.rowWarn { background: #fffbeb !important; border-left-color: #d97706 !important; }
 .rowWarn:hover { background: #fef9c3 !important; }
 
-[data-theme='dark'] .row:nth-child(even) { background: rgba(255,255,255,.02); }
+[data-theme='dark'] .rowEven            { background: rgba(255,255,255,.02); }
 [data-theme='dark'] .row:hover           { background: rgba(96,165,250,.06); border-left-color: rgba(96,165,250,.3); }
 [data-theme='dark'] .rowFocused          { background: rgba(96,165,250,.08) !important; border-left-color: var(--accent-600) !important; box-shadow: none; }
 [data-theme='dark'] .rowOoc              { background: rgba(220,38,38,.08) !important; border-left-color: #f87171 !important; }
 [data-theme='dark'] .rowOoc:hover        { background: rgba(220,38,38,.12) !important; }
 [data-theme='dark'] .rowWarn             { background: rgba(217,119,6,.06); border-left-color: #fbbf24; }
 
-/* â”€â”€ Cells â”€â”€ */
+/* ── Cells ── */
 .td {
   padding: 8px var(--sp-3);
   border-bottom: 1px solid var(--border-subtle);
@@ -204,14 +200,15 @@
 .tdNum     { text-align: right; }
 .tdMono    { font-family: var(--font-mono); font-size: 0.875rem; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
 .tdPrimary { color: var(--text-700); font-weight: 700; }
+/* FIX: Lot/MO uppercase display */
+.tdUpper   { text-transform: uppercase; }
 
-/* Violation cell */
 .tdViolation {
   color: #be123c !important;
   font-weight: 700;
 }
 
-/* â”€â”€ Shift badge â€” plain text, no background, no border â”€â”€ */
+/* ── Shift badge ── */
 .shiftBadge {
   font-family: var(--font-sans);
   font-size: 0.8125rem;
@@ -221,7 +218,7 @@
   color: var(--text-500);
 }
 
-/* â”€â”€ Status badge â”€â”€ */
+/* ── Status badge ── */
 .statusBadge {
   display: inline-flex;
   align-items: center;
@@ -235,11 +232,7 @@
   border-radius: 4px;
   white-space: nowrap;
 }
-.statusDot {
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
+.statusDot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 .status_ok   { background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; }
 .status_warn { background: #fffbeb; border: 1px solid #fde68a; color: #b45309; }
 .status_ooc  {
@@ -250,12 +243,12 @@
   0%,100% { box-shadow: none; }
   50%     { box-shadow: 0 0 0 3px rgba(220,38,38,.12); }
 }
-[data-theme='dark'] .status_ooc { animation: none; }
+[data-theme='dark'] .status_ooc  { animation: none; }
 [data-theme='dark'] .status_ok   { background: rgba(5,150,105,.10); border-color: rgba(5,150,105,.25); color: #34d399; }
 [data-theme='dark'] .status_warn { background: rgba(217,119,6,.10); border-color: rgba(217,119,6,.25); color: #fbbf24; }
 [data-theme='dark'] .status_ooc  { background: rgba(220,38,38,.12); border-color: rgba(220,38,38,.30); color: #f87171; }
 
-/* â”€â”€ Action buttons â”€â”€ */
+/* ── Action buttons ── */
 .editBtn {
   height: 24px;
   padding: 0 10px;
@@ -269,21 +262,9 @@
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
 }
-.editBtn:hover {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #fff;
-}
-[data-theme='dark'] .editBtn {
-  background: rgba(37,99,235,.12);
-  border-color: rgba(96,165,250,.30);
-  color: #60a5fa;
-}
-[data-theme='dark'] .editBtn:hover {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #fff;
-}
+.editBtn:hover                      { background: #2563eb; border-color: #2563eb; color: #fff; }
+[data-theme='dark'] .editBtn        { background: rgba(37,99,235,.12); border-color: rgba(96,165,250,.30); color: #60a5fa; }
+[data-theme='dark'] .editBtn:hover  { background: #2563eb; border-color: #2563eb; color: #fff; }
 
 .deleteBtn {
   height: 24px;
@@ -298,97 +279,146 @@
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
 }
-.deleteBtn:hover:not(:disabled) {
-  background: #dc2626;
-  border-color: #dc2626;
-  color: #fff;
-}
-.deleteBtn:disabled { opacity: .35; cursor: not-allowed; }
-.deleteBtnConfirm {
-  background: #dc2626 !important;
-  border-color: #dc2626 !important;
-  color: #fff !important;
-  font-weight: 700 !important;
-}
-[data-theme='dark'] .deleteBtn {
-  background: rgba(220,38,38,.12);
-  border-color: rgba(220,38,38,.35);
-  color: #f87171;
-}
-[data-theme='dark'] .deleteBtn:hover:not(:disabled) {
-  background: #dc2626;
-  border-color: #dc2626;
-  color: #fff;
-}
-[data-theme='dark'] .deleteBtnConfirm {
-  background: #dc2626 !important;
-  border-color: #dc2626 !important;
-  color: #fff !important;
-}
-.tdActions { display: flex; align-items: center; gap: var(--sp-1); padding: 3px var(--sp-2); }
+.deleteBtn:hover:not(:disabled)           { background: #dc2626; border-color: #dc2626; color: #fff; }
+.deleteBtn:disabled                       { opacity: .35; cursor: not-allowed; }
+.deleteBtnConfirm                         { background: #dc2626 !important; border-color: #dc2626 !important; color: #fff !important; font-weight: 700 !important; }
+[data-theme='dark'] .deleteBtn            { background: rgba(220,38,38,.12); border-color: rgba(220,38,38,.35); color: #f87171; }
+[data-theme='dark'] .deleteBtn:hover:not(:disabled) { background: #dc2626; border-color: #dc2626; color: #fff; }
+[data-theme='dark'] .deleteBtnConfirm     { background: #dc2626 !important; border-color: #dc2626 !important; color: #fff !important; }
 
-/* â”€â”€ Insert panel â”€â”€ */
+/* FIX: Actions cell — td stays as table-cell (no display:flex on td).
+   Flex goes on an inner .tdActionsInner span so the <tr> bg stripe is unbroken. */
+.tdActions {
+  padding: 5px var(--sp-2);
+  white-space: nowrap;
+  vertical-align: middle;
+  overflow: visible;
+}
+.tdActionsInner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+/* ── Insert panel ──
+   FIX: overflow-x: auto so fields never cause layout blowout;
+   fields use fixed widths and flex-wrap: nowrap for compact single-row layout.
+*/
 .insertPanel {
   flex-shrink: 0;
   border-top: 2px solid var(--accent-600);
   background: var(--accent-50);
   padding: var(--sp-3) var(--sp-4);
+  overflow-x: auto;   /* allow horizontal scroll on very narrow containers */
 }
 [data-theme='dark'] .insertPanel { background: rgba(96,165,250,.06); }
 
 .insertPanelHeader { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-2); }
 .insertPanelTitle  {
   font-family: var(--font-sans);
-  font-size: 0.75rem; font-weight: 700;
-  letter-spacing: .12em; text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
   color: var(--accent-800);
 }
 [data-theme='dark'] .insertPanelTitle { color: var(--accent-600); }
+
 .insertPanelError {
-  font-family: var(--font-sans); font-size: 0.8125rem;
-  color: #be123c; background: #fff1f2;
-  border: 1px solid #fecdd3; border-radius: var(--r-xs); padding: 2px 8px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  color: #be123c;
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  border-radius: var(--r-xs);
+  padding: 2px 8px;
 }
 
-.insertPanelFields { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-end; }
-.insertField       { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 80px; }
+/* FIX: Single-row layout — no wrapping, compact, aligns with table columns visually */
+.insertPanelFields {
+  display: flex;
+  flex-wrap: nowrap;   /* FIX: was flex-wrap: wrap — now single row */
+  gap: 6px;
+  align-items: flex-end;
+  min-width: min-content;  /* grow to fit all fields */
+}
+.insertField       { display: flex; flex-direction: column; gap: 3px; }
 .insertLabel       {
-  font-family: var(--font-sans); font-size: 0.75rem; font-weight: 700;
-  text-transform: uppercase; letter-spacing: .10em; color: var(--text-400);
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .10em;
+  color: var(--text-400);
+  white-space: nowrap;
 }
 
 .insertInput {
-  height: 28px; padding: 0 var(--sp-2);
+  height: 28px;
+  padding: 0 var(--sp-2);
   border: 1px solid var(--border-default);
   border-radius: var(--r-sm);
-  font-family: var(--font-sans); font-size: 0.875rem;
-  color: var(--text-700); background: var(--surface-0);
-  outline: none; box-sizing: border-box;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  color: var(--text-700);
+  background: var(--surface-0);
+  outline: none;
+  box-sizing: border-box;
+  width: 100%;
   transition: border-color var(--dur-fast) var(--ease-out);
 }
-.insertInput:focus { border-color: var(--border-focus); box-shadow: 0 0 0 3px rgba(26,86,219,.10); }
-.insertInputNum    { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.insertInput:focus  { border-color: var(--border-focus); box-shadow: 0 0 0 3px rgba(26,86,219,.10); }
+.insertInputNum     { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+/* FIX: Lot/MO input — auto uppercase */
+.insertInputUpper   { text-transform: uppercase; }
 
-/* Shift select â€” no border */
-.insertInputBorderless {
-  height: 28px; padding: 0 var(--sp-2);
-  border: none;
+/* ── Auto-derived shift display (read-only) ── */
+.insertShiftDerived {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: .08em;
+  border: 1.5px dashed var(--border-default);
   border-radius: var(--r-sm);
-  font-family: var(--font-sans); font-size: 0.875rem;
-  color: var(--text-700); background: var(--surface-0);
-  outline: none; box-sizing: border-box;
-  cursor: pointer;
+  background: var(--surface-0);
+  cursor: default;
+  user-select: none;
+  transition: color var(--dur-fast) var(--ease-out);
 }
+[data-theme='dark'] .insertShiftDerived { border-color: rgba(255,255,255,.15); }
 
 .insertPreview {
-  height: 28px; display: flex; align-items: center; padding: 0 var(--sp-2);
-  font-family: var(--font-mono); font-size: 0.875rem; font-weight: 700;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--sp-2);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--accent-800);
   background: var(--surface-0);
-  border: 1px dashed var(--accent-400); border-radius: var(--r-sm);
+  border: 1px dashed var(--accent-400);
+  border-radius: var(--r-sm);
+  white-space: nowrap;
 }
 [data-theme='dark'] .insertPreview { color: var(--accent-600); border-color: rgba(96,165,250,.30); }
+
+/* ── Shift schedule legend ── */
+.shiftLegend {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  opacity: 0.75;
+}
 
 .saveInsertBtn {
   height: 28px;
@@ -426,17 +456,9 @@
   white-space: nowrap;
   transition: all var(--dur-fast) var(--ease-out);
 }
-.clearInsertBtn:hover:not(:disabled) {
-  border-color: var(--border-focus);
-  color: var(--text-700);
-  background: var(--surface-1);
-}
-.clearInsertBtn:disabled { opacity: .4; cursor: not-allowed; }
-[data-theme='dark'] .clearInsertBtn {
-  background: var(--surface-1);
-  border-color: var(--border-subtle);
-  color: var(--text-400);
-}
+.clearInsertBtn:hover:not(:disabled) { border-color: var(--border-focus); color: var(--text-700); background: var(--surface-1); }
+.clearInsertBtn:disabled             { opacity: .4; cursor: not-allowed; }
+[data-theme='dark'] .clearInsertBtn  { background: var(--surface-1); border-color: var(--border-subtle); color: var(--text-400); }
 
-/* â”€â”€ Footer (à¸¥à¸šà¸­à¸­à¸à¹à¸¥à¹‰à¸§ â€” à¸„à¸‡à¹„à¸§à¹‰à¹€à¸œà¸·à¹ˆà¸­ reference) â”€â”€ */
+/* ── Footer (removed — kept for reference) ── */
 .footer { display: none; }

@@ -1,9 +1,5 @@
 'use client'
-
-// ============================================================
 // InlinePage.tsx — SPC System / Inline Dashboard
-// ============================================================
-
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Settings, Database, RefreshCw } from 'lucide-react'
@@ -30,7 +26,7 @@ import { SkeletonSpecSection, SkeletonChartSection } from './SkeletonDashboard'
 import {
   clearCookie, getToken,
   toChartPoint, computeCpk, getXBarStatus, getRStatus,
-  useChartColors, filtersToParams, paramsToFilters,
+  useChartColors, filtersToParams, paramsToFilters, parseIsReal,
 } from './helpers'
 import layoutStyles from './styles/layout.module.css'
 import topbarStyles from './styles/topbar.module.css'
@@ -40,149 +36,72 @@ import chartStyles from './styles/chart.module.css'
 import SPCDataTable from './SPCDataTable'
 import ExportButton from './components/ExportButton'
 
-// ── Helper: format date/time Thai style ──────────────────────────────────
-
 function formatThaiDateTime(raw: string | undefined): string {
   if (!raw) return ''
   const d = new Date(raw)
-  if (isNaN(d.getTime())) return raw
-  const dd = String(d.getDate()).padStart(2, '0')
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const yyyy = d.getFullYear()
-  const hh = String(d.getHours()).padStart(2, '0')
-  const min = String(d.getMinutes()).padStart(2, '0')
-  return `${dd}/${mm}/${yyyy} ${hh}.${min} น.`
+  if (isNaN(d.getTime())) return String(raw)
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Bangkok',
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(d)
+  const get = (type: string) => parts.find(p => p.type === type)?.value ?? '00'
+  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`
 }
-
-// ── Local sub-components ──────────────────────────────────────────────────
 
 interface DotRendererProps {
-  cx?: number
-  cy?: number
-  payload?: ChartDataPoint
-  spec?: InlineSpec
-  valueKey?: 'avg' | 'r'
-  isAdmin?: boolean
-  onClick?: (point: ChartDataPoint) => void
+  cx?: number; cy?: number; payload?: ChartDataPoint
+  spec?: InlineSpec; valueKey?: 'avg' | 'r'
+  isAdmin?: boolean; onClick?: (point: ChartDataPoint) => void
 }
-
 function DotRenderer({ cx, cy, payload, spec, valueKey, isAdmin, onClick }: DotRendererProps) {
   if (!cx || !cy || !payload || !spec) return null
-  const status: SPCStatus = valueKey === 'avg'
-    ? getXBarStatus(payload.Avg, spec)
-    : getRStatus(payload.r, spec)
-
+  const status: SPCStatus = valueKey === 'avg' ? getXBarStatus(payload.Avg, spec) : getRStatus(payload.r, spec)
   const cfg = {
-    ooc: { fill: '#dc2626', r: 6, pulse: true },
+    ooc:  { fill: '#dc2626', r: 6,   pulse: true  },
     warn: { fill: '#d97706', r: 4.5, pulse: false },
-    ok: { fill: '#059669', r: 4, pulse: false },
+    ok:   { fill: '#059669', r: 4,   pulse: false },
   }[status]
-
-  const style = isAdmin ? { cursor: 'pointer' } : undefined
-  const onClick_ = () => { if (isAdmin) onClick?.(payload) }
-
   return (
-    <g style={style} onClick={onClick_}>
-      {cfg.pulse && (
-        <circle cx={cx} cy={cy} r={cfg.r + 5}
-          fill="none" stroke={cfg.fill} strokeWidth={1}
-          strokeOpacity={0.35}
-        />
-      )}
-      <circle cx={cx} cy={cy} r={cfg.r + 3}
-        fill={cfg.fill} fillOpacity={status === 'ooc' ? 0.18 : 0.10}
-      />
-      <circle cx={cx} cy={cy} r={cfg.r}
-        fill={cfg.fill} stroke="#fff" strokeWidth={1.5}
-      />
+    <g tabIndex={-1} style={{ outline: 'none', cursor: isAdmin ? 'pointer' : undefined }}
+      onClick={() => { if (isAdmin) onClick?.(payload) }}>
+      {cfg.pulse && <circle cx={cx} cy={cy} r={cfg.r + 5} fill="none" stroke={cfg.fill} strokeWidth={1} strokeOpacity={0.35} />}
+      <circle cx={cx} cy={cy} r={cfg.r + 3} fill={cfg.fill} fillOpacity={status === 'ooc' ? 0.18 : 0.10} />
+      <circle cx={cx} cy={cy} r={cfg.r} fill={cfg.fill} stroke="#fff" strokeWidth={1.5} />
     </g>
   )
 }
 
 interface TooltipEntry { payload: ChartDataPoint }
-
-interface TooltipProps {
-  active?: boolean
-  payload?: TooltipEntry[]
-  spec?: InlineSpec
-}
+interface TooltipProps { active?: boolean; payload?: TooltipEntry[]; spec?: InlineSpec }
 
 function XBarTooltip({ active, payload, spec }: TooltipProps) {
   if (!active || !payload?.length || !spec) return null
   const d = payload[0].payload
   const status = getXBarStatus(d.Avg, spec)
-  const isOOC = status === 'ooc'
-  const isWarn = status === 'warn'
-
+  const isOOC = status === 'ooc', isWarn = status === 'warn'
   const warningMsg =
     d.Avg > spec.MaxVal ? `▲ Exceeds USL ${spec.MaxVal.toFixed(2)}`
       : d.Avg < spec.MinVal ? `▼ Below LSL ${spec.MinVal.toFixed(2)}`
         : d.Avg > spec.UCL ? `▲ Above UCL ${spec.UCL.toFixed(2)}`
-          : d.Avg < spec.LCL ? `▼ Below LCL ${spec.LCL.toFixed(2)}`
-            : null
-
+          : d.Avg < spec.LCL ? `▼ Below LCL ${spec.LCL.toFixed(2)}` : null
   return (
-    <div style={{
-      background: 'var(--surface-0)',
-      border: `1px solid ${isOOC ? '#fca5a5' : 'var(--border-default)'}`,
-      borderRadius: 8,
-      padding: '10px 14px',
-      fontSize: 12,
-      boxShadow: '0 8px 24px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.07)',
-      fontFamily: 'var(--font-mono)',
-      minWidth: 200,
-      position: 'relative',
-    }}>
-      {(isOOC || isWarn) && (
-        <div style={{
-          background: isOOC ? '#dc2626' : '#d97706',
-          color: '#fff',
-          fontSize: 9,
-          fontWeight: 800,
-          letterSpacing: '.12em',
-          padding: '2px 7px',
-          borderRadius: 4,
-          display: 'inline-block',
-          marginBottom: 7,
-          textTransform: 'uppercase',
-        }}>
-          {isOOC ? 'OOC' : 'WARN'}
-        </div>
-      )}
-      <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--text-700)', marginBottom: 2, letterSpacing: '.01em' }}>
-        {formatThaiDateTime(d.label)}
-      </div>
-      <div style={{ fontSize: 10, color: 'var(--text-400)', marginBottom: 8, letterSpacing: '.02em' }}>
-        Shift {d.Shift}
-      </div>
-
-      {/* X1–X5 */}
+    <div style={{ background: 'var(--surface-0)', border: `1px solid ${isOOC ? '#fca5a5' : 'var(--border-default)'}`, borderRadius: 8, padding: '10px 14px', fontSize: 12, boxShadow: '0 8px 24px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.07)', fontFamily: 'var(--font-mono)', minWidth: 200 }}>
+      {(isOOC || isWarn) && <div style={{ background: isOOC ? '#dc2626' : '#d97706', color: '#fff', fontSize: 9, fontWeight: 800, letterSpacing: '.12em', padding: '2px 7px', borderRadius: 4, display: 'inline-block', marginBottom: 7, textTransform: 'uppercase' as const }}>{isOOC ? 'OOC' : 'WARN'}</div>}
+      <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--text-700)', marginBottom: 2 }}>{formatThaiDateTime(d.label)}</div>
+      <div style={{ fontSize: 10, color: 'var(--text-400)', marginBottom: 8 }}>Shift {d.Shift}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: 8 }}>
         {([1, 2, 3, 4, 5] as const).map(i => {
           const xVal = d[`X${i}` as keyof ChartDataPoint] as number
           const outSpec = spec && (xVal > spec.MaxVal || xVal < spec.MinVal)
-          return (
-            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 10, color: 'var(--text-400)', fontWeight: 600 }}>X{i}</span>
-              <span style={{ fontSize: 11, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: outSpec ? '#dc2626' : 'var(--text-600)' }}>
-                {xVal.toFixed(2)}
-              </span>
-            </div>
-          )
+          return <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span style={{ fontSize: 10, color: 'var(--text-400)', fontWeight: 600 }}>X{i}</span><span style={{ fontSize: 11, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: outSpec ? '#dc2626' : 'var(--text-600)' }}>{xVal.toFixed(2)}</span></div>
         })}
       </div>
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: warningMsg ? 6 : 0, borderTop: '1px solid var(--border-default)', paddingTop: 6 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--border-default)', paddingTop: 6, marginBottom: warningMsg ? 6 : 0 }}>
         <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>X̄ Avg</span>
-        <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: isOOC ? '#dc2626' : isWarn ? '#d97706' : 'var(--accent-600)', letterSpacing: '-.01em' }}>
-          {d.Avg.toFixed(2)}
-        </span>
+        <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: isOOC ? '#dc2626' : isWarn ? '#d97706' : 'var(--accent-600)', letterSpacing: '-.01em' }}>{d.Avg.toFixed(2)}</span>
       </div>
-      {warningMsg && (
-        <div style={{ fontSize: 10, color: isOOC ? '#dc2626' : '#d97706', fontWeight: 700, letterSpacing: '.01em' }}>
-          {warningMsg}
-        </div>
-      )}
+      {warningMsg && <div style={{ fontSize: 10, color: isOOC ? '#dc2626' : '#d97706', fontWeight: 700 }}>{warningMsg}</div>}
     </div>
   )
 }
@@ -191,72 +110,36 @@ function RTooltip({ active, payload, spec }: TooltipProps) {
   if (!active || !payload?.length) return null
   const d = payload[0].payload
   const status = spec ? getRStatus(d.r, spec) : 'ok'
-  const isOOC = status === 'ooc'
-  const isWarn = status === 'warn'
+  const isOOC = status === 'ooc', isWarn = status === 'warn'
   const valueColor = isOOC ? '#dc2626' : isWarn ? '#d97706' : '#059669'
-
   return (
-    <div style={{
-      background: 'var(--surface-0)',
-      border: `1px solid ${isOOC ? '#fca5a5' : 'var(--border-default)'}`,
-      borderRadius: 8,
-      padding: '12px 16px',
-      fontSize: 12,
-      boxShadow: '0 8px 24px rgba(0,0,0,.12), 0 2px 6px rgba(0,0,0,.06)',
-      fontFamily: 'var(--font-mono)',
-      minWidth: 160,
-    }}>
-      {(isOOC || isWarn) && (
-        <div style={{ background: isOOC ? '#dc2626' : '#d97706', color: '#fff', fontSize: 9, fontWeight: 800, letterSpacing: '.12em', padding: '2px 7px', borderRadius: 4, display: 'inline-block', marginBottom: 7, textTransform: 'uppercase' }}>
-          {isOOC ? 'OOC' : 'WARN'}
-        </div>
-      )}
-      <div style={{ fontWeight: 700, fontSize: 11, color: 'var(--text-700)', marginBottom: 8 }}>
-        {formatThaiDateTime(d.label)}
-      </div>
-      <div style={{ fontSize: 10, color: 'var(--text-400)', marginBottom: 8 }}>
-        Shift {d.Shift}
-      </div>
-
-      {/* X1–X5 */}
+    <div style={{ background: 'var(--surface-0)', border: `1px solid ${isOOC ? '#fca5a5' : 'var(--border-default)'}`, borderRadius: 8, padding: '12px 16px', fontSize: 12, boxShadow: '0 8px 24px rgba(0,0,0,.12)', fontFamily: 'var(--font-mono)', minWidth: 160 }}>
+      {(isOOC || isWarn) && <div style={{ background: isOOC ? '#dc2626' : '#d97706', color: '#fff', fontSize: 9, fontWeight: 800, letterSpacing: '.12em', padding: '2px 7px', borderRadius: 4, display: 'inline-block', marginBottom: 7, textTransform: 'uppercase' as const }}>{isOOC ? 'OOC' : 'WARN'}</div>}
+      <div style={{ fontWeight: 700, fontSize: 11, color: 'var(--text-700)', marginBottom: 8 }}>{formatThaiDateTime(d.label)}</div>
+      <div style={{ fontSize: 10, color: 'var(--text-400)', marginBottom: 8 }}>Shift {d.Shift}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: 8 }}>
         {([1, 2, 3, 4, 5] as const).map(i => {
           const xVal = d[`X${i}` as keyof ChartDataPoint] as number
-          return (
-            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 10, color: 'var(--text-400)', fontWeight: 600 }}>X{i}</span>
-              <span style={{ fontSize: 11, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--text-600)' }}>
-                {xVal.toFixed(2)}
-              </span>
-            </div>
-          )
+          return <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span style={{ fontSize: 10, color: 'var(--text-400)', fontWeight: 600 }}>X{i}</span><span style={{ fontSize: 11, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--text-600)' }}>{xVal.toFixed(2)}</span></div>
         })}
       </div>
-
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-default)', paddingTop: 6 }}>
         <span style={{ fontSize: 11, color: 'var(--text-400)' }}>R Range</span>
-        <span style={{ color: valueColor, fontWeight: 800, fontVariantNumeric: 'tabular-nums', fontSize: 14 }}>
-          {d.r.toFixed(2)}
-        </span>
+        <span style={{ color: valueColor, fontWeight: 800, fontVariantNumeric: 'tabular-nums', fontSize: 14 }}>{d.r.toFixed(2)}</span>
       </div>
       <div style={{ color: 'var(--text-300)', fontSize: 10, marginTop: 6 }}>max − min of X1–X5</div>
     </div>
   )
 }
 
-interface LegendGroupProps {
-  items: { color: string; label: string; dashed?: boolean; solid?: boolean }[]
-}
-
+interface LegendGroupProps { items: { color: string; label: string; dashed?: boolean; solid?: boolean }[] }
 function LegendGroup({ items }: LegendGroupProps) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
       {items.map((item, i) => (
         <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <span style={{ display: 'inline-block', width: 24, height: 0, borderTop: item.solid ? `2.5px solid ${item.color}` : `2px dashed ${item.color}`, flexShrink: 0, opacity: 0.9 }} />
-          <span style={{ fontSize: 10, color: 'var(--text-500)', fontFamily: 'var(--font-mono)', letterSpacing: '.04em', whiteSpace: 'nowrap', fontWeight: 600 }}>
-            {item.label}
-          </span>
+          <span style={{ fontSize: 10, color: 'var(--text-500)', fontFamily: 'var(--font-mono)', letterSpacing: '.04em', whiteSpace: 'nowrap', fontWeight: 600 }}>{item.label}</span>
         </div>
       ))}
     </div>
@@ -264,49 +147,46 @@ function LegendGroup({ items }: LegendGroupProps) {
 }
 
 export default function InlinePage() {
-  const router = useRouter()
-  const pathname = usePathname()
+  const router       = useRouter()
+  const pathname     = usePathname()
   const searchParams = useSearchParams()
-  const { theme } = useTheme()
-  const colors = useChartColors(theme)
+  const { theme }    = useTheme()
+  const colors       = useChartColors(theme)
 
-  const [role, setRole] = useState('')
-  const [user, setUser] = useState('')
+  const [role,  setRole]  = useState('')
+  const [user,  setUser]  = useState('')
   const [ready, setReady] = useState(false)
 
-  // ── Dropdown data ────────────────────────────────────────────────────────
-  const [types, setTypes] = useState<TypeOption[]>([])
-  const [models, setModels] = useState<ModelOption[]>([])
-  const [processes, setProcesses] = useState<ProcessOption[]>([])
+  const [types,      setTypes]      = useState<TypeOption[]>([])
+  const [models,     setModels]     = useState<ModelOption[]>([])
+  const [processes,  setProcesses]  = useState<ProcessOption[]>([])
   const [parameters, setParameters] = useState<ParameterOption[]>([])
-  const [machines, setMachines] = useState<MachineOption[]>([])
-  const [shifts, setShifts] = useState<string[]>([])
+  const [machines,   setMachines]   = useState<MachineOption[]>([])
+  const [shifts,     setShifts]     = useState<string[]>([])
 
   const [filters, setFilters] = useState<InlineFilters>(() => paramsToFilters(searchParams))
-  const [spec, setSpec] = useState<InlineSpec | null>(null)
-  const [rawData, setRawData] = useState<RawDataPoint[]>([])
-  const [isReal, setIsReal] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [applied, setApplied] = useState(false)
-  const [editPoint, setEditPoint] = useState<ChartDataPoint | null>(null)
-  const [showXBarTable, setShowXBarTable] = useState(false)
-  const [showRTable, setShowRTable] = useState(false)
-  const abortRef = useRef<AbortController | null>(null)
-  const didAutoApply = useRef(false)
+  const [isReal,  setIsReal]  = useState<boolean>(() => parseIsReal(searchParams))
 
-  // ── SelectOption arrays ──────────────────────────────────────────────────
-  const typeOptions = useMemo(() => types.map(t => ({ value: String(t.TypeID), label: t.Type })), [types])
-  const modelOptions = useMemo(() => models.map(m => ({ value: String(m.FullModelID), label: m.FullModelName })), [models])
+  const [spec,           setSpec]           = useState<InlineSpec | null>(null)
+  const [rawData,        setRawData]        = useState<RawDataPoint[]>([])
+  const [loading,        setLoading]        = useState(false)
+  const [error,          setError]          = useState<string | null>(null)
+  const [applied,        setApplied]        = useState(false)
+  const [editPoint,      setEditPoint]      = useState<ChartDataPoint | null>(null)
+  const [showXBarTable,  setShowXBarTable]  = useState(false)
+  const [showRTable,     setShowRTable]     = useState(false)
+
+  const abortRef       = useRef<AbortController | null>(null)
+  const didAutoApply   = useRef(false)
+  const applyFiltersRef = useRef<((f: InlineFilters) => Promise<void>) | null>(null)
+
+  const typeOptions    = useMemo(() => types.map(t => ({ value: String(t.TypeID), label: t.Type })), [types])
+  const modelOptions   = useMemo(() => models.map(m => ({ value: String(m.FullModelID), label: m.FullModelName })), [models])
   const processOptions = useMemo(() => processes.map(p => ({ value: p.ProcessName, label: p.ProcessName })), [processes])
-  const paramOptions = useMemo(() => parameters.map(p => ({ value: p.Parameter, label: p.Parameter })), [parameters])
+  const paramOptions   = useMemo(() => parameters.map(p => ({ value: p.Parameter, label: p.Parameter })), [parameters])
   const machineOptions = useMemo(() => machines.map(m => ({ value: m.Machine, label: m.Machine })), [machines])
-  const shiftOptions = useMemo(() => [
-    { value: '', label: 'All Shifts' },
-    ...shifts.map(s => ({ value: s, label: s })),
-  ], [shifts])
+  const shiftOptions   = useMemo(() => [{ value: '', label: 'All Shifts' }, ...shifts.map(s => ({ value: s, label: s }))], [shifts])
 
-  // ── Auth check ───────────────────────────────────────────────────────────
   useEffect(() => {
     const storedRole = sessionStorage.getItem('spc_role') ?? ''
     const storedUser = sessionStorage.getItem('spc_user') ?? ''
@@ -314,64 +194,21 @@ export default function InlinePage() {
     setRole(storedRole); setUser(storedUser); setReady(true)
   }, [router])
 
-  // ── Sync filters → URL ───────────────────────────────────────────────────
   useEffect(() => {
     if (!ready) return
-    const params = filtersToParams(filters)
+    const params = filtersToParams(filters, isReal)
     const newUrl = params.toString() ? `${pathname}?${params.toString()}` : pathname
     router.replace(newUrl, { scroll: false })
-  }, [filters, ready]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [filters, isReal, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Load types on ready ──────────────────────────────────────────────────
   useEffect(() => {
     if (!ready) return
     fetchTypes().then(setTypes).catch(console.error)
   }, [ready])
 
-  // ── Rehydrate dropdowns after page refresh ───────────────────────────────
-  useEffect(() => {
-    if (!ready || !filters.typeId || types.length === 0) return
-
-    async function rehydrate() {
-      try {
-        const mdls = await fetchModels(filters.typeId).catch(() => [] as ModelOption[])
-        setModels(mdls)
-        if (!filters.modelId) return
-
-        const procs = await fetchProcesses(filters.modelId).catch(() => [] as ProcessOption[])
-        setProcesses(procs)
-        if (!filters.processName) return
-
-        const params = await fetchParameters(filters.modelId, filters.processName).catch(() => [] as ParameterOption[])
-        setParameters(params)
-        if (!filters.parameter) return
-
-        const machs = await fetchMachines(filters.modelId, filters.processName, filters.parameter).catch(() => [] as MachineOption[])
-        setMachines(machs)
-
-        if (filters.specId && filters.startDate && filters.endDate) {
-          const sh = await fetchShifts(filters.specId, filters.startDate, filters.endDate).catch(() => [] as string[])
-          setShifts(sh)
-        }
-
-        // ── Auto-apply on refresh — ไม่ใช้ setTimeout เพื่อให้ reliable ──
-        if (!didAutoApply.current && filters.specId && filters.startDate && filters.endDate) {
-          didAutoApply.current = true
-          applyFilters(filters)
-        }
-      } catch (e) { console.error('rehydrate failed:', e) }
-    }
-
-    rehydrate()
-  }, [ready, types]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── applyFilters ─────────────────────────────────────────────────────────
   const applyFilters = useCallback(async (f: InlineFilters) => {
     const { specId, startDate, endDate } = f
-    if (!specId || !startDate || !endDate) {
-      setError('Please fill in all required filters (Type → Machine + Date range)')
-      return
-    }
+    if (!specId || !startDate || !endDate) { setError('Please fill in all required filters (Type → Machine + Date range)'); return }
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
@@ -388,9 +225,9 @@ export default function InlinePage() {
     } finally { setLoading(false) }
   }, [isReal])
 
+  useEffect(() => { applyFiltersRef.current = applyFilters }, [applyFilters])
   const handleApply = useCallback(() => applyFilters(filters), [applyFilters, filters])
 
-  // ── refetchData ──────────────────────────────────────────────────────────
   const refetchData = useCallback(async () => {
     const { specId, startDate, endDate } = filters
     if (!specId || !startDate || !endDate) return
@@ -403,7 +240,34 @@ export default function InlinePage() {
     }
   }, [filters, isReal])
 
-  // ── Filter change handlers ────────────────────────────────────────────────
+  useEffect(() => {
+    if (!ready || !filters.typeId || types.length === 0) return
+    async function rehydrate() {
+      try {
+        const mdls = await fetchModels(filters.typeId).catch(() => [] as ModelOption[])
+        setModels(mdls)
+        if (!filters.modelId) return
+        const procs = await fetchProcesses(filters.modelId).catch(() => [] as ProcessOption[])
+        setProcesses(procs)
+        if (!filters.processName) return
+        const params = await fetchParameters(filters.modelId, filters.processName).catch(() => [] as ParameterOption[])
+        setParameters(params)
+        if (!filters.parameter) return
+        const machs = await fetchMachines(filters.modelId, filters.processName, filters.parameter).catch(() => [] as MachineOption[])
+        setMachines(machs)
+        if (filters.specId && filters.startDate && filters.endDate) {
+          const sh = await fetchShifts(filters.specId, filters.startDate, filters.endDate).catch(() => [] as string[])
+          setShifts(sh)
+        }
+        if (!didAutoApply.current && filters.specId && filters.startDate && filters.endDate) {
+          didAutoApply.current = true
+          applyFiltersRef.current?.(filters)
+        }
+      } catch (e) { console.error('rehydrate failed:', e) }
+    }
+    rehydrate()
+  }, [ready, types]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleTypeChange = useCallback(async (val: string) => {
     const typeId = parseInt(val)
     const typeName = types.find(t => t.TypeID === typeId)?.Type ?? ''
@@ -462,51 +326,49 @@ export default function InlinePage() {
 
   const handleToggleReal = useCallback(() => setIsReal(p => !p), [])
 
+  const isRealRef = useRef(isReal)
   useEffect(() => {
-    if (applied) handleApply()
+    if (isRealRef.current === isReal) return
+    isRealRef.current = isReal
+    if (applied) applyFiltersRef.current?.(filters)
   }, [isReal]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleLogout = useCallback(async () => {
     try {
-      await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/api/auth/logout`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` } },
-      )
+      await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/api/auth/logout`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+      })
     } catch { /* continue */ } finally {
       clearCookie('spc_token'); sessionStorage.clear(); router.replace('/login')
     }
   }, [router])
 
-  const handleEditSaved = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
-  const handleDeleteRow = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
+  const handleEditSaved   = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
+  const handleDeleteRow   = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
   const handleInsertedRow = useCallback(() => refetchData(), [refetchData])
-  const handleDotClick = useCallback((point: ChartDataPoint) => {
+  const handleDotClick    = useCallback((point: ChartDataPoint) => {
     if (role !== 'admin' || isReal) return
     setEditPoint(point)
   }, [role, isReal])
 
-  // ── Derived chart data ────────────────────────────────────────────────────
-  const chartData = useMemo(() => rawData.map(toChartPoint), [rawData])
-  const cpk = useMemo(() => spec ? computeCpk(chartData, spec) : null, [chartData, spec])
-  const avgValue = useMemo(
-    () => chartData.length > 0 ? chartData.reduce((s, d) => s + d.Avg, 0) / chartData.length : null,
-    [chartData],
-  )
-  const xBarDomain = useMemo((): [number, number] => {
+  const chartData    = useMemo(() => rawData.map(toChartPoint), [rawData])
+  const cpk          = useMemo(() => spec ? computeCpk(chartData, spec) : null, [chartData, spec])
+  const avgValue     = useMemo(() => chartData.length > 0 ? chartData.reduce((s, d) => s + d.Avg, 0) / chartData.length : null, [chartData])
+  const xBarDomain   = useMemo((): [number, number] => {
     if (!spec || chartData.length === 0) return [0, 1]
     const allY = chartData.map(d => d.Avg)
     const minY = Math.min(spec.MinVal, spec.LCL, ...allY)
     const maxY = Math.max(spec.MaxVal, spec.UCL, ...allY)
-    const pad = (maxY - minY) * 0.04 || 0.5
+    const pad  = (maxY - minY) * 0.04 || 0.5
     return [minY - pad, maxY + pad]
   }, [spec, chartData])
-  const rDomain = useMemo((): [number, number] => {
+  const rDomain      = useMemo((): [number, number] => {
     if (!spec || chartData.length === 0) return [0, 1]
     const maxR = Math.max(spec.R_UCL, ...chartData.map(d => d.r))
     return [0, maxR * 1.15 || 1]
   }, [spec, chartData])
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0
-  const initials = user ? user.slice(0, 2).toUpperCase() : '??'
+  const initials     = user ? user.slice(0, 2).toUpperCase() : '??'
   const showSkeleton = !applied || loading
 
   if (!ready) return null
@@ -515,7 +377,6 @@ export default function InlinePage() {
     <div className={layoutStyles.root}>
       <div className={layoutStyles.bgGrid} />
 
-      {/* ── Top Bar ── */}
       <header className={topbarStyles.topBar}>
         <div className={topbarStyles.brand}>
           <span className={topbarStyles.brandName}>SPC System</span>
@@ -524,24 +385,15 @@ export default function InlinePage() {
         <div className={topbarStyles.topRight}>
           <ThemeToggle />
           {role === 'admin' && (
-            <button
-              className={`${topbarStyles.dbToggle} ${isReal ? topbarStyles.dbToggleReal : ''}`}
-              onClick={handleToggleReal}
-            >
+            <button className={`${topbarStyles.dbToggle} ${isReal ? topbarStyles.dbToggleReal : ''}`} onClick={handleToggleReal}>
               <Database size={13} />
             </button>
           )}
-          {role === 'admin' && (
-            <button className={topbarStyles.iconBtn} aria-label="Settings">
-              <Settings size={15} />
-            </button>
-          )}
+          {role === 'admin' && <button className={topbarStyles.iconBtn} aria-label="Settings"><Settings size={15} /></button>}
           <div className={topbarStyles.userBadge}>
             <div className={topbarStyles.avatar}>{initials}</div>
             <span className={topbarStyles.userName}>{user}</span>
-            <span className={`${topbarStyles.rolePill} ${role === 'admin' ? topbarStyles.pillAdmin : topbarStyles.pillProd}`}>
-              {role}
-            </span>
+            <span className={`${topbarStyles.rolePill} ${role === 'admin' ? topbarStyles.pillAdmin : topbarStyles.pillProd}`}>{role}</span>
           </div>
           <button className={topbarStyles.logoutBtn} onClick={handleLogout}>Sign out</button>
         </div>
@@ -549,70 +401,28 @@ export default function InlinePage() {
 
       <main className={layoutStyles.main}>
 
-        {/* ── Filter section ── */}
         <section className={filterStyles.filterSection}>
           <div className={filterStyles.filterGrid}>
-
-            {/* Product Type */}
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Product Type</label>
-              <FilterSelect
-                value={String(filters.typeId ?? '')}
-                options={typeOptions}
-                placeholder="— Select —"
-                onChange={handleTypeChange}
-              />
+              <FilterSelect value={String(filters.typeId ?? '')} options={typeOptions} placeholder="— Select —" onChange={handleTypeChange} />
             </div>
-
-            {/* Model Name */}
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Model Name</label>
-              <FilterSelect
-                value={String(filters.modelId ?? '')}
-                options={modelOptions}
-                placeholder="— Select —"
-                disabled={!filters.typeId}
-                onChange={handleModelChange}
-              />
+              <FilterSelect value={String(filters.modelId ?? '')} options={modelOptions} placeholder="— Select —" disabled={!filters.typeId} onChange={handleModelChange} />
             </div>
-
-            {/* Process */}
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Process</label>
-              <FilterSelect
-                value={filters.processName ?? ''}
-                options={processOptions}
-                placeholder="— Select —"
-                disabled={!filters.modelId}
-                onChange={handleProcessChange}
-              />
+              <FilterSelect value={filters.processName ?? ''} options={processOptions} placeholder="— Select —" disabled={!filters.modelId} onChange={handleProcessChange} />
             </div>
-
-            {/* Parameter */}
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Parameter</label>
-              <FilterSelect
-                value={filters.parameter ?? ''}
-                options={paramOptions}
-                placeholder="— Select —"
-                disabled={!filters.processName}
-                onChange={handleParameterChange}
-              />
+              <FilterSelect value={filters.parameter ?? ''} options={paramOptions} placeholder="— Select —" disabled={!filters.processName} onChange={handleParameterChange} />
             </div>
-
-            {/* Machine */}
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Machine</label>
-              <FilterSelect
-                value={filters.machine ?? ''}
-                options={machineOptions}
-                placeholder="— Select —"
-                disabled={!filters.parameter}
-                onChange={handleMachineChange}
-              />
+              <FilterSelect value={filters.machine ?? ''} options={machineOptions} placeholder="— Select —" disabled={!filters.parameter} onChange={handleMachineChange} />
             </div>
-
-            {/* Start Date */}
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Start Date</label>
               <DateInput value={filters.startDate ?? ''} onChange={val => {
@@ -620,8 +430,6 @@ export default function InlinePage() {
                 if (filters.specId && val && filters.endDate) loadShifts(filters.specId, val, filters.endDate)
               }} />
             </div>
-
-            {/* End Date */}
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>End Date</label>
               <DateInput value={filters.endDate ?? ''} onChange={val => {
@@ -629,29 +437,15 @@ export default function InlinePage() {
                 if (filters.specId && filters.startDate && val) loadShifts(filters.specId, filters.startDate, val)
               }} />
             </div>
-
-            {/* Shift */}
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Shift</label>
-              <FilterSelect
-                value={filters.shift ?? ''}
-                options={shiftOptions}
-                onChange={val => setFilters(p => ({ ...p, shift: val }))}
-              />
+              <FilterSelect value={filters.shift ?? ''} options={shiftOptions} onChange={val => setFilters(p => ({ ...p, shift: val }))} />
             </div>
-
           </div>
           <div className={filterStyles.filterActions}>
             <button className={topbarStyles.btnSecondary} onClick={handleClear}>Clear</button>
-            <button
-              className={topbarStyles.btnPrimary}
-              onClick={handleApply}
-              disabled={loading || !filters.specId || !filters.startDate || !filters.endDate}
-            >
-              {loading
-                ? <><RefreshCw size={13} className={topbarStyles.spinIcon} /> Loading…</>
-                : 'Apply Filter'
-              }
+            <button className={topbarStyles.btnPrimary} onClick={handleApply} disabled={loading || !filters.specId || !filters.startDate || !filters.endDate}>
+              {loading ? <><RefreshCw size={13} className={topbarStyles.spinIcon} /> Loading…</> : 'Apply Filter'}
             </button>
           </div>
           {error && <p className={filterStyles.errorMsg}>{error}</p>}
@@ -670,37 +464,37 @@ export default function InlinePage() {
               </div>
               <div className={specStyles.specLimitsTable}>
                 {[
-                  { label: 'UCL', value: spec.UCL, color: '#b45309' },
-                  { label: 'CL', value: spec.CL, color: 'var(--accent-700)' },
-                  { label: 'LCL', value: spec.LCL, color: '#b45309' },
-                  { label: 'MAX', value: spec.MaxVal, color: '#be123c' },
-                  { label: 'AVG', value: spec.AvgVal, color: 'var(--accent-700)' },
-                  { label: 'MIN', value: spec.MinVal, color: '#be123c' },
+                  { label: 'UCL', value: spec.UCL,    color: '#b45309' },
+                  { label: 'CL',  value: spec.CL,     color: 'var(--accent-700)' },
+                  { label: 'LCL', value: spec.LCL,    color: '#b45309' },
+                  { label: 'MAX', value: spec.MaxVal,  color: '#be123c' },
+                  { label: 'AVG', value: spec.AvgVal,  color: 'var(--accent-700)' },
+                  { label: 'MIN', value: spec.MinVal,  color: '#be123c' },
                 ].map(cell => (
                   <div key={cell.label} className={specStyles.specCell}>
                     <span className={specStyles.specCellLabel}>{cell.label}</span>
-                    <span className={specStyles.specCellValue} style={{ color: cell.color }}>
-                      {cell.value.toFixed(2)}
-                    </span>
+                    <span className={specStyles.specCellValue} style={{ color: cell.color }}>{cell.value.toFixed(2)}</span>
                   </div>
                 ))}
               </div>
-              <div className={specStyles.specSampling}>
-                <span className={specStyles.specSamplingLabel}>Sampling</span>
-                {/* ── เพิ่ม μm หน่วยวัด ── */}
-                <span className={specStyles.specSamplingValue}>{spec.Frequency} μm</span>
-              </div>
-            </div>
 
-            {/* KPI column */}
+              {/* ── Footer: Sampling left · Unit μm right ── */}
+              <div className={specStyles.specCardFooter}>
+                <div className={specStyles.specSampling}>
+                  <span className={specStyles.specSamplingLabel}>Sampling</span>
+                  <span className={specStyles.specSamplingValue}>{spec.Frequency}</span>
+                </div>
+                <div className={specStyles.specUnitBadge}>
+                  <span className={specStyles.specUnitLabel}>Unit</span>
+                  <span className={specStyles.specUnitValue}>μm</span>
+                </div>
+              </div>
+
+            </div>
             <div className={specStyles.specCardSide}>
               <div className={[
-                specStyles.specCard,
-                specStyles.specCardKpi,
-                cpk == null ? specStyles.kpiDefault
-                  : cpk >= 1.33 ? specStyles.kpiCapable
-                    : cpk >= 1.00 ? specStyles.kpiMarginal
-                      : specStyles.kpiNotCap,
+                specStyles.specCard, specStyles.specCardKpi,
+                cpk == null ? specStyles.kpiDefault : cpk >= 1.33 ? specStyles.kpiCapable : cpk >= 1.00 ? specStyles.kpiMarginal : specStyles.kpiNotCap,
               ].join(' ')}
                 style={{ '--kpi-bg': cpk == null ? 'transparent' : cpk >= 1.33 ? 'rgba(5,150,105,.06)' : cpk >= 1.00 ? 'rgba(217,119,6,.06)' : 'rgba(220,38,38,.06)' } as React.CSSProperties}
               >
@@ -712,8 +506,7 @@ export default function InlinePage() {
                   {cpk == null ? 'No data' : cpk >= 1.33 ? '✓ Capable' : cpk >= 1.00 ? '△ Marginal' : '✕ Not Capable'}
                 </span>
               </div>
-              <div
-                className={`${specStyles.specCard} ${specStyles.specCardKpi} ${specStyles.kpiDefault}`}
+              <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${specStyles.kpiDefault}`}
                 style={{ '--kpi-bg': 'rgba(26,86,219,.05)' } as React.CSSProperties}
               >
                 <span className={specStyles.kpiLabel}>X̄ Average</span>
@@ -731,212 +524,116 @@ export default function InlinePage() {
         {/* ── Charts ── */}
         {showSkeleton && !error ? <SkeletonChartSection /> : applied && spec && chartData.length > 0 && (
           <section className={chartStyles.chartSection}>
-
-            {/* ── Section-level toolbar ── */}
             <div className={chartStyles.chartSectionToolbar}>
               <div className={chartStyles.chartSectionMeta}>
                 <span className={chartStyles.chartSectionTitle}>Control Charts</span>
-                <span className={chartStyles.chartSectionSub}>
-                  {chartData.length} subgroups · {filters.processName} — {filters.parameter}
-                </span>
+                <span className={chartStyles.chartSectionSub}>{chartData.length} subgroups · {filters.processName} — {filters.parameter}</span>
               </div>
-              <ExportButton
-                data={chartData}
-                spec={spec}
-                filters={filters}
-                isReal={isReal}
-              />
+              <ExportButton data={chartData} spec={spec} filters={filters} isReal={isReal} />
             </div>
 
-
-            {/* X-Bar Chart */}
             <div className={chartStyles.chartCard}>
               <div className={chartStyles.chartHeader}>
                 <h3 className={chartStyles.chartTitle}>X-Bar Chart</h3>
                 <div className={chartStyles.chartLegend}>
                   <LegendGroup items={[
-                    { color: colors.error, label: `USL ${spec.MaxVal.toFixed(2)} / LSL ${spec.MinVal.toFixed(2)}`, dashed: true },
-                    { color: colors.warning, label: `UCL ${spec.UCL.toFixed(2)} / LCL ${spec.LCL.toFixed(2)}`, dashed: true },
-                    { color: colors.cl, label: `CL ${spec.CL.toFixed(2)}`, solid: true },
+                    { color: colors.error,   label: `USL ${spec.MaxVal.toFixed(2)} / LSL ${spec.MinVal.toFixed(2)}`, dashed: true },
+                    { color: colors.warning, label: `UCL ${spec.UCL.toFixed(2)} / LCL ${spec.LCL.toFixed(2)}`,       dashed: true },
+                    { color: colors.cl,      label: `CL ${spec.CL.toFixed(2)}`,                                       solid:  true },
                   ]} />
-                  <button
-                    className={chartStyles.tableToggleBtn}
-                    onClick={() => setShowXBarTable(p => !p)}
-                    aria-pressed={showXBarTable}
-                  >
+                  <button className={chartStyles.tableToggleBtn} onClick={() => setShowXBarTable(p => !p)} aria-pressed={showXBarTable}>
                     {showXBarTable ? 'Chart' : 'Table'}
                   </button>
                 </div>
               </div>
               {showXBarTable ? (
-                <SPCDataTable
-                  data={chartData} spec={spec} specId={filters.specId!} mode="xbar"
+                <SPCDataTable data={chartData} spec={spec} specId={filters.specId!} mode="xbar"
                   isAdmin={role === 'admin' && !isReal}
                   onEdit={role === 'admin' && !isReal ? handleDotClick : undefined}
-                  onDeleted={handleDeleteRow}
-                  onInserted={handleInsertedRow}
-                />
+                  onDeleted={handleDeleteRow} onInserted={handleInsertedRow} />
               ) : (
                 <div className={chartStyles.chartWrap}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
                       <defs>
                         <linearGradient id="xbarGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={colors.accent} stopOpacity={0.15} />
+                          <stop offset="0%"   stopColor={colors.accent} stopOpacity={0.15} />
                           <stop offset="100%" stopColor={colors.accent} stopOpacity={0} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid stroke={colors.grid} vertical={false} strokeDasharray="0" />
-                      <XAxis
-                        dataKey="label"
-                        stroke={colors.axis}
-                        tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }}
-                        tickLine={false}
-                        axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }}
-                        angle={40}
-                        textAnchor="start"
-                        interval={tickInterval}
-                        height={80}
-                        tickFormatter={(val: string) => formatThaiDateTime(val)}
-                      />
-                      <YAxis
-                        domain={xBarDomain}
-                        tick={{ fontSize: 11, fill: colors.axis }}
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={(v: number) => v.toFixed(2)}
-                        width={48}
-                      />
-                      <Tooltip
-                        content={<XBarTooltip spec={spec} />}
-                        cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }}
-                      />
-                      <ReferenceLine y={spec.MaxVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.MinVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.LCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.CL} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.55} />
-                      <Area
-                        type="monotone" dataKey="Avg" stroke="none" fill="url(#xbarGrad)"
-                        dot={false} activeDot={false} legendType="none"
-                        isAnimationActive={chartData.length < 200}
-                      />
-                      <Line
-                        type="monotone" dataKey="Avg"
-                        stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
-                        dot={(p: DotRendererProps) => (
-                          <DotRenderer key={`xb-${p.payload?.ID}`} {...p} spec={spec} valueKey="avg" isAdmin={role === 'admin' && !isReal} onClick={handleDotClick} />
-                        )}
-                        activeDot={false}
-                        isAnimationActive={chartData.length < 200}
-                      />
+                      <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80} tickFormatter={(val: string) => formatThaiDateTime(val)} />
+                      <YAxis domain={xBarDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(2)} width={48} />
+                      <Tooltip content={<XBarTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
+                      <ReferenceLine y={spec.MaxVal} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.MinVal} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.UCL}    stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.LCL}    stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.CL}     stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.55} />
+                      <Area type="monotone" dataKey="Avg" stroke="none" fill="url(#xbarGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
+                      <Line type="monotone" dataKey="Avg" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
+                        dot={(p: DotRendererProps) => <DotRenderer key={`xb-${p.payload?.ID}`} {...p} spec={spec} valueKey="avg" isAdmin={role === 'admin' && !isReal} onClick={handleDotClick} />}
+                        activeDot={false} isAnimationActive={chartData.length < 200} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
               )}
             </div>
 
-            {/* R-Chart */}
             <div className={chartStyles.chartCard}>
               <div className={chartStyles.chartHeader}>
                 <h3 className={chartStyles.chartTitle}>R-Chart</h3>
                 <div className={chartStyles.chartLegend}>
                   <LegendGroup items={[
                     { color: colors.warning, label: `R-UCL ${spec.R_UCL.toFixed(2)}`, dashed: true },
-                    { color: colors.cl, label: `R-CL ${spec.R_CL.toFixed(2)}`, solid: true },
+                    { color: colors.cl,      label: `R-CL ${spec.R_CL.toFixed(2)}`,   solid:  true },
                   ]} />
-                  <button
-                    className={chartStyles.tableToggleBtn}
-                    onClick={() => setShowRTable(p => !p)}
-                    aria-pressed={showRTable}
-                  >
+                  <button className={chartStyles.tableToggleBtn} onClick={() => setShowRTable(p => !p)} aria-pressed={showRTable}>
                     {showRTable ? 'Chart' : 'Table'}
                   </button>
                 </div>
               </div>
               {showRTable ? (
-                <SPCDataTable
-                  data={chartData} spec={spec} specId={filters.specId!} mode="r"
+                <SPCDataTable data={chartData} spec={spec} specId={filters.specId!} mode="r"
                   isAdmin={role === 'admin' && !isReal}
                   onEdit={role === 'admin' && !isReal ? handleDotClick : undefined}
-                  onDeleted={handleDeleteRow}
-                  onInserted={handleInsertedRow}
-                />
+                  onDeleted={handleDeleteRow} onInserted={handleInsertedRow} />
               ) : (
                 <div className={chartStyles.chartWrap}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
                       <defs>
                         <linearGradient id="rGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={colors.success} stopOpacity={0.12} />
+                          <stop offset="0%"   stopColor={colors.success} stopOpacity={0.12} />
                           <stop offset="100%" stopColor={colors.success} stopOpacity={0} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid stroke={colors.grid} vertical={false} strokeDasharray="0" />
-                      <XAxis
-                        dataKey="label"
-                        stroke={colors.axis}
-                        tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }}
-                        tickLine={false}
-                        axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }}
-                        angle={40}
-                        textAnchor="start"
-                        interval={tickInterval}
-                        height={80}
-                        tickFormatter={(val: string) => formatThaiDateTime(val)}
-                      />
-                      <YAxis
-                        domain={rDomain}
-                        tick={{ fontSize: 11, fill: colors.axis }}
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={(v: number) => v.toFixed(2)}
-                        width={62}
-                      />
-                      <Tooltip
-                        content={<RTooltip spec={spec} />}
-                        cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }}
-                      />
+                      <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80} tickFormatter={(val: string) => formatThaiDateTime(val)} />
+                      <YAxis domain={rDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(2)} width={62} />
+                      <Tooltip content={<RTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                       <ReferenceLine y={spec.R_UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.R_CL} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.55} />
-                      <ReferenceLine y={0} stroke={colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
-                      <Area
-                        type="monotone" dataKey="r" stroke="none" fill="url(#rGrad)"
-                        dot={false} activeDot={false} legendType="none"
-                        isAnimationActive={chartData.length < 200}
-                      />
-                      <Line
-                        type="monotone" dataKey="r"
-                        stroke={colors.success} strokeWidth={2.5} strokeOpacity={0.95}
-                        dot={(p: DotRendererProps) => (
-                          <DotRenderer key={`r-${p.payload?.ID}`} {...p} spec={spec} valueKey="r" isAdmin={role === 'admin' && !isReal} onClick={handleDotClick} />
-                        )}
-                        activeDot={false}
-                        isAnimationActive={chartData.length < 200}
-                      />
+                      <ReferenceLine y={spec.R_CL}  stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.55} />
+                      <ReferenceLine y={0}           stroke={colors.axis}    strokeDasharray="2 2" strokeWidth={1}     strokeOpacity={0.3} />
+                      <Area type="monotone" dataKey="r" stroke="none" fill="url(#rGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
+                      <Line type="monotone" dataKey="r" stroke={colors.success} strokeWidth={2.5} strokeOpacity={0.95}
+                        dot={(p: DotRendererProps) => <DotRenderer key={`r-${p.payload?.ID}`} {...p} spec={spec} valueKey="r" isAdmin={role === 'admin' && !isReal} onClick={handleDotClick} />}
+                        activeDot={false} isAnimationActive={chartData.length < 200} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
               )}
             </div>
-
           </section>
         )}
 
         {applied && spec && chartData.length === 0 && !loading && (
-          <div className={layoutStyles.emptyState}>
-            <p>No data found for the selected filters.</p>
-          </div>
+          <div className={layoutStyles.emptyState}><p>No data found for the selected filters.</p></div>
         )}
       </main>
 
       {editPoint && spec && (
-        <EditModal
-          point={editPoint} spec={spec}
-          onClose={() => setEditPoint(null)}
-          onSaved={handleEditSaved}
-          onDelete={handleDeleteRow}
-        />
+        <EditModal point={editPoint} spec={spec} onClose={() => setEditPoint(null)} onSaved={handleEditSaved} onDelete={handleDeleteRow} />
       )}
     </div>
   )

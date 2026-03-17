@@ -1,20 +1,22 @@
 ﻿/* spec.module.css */
 
-/* â”€â”€ Section layout â”€â”€ */
+/* ── Section layout ── */
 .specSection {
   display: grid;
   grid-template-columns: 1fr 220px;
   gap: var(--sp-4);
-  align-items: stretch;   /* KPI cards stretch to match spec card height */
+  align-items: stretch;
 }
 
-/* â”€â”€ Base card â”€â”€ */
+/* ── Base card ── */
 .specCard {
   background: var(--surface-0);
   border: 1px solid var(--border-subtle);
   border-radius: var(--r-lg);
   box-shadow: var(--e-1);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   transition: box-shadow var(--dur-base) var(--ease-out),
               border-color var(--dur-base) var(--ease-out);
 }
@@ -23,7 +25,7 @@
   border-color: var(--border-default);
 }
 
-/* â”€â”€ Spec card header â”€â”€ */
+/* ── Spec card header ── */
 .specCardHeader {
   display: flex;
   align-items: center;
@@ -50,7 +52,7 @@
   background: var(--surface-0);
 }
 
-/* â”€â”€ Process name block â”€â”€ */
+/* ── Process name block ── */
 .specCardProcess {
   padding: var(--sp-3) var(--sp-4) var(--sp-3);
   display: flex;
@@ -72,14 +74,13 @@
   letter-spacing: .04em;
 }
 
-/* â”€â”€ Limits table â€” 3Ã—2 grid â”€â”€ */
+/* ── Limits table — 3×2 grid ── */
 .specLimitsTable {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   border-bottom: 1px solid var(--border-subtle);
 }
 
-/* Each cell */
 .specCell {
   padding: var(--sp-3) var(--sp-4);
   display: flex;
@@ -90,10 +91,8 @@
   transition: background var(--dur-fast) var(--ease-out);
 }
 .specCell:hover { background: var(--surface-1); }
-/* Remove right border from last in each row */
 .specCell:nth-child(3),
 .specCell:nth-child(6) { border-right: none; }
-/* Remove bottom border from last row */
 .specCell:nth-child(4),
 .specCell:nth-child(5),
 .specCell:nth-child(6) { border-bottom: none; }
@@ -115,10 +114,8 @@
   line-height: 1;
 }
 
-/* Divider â€” no longer needed (grid handles layout) */
 .specDivider { display: none; }
 
-/* Unit row */
 .specUnit {
   padding: var(--sp-1) var(--sp-4);
   font-family: var(--font-sans);
@@ -132,20 +129,27 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-/* Sampling */
+/* ── Card footer: Sampling (left) + Unit μm (far right, inline) ── */
+.specCardFooter {
+  display: flex;
+  align-items: center;
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--surface-0);
+  /* mt-auto pushes footer to bottom of the flex card */
+  margin-top: auto;
+}
+
+/* Sampling — left side */
 .specSampling {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
-  background: var(--surface-0);
 }
 .specSamplingLabel {
   font-family: var(--font-sans);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: .12em;
-  text-transform: none;
   color: var(--text-400);
 }
 .specSamplingValue {
@@ -156,14 +160,38 @@
   letter-spacing: .02em;
 }
 
-/* â”€â”€ KPI side column â”€â”€ */
+/* Unit badge — pushed to far right with margin-left: auto */
+.specUnitBadge {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-left: auto;   /* ← this is what pushes it to the right edge */
+  flex-shrink: 0;
+}
+.specUnitLabel {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: .10em;
+  text-transform: uppercase;
+  color: var(--text-400);
+}
+.specUnitValue {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--accent-700);
+  letter-spacing: .02em;
+}
+[data-theme='dark'] .specUnitValue { color: var(--accent-500); }
+
+/* ── KPI side column ── */
 .specCardSide {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
 }
 
-/* KPI card â€” stretch to fill column, equal halves */
 .specCardKpi {
   flex: 1;
   display: flex;
@@ -175,17 +203,14 @@
   padding: var(--sp-5) var(--sp-4);
   position: relative;
   overflow: hidden;
-  /* Coloured left accent bar */
   border-left: 4px solid var(--border-subtle);
 }
 
-/* Override border-left color via parent style */
 .specCardKpi.kpiCapable  { border-left-color: #059669; }
 .specCardKpi.kpiMarginal { border-left-color: #d97706; }
 .specCardKpi.kpiNotCap   { border-left-color: #dc2626; }
 .specCardKpi.kpiDefault  { border-left-color: var(--accent-600); }
 
-/* Subtle tinted bg behind the number */
 .specCardKpi::after {
   content: '';
   position: absolute;
@@ -206,7 +231,7 @@
 }
 .kpiValue {
   font-family: var(--font-mono);
-  font-size: 2rem;       /* smaller â€” was 2.4rem, caused overflow */
+  font-size: 2rem;
   font-weight: 800;
   letter-spacing: -.04em;
   line-height: 1;

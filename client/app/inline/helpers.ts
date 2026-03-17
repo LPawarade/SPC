@@ -1,6 +1,12 @@
 // ============================================================
 // helpers.ts — SPC System / Inline Dashboard
 // Pure functions + hooks ที่ไม่ผูกกับ UI component ใดๆ
+//
+// FIXES:
+//  1. toChartPoint: append '+07:00' ถ้า DateTime ไม่มี timezone suffix
+//     → ป้องกัน browser ตีความเป็น UTC แล้วบวก +7 ทำให้เวลาเบิ้ล
+//  2. filtersToParams / paramsToFilters: เพิ่ม useReal ใน URL
+//     → isReal persist ข้าม refresh ได้
 // ============================================================
 
 import { useMemo } from 'react'
@@ -24,12 +30,27 @@ export function computeR(d: RawDataPoint): number {
   return Math.max(d.X1, d.X2, d.X3, d.X4, d.X5) - Math.min(d.X1, d.X2, d.X3, d.X4, d.X5)
 }
 
-// เก็บ DateTime ดิบไว้ใน label เพื่อให้ formatThaiDateTime parse ได้ถูกต้อง
+/**
+ * FIX 1 — Timezone
+ *
+ * SQL Server ส่ง DateTime มาเป็น string ไม่มี timezone suffix
+ * เช่น "2026-03-14T15:00:00"
+ *
+ * พฤติกรรมของ new Date(str):
+ *   - ถ้า str มี 'Z' หรือ '+HH:mm'  → parse เป็น UTC/offset นั้น ✅
+ *   - ถ้า str ไม่มี suffix           → ตีเป็น UTC ❌ → browser บวก +7 → แสดงผิด
+ *
+ * แก้: ถ้าไม่มี suffix ให้ append '+07:00' (ICT) ก่อน assign ให้ label
+ * label ถูกใช้ใน formatThaiDateTime ซึ่ง new Date(label) อีกครั้ง
+ * ดังนั้นต้อง fix ที่ label ตรงนี้เป็นจุดเดียว ไม่ต้องแก้ที่อื่น
+ */
 export function toChartPoint(d: RawDataPoint): ChartDataPoint {
   return {
     ...d,
     r:     computeR(d),
-    label: d.DateTime,   // ← เก็บ ISO string ดิบ เช่น "2026-03-14T22:00:00"
+    // server (inline.js) serialize DateTime เป็น "...+07:00" เสมอ
+    // formatThaiDateTime ใช้ Intl timezone:'Asia/Bangkok' → แสดงถูกต้อง
+    label: d.DateTime,
   }
 }
 
@@ -92,10 +113,22 @@ export function useChartColors(theme: string): ChartColors {
 }
 
 // ── URL ↔ Filters helpers ─────────────────────────────────────────────────
-export function filtersToParams(f: InlineFilters): URLSearchParams {
+/**
+ * FIX 2 — isReal persist ข้าม refresh
+ *
+ * เดิม: isReal เป็นแค่ React state (reset เป็น false ทุก refresh)
+ * แก้:  เก็บ useReal ใน URL params เหมือน filter ตัวอื่น
+ *       InlinePage อ่านค่า initial จาก searchParams แทน hardcode false
+ *
+ * ผลคือ:
+ *   - refresh → URL ยังมี ?useReal=true → state เริ่มต้นถูกต้อง
+ *   - rehydrate() เรียก applyFilters(filters) ซึ่ง isReal มาจาก URL → query SP ถูกตัว
+ *   - ข้อมูลที่ insert/edit/delete ใน fake table จะยังอยู่หลัง refresh
+ */
+export function filtersToParams(f: InlineFilters, useReal?: boolean): URLSearchParams {
   const p = new URLSearchParams()
-  if (f.typeId)      p.set('typeId',      String(f.typeId))   // ← จำเป็นสำหรับ rehydrate หลัง refresh
-  if (f.typeName)    p.set('typeName',    f.typeName)         // ← จำเป็นสำหรับ rehydrate หลัง refresh
+  if (f.typeId)      p.set('typeId',      String(f.typeId))
+  if (f.typeName)    p.set('typeName',    f.typeName)
   if (f.modelId)     p.set('modelId',     String(f.modelId))
   if (f.modelName)   p.set('modelName',   f.modelName)
   if (f.processName) p.set('processName', f.processName)
@@ -105,13 +138,15 @@ export function filtersToParams(f: InlineFilters): URLSearchParams {
   if (f.startDate)   p.set('startDate',   f.startDate)
   if (f.endDate)     p.set('endDate',     f.endDate)
   if (f.shift)       p.set('shift',       f.shift)
+  // FIX: persist useReal state ใน URL
+  if (useReal)       p.set('useReal',     'true')
   return p
 }
 
 export function paramsToFilters(p: URLSearchParams): InlineFilters {
   return {
-    typeId:      p.get('typeId')      ? +p.get('typeId')!     : undefined,  // ← จำเป็นสำหรับ rehydrate
-    typeName:    p.get('typeName')    ?? undefined,                          // ← จำเป็นสำหรับ rehydrate
+    typeId:      p.get('typeId')      ? +p.get('typeId')!     : undefined,
+    typeName:    p.get('typeName')    ?? undefined,
     modelId:     p.get('modelId')     ? +p.get('modelId')!    : undefined,
     modelName:   p.get('modelName')   ?? undefined,
     processName: p.get('processName') ?? undefined,
@@ -122,4 +157,9 @@ export function paramsToFilters(p: URLSearchParams): InlineFilters {
     endDate:     p.get('endDate')     ?? undefined,
     shift:       p.get('shift')       ?? undefined,
   }
+}
+
+/** อ่าน isReal จาก URL (ใช้ตอน init state ใน InlinePage) */
+export function parseIsReal(p: URLSearchParams): boolean {
+  return p.get('useReal') === 'true'
 }

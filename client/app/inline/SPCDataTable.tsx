@@ -1,11 +1,6 @@
 'use client'
 
-// ============================================================
 // SPCDataTable.tsx — SPC System / Inline Dashboard
-// Virtualized data table with keyboard nav, inline insert,
-// row delete — shared by X-Bar and R-Chart views
-// ============================================================
-
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Plus } from 'lucide-react'
@@ -13,6 +8,7 @@ import type { ChartDataPoint, InlineSpec, SPCStatus } from '../lib/spcTypes'
 import { deleteInlineRow, insertInlineRow } from '../lib/api'
 import styles from './styles/SPCDataTable.module.css'
 import DateInput from './DateInput'
+import TimeInput from './TimeInput'
 
 export type TableMode = 'xbar' | 'r'
 
@@ -24,45 +20,92 @@ interface SPCDataTableProps {
   isAdmin?:    boolean
   onEdit?:     (point: ChartDataPoint) => void
   onDeleted?:  () => void
-  onInserted?: () => Promise<void> | void   //รองรับทั้ง async และ sync
+  onInserted?: () => Promise<void> | void
 }
 
+// ─── Shift schedule (global, inclusive start boundary) ───────────────────────
+interface ShiftRange { label: string; startH: number; startM: number; endH: number; endM: number }
+
+const SHIFT_SCHEDULE: ShiftRange[] = [
+  { label: 'A', startH:  7, startM:  0, endH: 15, endM:  9 },
+  { label: 'B', startH: 15, startM: 10, endH: 22, endM: 59 },
+  { label: 'C', startH: 23, startM:  0, endH:  6, endM: 59 },
+]
+
+function toMinutes(h: number, m: number): number { return h * 60 + m }
+
+function deriveShift(timeStr: string): string {
+  const [hStr, mStr] = timeStr.split(':')
+  const h = parseInt(hStr ?? '0', 10)
+  const m = parseInt(mStr ?? '0', 10)
+  if (isNaN(h) || isNaN(m)) return '—'
+  const t = toMinutes(h, m)
+
+  for (const s of SHIFT_SCHEDULE) {
+    const start = toMinutes(s.startH, s.startM)
+    const end   = toMinutes(s.endH,   s.endM)
+    if (start <= end) {
+      if (t >= start && t <= end) return s.label
+    } else {
+      if (t >= start || t <= end) return s.label
+    }
+  }
+  return '—'
+}
+
+// ─── Insert draft ─────────────────────────────────────────────────────────────
 interface InsertDraft {
-  date:  string   // yyyy-mm-dd
+  date:  string
+  time:  string
   lotMO: string
-  shift: string
   x1: string; x2: string; x3: string; x4: string; x5: string
 }
 
 const EMPTY_DRAFT: InsertDraft = {
-  date: '', lotMO: '', shift: 'A',
+  date: '', time: '', lotMO: '',
   x1: '', x2: '', x3: '', x4: '', x5: '',
 }
 
-// Combine selected date + current time → ISO string
-function buildDateTime(dateValue: string): string {
-  if (!dateValue) return ''
-  const now = new Date()
-  return `${dateValue}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+function buildDateTime(dateValue: string, timeValue: string): string {
+  if (!dateValue || !timeValue) return ''
+  return `${dateValue}T${timeValue}:00`
 }
 
+// ─── Virtual table config ─────────────────────────────────────────────────────
 const ROW_HEIGHT   = 38
 const OVERSCAN     = 5
 const DEFAULT_PAGE = 10
 
-// ── Default column widths (px) ────────────────────────────────────────────
 const DEFAULT_COL_WIDTHS: Record<string, number> = {
-  idx:      40,
-  dateTime: 160,
-  lotMO:    140,
-  shift:     60,
-  x1: 72, x2: 72, x3: 72, x4: 72, x5: 72,
-  val:       80,
-  status:   130,
-  actions:  130,
+  idx:       36,
+  dateTime: 140,
+  lotMO:    120,
+  shift:     48,
+  x1: 58, x2: 58, x3: 58, x4: 58, x5: 58,
+  val:       68,
+  status:   110,
+  actions:  100,
 }
-const MIN_COL_WIDTH = 40
+const MIN_COL_WIDTH = 36
 
+// ─── ResizeHandle ─────────────────────────────────────────────────────────────
+interface ResizeHandleProps {
+  colKey:        string
+  onResizeStart: (colKey: string, e: React.MouseEvent) => void
+  className:     string
+}
+function ResizeHandle({ colKey, onResizeStart, className }: ResizeHandleProps) {
+  return (
+    <span
+      className={className}
+      onMouseDown={e => onResizeStart(colKey, e)}
+      onClick={e => e.stopPropagation()}
+      aria-hidden="true"
+    />
+  )
+}
+
+// ─── SPC status helpers ───────────────────────────────────────────────────────
 function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
   if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
   if (avg > spec.UCL    || avg < spec.LCL)   return 'ooc'
@@ -83,17 +126,24 @@ const STATUS_META = {
   ooc:  { label: 'Out of Control', dotColor: '#dc2626' },
 }
 
-// ── Format date only (dd/mm/yyyy) ─────────────────────────────────────────
-function formatThaiDate(raw: string | undefined): string {
+function formatThaiDateTime(raw: string | undefined): string {
   if (!raw) return ''
   const d = new Date(raw)
-  if (isNaN(d.getTime())) return raw ?? ''
-  const dd   = String(d.getDate()).padStart(2, '0')
-  const mm   = String(d.getMonth() + 1).padStart(2, '0')
-  const yyyy = d.getFullYear()
-  return `${dd}/${mm}/${yyyy}`
+  if (isNaN(d.getTime())) return String(raw)
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone:   'Asia/Bangkok',
+    day:        '2-digit',
+    month:      '2-digit',
+    year:       'numeric',
+    hour:       '2-digit',
+    minute:     '2-digit',
+    hour12:     false,
+  }).formatToParts(d)
+  const get = (type: string) => parts.find(p => p.type === type)?.value ?? '00'
+  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`
 }
 
+// ─── Dynamic page-size hook ───────────────────────────────────────────────────
 function useDynamicPageSize(ref: React.RefObject<HTMLDivElement | null>): number {
   const [size, setSize] = useState(DEFAULT_PAGE)
   useEffect(() => {
@@ -108,29 +158,29 @@ function useDynamicPageSize(ref: React.RefObject<HTMLDivElement | null>): number
   return size
 }
 
-// ── Column resize hook ────────────────────────────────────────────────────
+// ─── Column resize hook ───────────────────────────────────────────────────────
 function useColResize(initial: Record<string, number>) {
   const [widths, setWidths] = useState<Record<string, number>>(initial)
-  const dragState = useRef<{ colKey: string; startX: number; startW: number } | null>(null)
 
   const onResizeStart = useCallback((colKey: string, e: React.MouseEvent) => {
     e.preventDefault()
-    dragState.current = { colKey, startX: e.clientX, startW: widths[colKey] ?? MIN_COL_WIDTH }
+    e.stopPropagation()
+
+    const th      = (e.currentTarget as HTMLElement).closest('th') as HTMLTableCellElement | null
+    const startX  = e.clientX
+    const startW  = th ? th.getBoundingClientRect().width : (initial[colKey] ?? MIN_COL_WIDTH)
 
     const onMove = (ev: MouseEvent) => {
-      if (!dragState.current) return
-      const delta = ev.clientX - dragState.current.startX
-      const next  = Math.max(MIN_COL_WIDTH, dragState.current.startW + delta)
-      setWidths(prev => ({ ...prev, [dragState.current!.colKey]: next }))
+      const next = Math.max(MIN_COL_WIDTH, startW + (ev.clientX - startX))
+      setWidths(prev => ({ ...prev, [colKey]: next }))
     }
     const onUp = () => {
-      dragState.current = null
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup',   onUp)
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup',   onUp)
-  }, [widths])
+  }, [initial])
 
   return { widths, onResizeStart }
 }
@@ -156,6 +206,8 @@ export default function SPCDataTable({
 
   const { widths, onResizeStart } = useColResize(DEFAULT_COL_WIDTHS)
 
+  const derivedShift = useMemo(() => deriveShift(draft.time), [draft.time])
+
   const virtualizer = useVirtualizer({
     count:            data.length,
     getScrollElement: () => scrollRef.current,
@@ -178,7 +230,6 @@ export default function SPCDataTable({
     return { ok, warn, ooc }
   }, [statuses])
 
-  // ── Derived insert values ─────────────────────────────────────────────────
   const draftParsed = useMemo(
     () => [draft.x1, draft.x2, draft.x3, draft.x4, draft.x5].map(v => parseFloat(v)),
     [draft.x1, draft.x2, draft.x3, draft.x4, draft.x5],
@@ -206,14 +257,13 @@ export default function SPCDataTable({
   const draftValid = useMemo(
     () =>
       Boolean(draft.date) &&
-      Boolean((draft.lotMO ?? '').trim()) &&
-      Boolean(draft.shift) &&
+      Boolean(draft.time) &&
+      derivedShift !== '—' &&
       draftParsed.length === 5 &&
       draftParsed.every(v => Number.isFinite(v)),
-    [draft.date, draft.lotMO, draft.shift, draftParsed],
+    [draft.date, draft.time, derivedShift, draftParsed],
   )
 
-  // ── Keyboard nav ──────────────────────────────────────────────────────────
   const navigateTo = useCallback((idx: number) => {
     const clamped = Math.max(0, Math.min(idx, data.length - 1))
     virtualizer.scrollToIndex(clamped, { align: 'auto' })
@@ -244,7 +294,6 @@ export default function SPCDataTable({
     if (focusedIdx === null) navigateTo(0)
   }, [focusedIdx, navigateTo])
 
-  // ── Delete ────────────────────────────────────────────────────────────────
   const handleDeleteRow = useCallback(async (id: number) => {
     if (confirmDelId !== id) { setConfirmDelId(id); return }
     setDeletingId(id)
@@ -259,21 +308,16 @@ export default function SPCDataTable({
     }
   }, [confirmDelId, onDeleted])
 
-  // ── Insert ────────────────────────────────────────────────────────────────
   const handleInsert = useCallback(async () => {
-    if (!draftValid) {
-      console.warn('handleInsert: draftValid is false', {
-        date: draft.date,
-        lotMO: draft.lotMO,
-        shift: draft.shift,
-        draftParsed,
-      })
+    if (!draftValid) return
+
+    const dateTime = buildDateTime(draft.date, draft.time)
+    if (!dateTime) {
+      setInsertError('Invalid date/time — please fill both fields')
       return
     }
-
-    const dateTime = buildDateTime(draft.date)
-    if (!dateTime) {
-      setInsertError('Invalid date — please select a date')
+    if (derivedShift === '—') {
+      setInsertError('Cannot determine shift from the entered time')
       return
     }
 
@@ -284,20 +328,15 @@ export default function SPCDataTable({
       await insertInlineRow({
         specId,
         dateTime,
-        lotMO: (draft.lotMO ?? '').trim(),
-        shift: draft.shift,
+        lotMO: (draft.lotMO ?? '').trim().toUpperCase(),
+        shift: derivedShift,
         x1: draftParsed[0],
         x2: draftParsed[1],
         x3: draftParsed[2],
         x4: draftParsed[3],
         x5: draftParsed[4],
       })
-
-      // ── รอ refetch เสร็จก่อน แล้วค่อยปิด panel ──────────────────────────
-      // await ที่นี่ทำให้ "Saving…" แสดงจนกว่าตารางจะอัปเดตแล้ว
-      // จึงไม่ดูเหมือน "ไม่มีอะไรเกิดขึ้น"
       await onInserted?.()
-
       setDraft(EMPTY_DRAFT)
       setShowInsert(false)
     } catch (e) {
@@ -306,21 +345,12 @@ export default function SPCDataTable({
     } finally {
       setInserting(false)
     }
-  }, [draftValid, draft, draftParsed, specId, onInserted])
+  }, [draftValid, draft, draftParsed, derivedShift, specId, onInserted])
 
   const activeRowId = focusedIdx !== null ? `${tableId}-row-${focusedIdx}` : undefined
 
-  // ── Resize handle ─────────────────────────────────────────────────────────
-  const ResizeHandle = ({ colKey }: { colKey: string }) => (
-    <span
-      className={styles.resizeHandle}
-      onMouseDown={e => onResizeStart(colKey, e)}
-      onClick={e => e.stopPropagation()}
-      aria-hidden="true"
-    />
-  )
+  const shiftColor: Record<string, string> = { A: '#0284c7', B: '#7c3aed', C: '#0f766e' }
 
-  // ─────────────────────────────────────────────────────────────────────────
   return (
     <div className={styles.wrap}>
 
@@ -371,7 +401,6 @@ export default function SPCDataTable({
           style={{ tableLayout: 'fixed', width: 'max-content', minWidth: '100%' }}
         >
           <colgroup>
-            <col style={{ width: widths.idx }} />
             <col style={{ width: widths.dateTime }} />
             <col style={{ width: widths.lotMO }} />
             <col style={{ width: widths.shift }} />
@@ -387,32 +416,36 @@ export default function SPCDataTable({
 
           <thead>
             <tr>
-              <th className={`${styles.th} ${styles.thIdx}`}>
-                # <ResizeHandle colKey="idx" />
+              <th className={styles.th}>
+                Date / Time
+                <ResizeHandle colKey="dateTime" onResizeStart={onResizeStart} className={styles.resizeHandle} />
               </th>
               <th className={styles.th}>
-                Date / Time <ResizeHandle colKey="dateTime" />
+                Lot / MO
+                <ResizeHandle colKey="lotMO" onResizeStart={onResizeStart} className={styles.resizeHandle} />
               </th>
               <th className={styles.th}>
-                Lot / MO <ResizeHandle colKey="lotMO" />
-              </th>
-              <th className={styles.th}>
-                Shift <ResizeHandle colKey="shift" />
+                Shift
+                <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={styles.resizeHandle} />
               </th>
               {[1, 2, 3, 4, 5].map(n => (
                 <th key={n} className={`${styles.th} ${styles.thNum}`}>
-                  X{n} <ResizeHandle colKey={`x${n}`} />
+                  X{n}
+                  <ResizeHandle colKey={`x${n}`} onResizeStart={onResizeStart} className={styles.resizeHandle} />
                 </th>
               ))}
               <th className={`${styles.th} ${styles.thNum}`}>
-                {isXBar ? 'X̄ Avg' : 'R Range'} <ResizeHandle colKey="val" />
+                {isXBar ? 'X̄ Avg' : 'R Range'}
+                <ResizeHandle colKey="val" onResizeStart={onResizeStart} className={styles.resizeHandle} />
               </th>
               <th className={styles.th}>
-                Status <ResizeHandle colKey="status" />
+                Status
+                <ResizeHandle colKey="status" onResizeStart={onResizeStart} className={styles.resizeHandle} />
               </th>
               {isAdmin && (
                 <th className={styles.th}>
-                  Actions <ResizeHandle colKey="actions" />
+                  Actions
+                  <ResizeHandle colKey="actions" onResizeStart={onResizeStart} className={styles.resizeHandle} />
                 </th>
               )}
             </tr>
@@ -450,6 +483,8 @@ export default function SPCDataTable({
                   style={{ height: ROW_HEIGHT }}
                   className={[
                     styles.row,
+                    // FIX: alternate stripe uses index, not DOM nth-child (which breaks with virtual rows)
+                    vRow.index % 2 === 1 ? styles.rowEven : '',
                     status === 'ooc'  ? styles.rowOoc     : '',
                     status === 'warn' ? styles.rowWarn    : '',
                     focused           ? styles.rowFocused : '',
@@ -457,11 +492,11 @@ export default function SPCDataTable({
                   onClick={() => { navigateTo(vRow.index); setConfirmDelId(null) }}
                   onDoubleClick={() => { if (isAdmin && onEdit) onEdit(d) }}
                 >
-                  <td className={`${styles.td} ${styles.tdIdx}`}>{vRow.index + 1}</td>
                   <td className={`${styles.td} ${styles.tdMono}`}>
-                    {formatThaiDate(d.label)}
+                    {formatThaiDateTime(d.label)}
                   </td>
-                  <td className={`${styles.td} ${styles.tdMono}`}>{d.LotMO}</td>
+                  {/* FIX: Lot/MO displayed uppercase */}
+                  <td className={`${styles.td} ${styles.tdMono} ${styles.tdUpper}`}>{d.LotMO}</td>
                   <td className={styles.td}>
                     <span className={styles.shiftBadge}>{d.Shift}</span>
                   </td>
@@ -497,24 +532,26 @@ export default function SPCDataTable({
 
                   {isAdmin && (
                     <td className={`${styles.td} ${styles.tdActions}`} onClick={e => e.stopPropagation()}>
-                      {onEdit && (
+                      <span className={styles.tdActionsInner}>
+                        {onEdit && (
+                          <button
+                            className={styles.editBtn}
+                            onClick={() => onEdit(d)}
+                            type="button"
+                          >
+                            Edit
+                          </button>
+                        )}
                         <button
-                          className={styles.editBtn}
-                          onClick={() => onEdit(d)}
+                          className={`${styles.deleteBtn} ${isConfirm ? styles.deleteBtnConfirm : ''}`}
+                          onClick={() => handleDeleteRow(d.ID)}
+                          disabled={isDeleting}
+                          title={isConfirm ? 'Click again to confirm' : 'Delete row'}
                           type="button"
                         >
-                          Edit
+                          {isDeleting ? '…' : isConfirm ? '⚠ Confirm' : 'Delete'}
                         </button>
-                      )}
-                      <button
-                        className={`${styles.deleteBtn} ${isConfirm ? styles.deleteBtnConfirm : ''}`}
-                        onClick={() => handleDeleteRow(d.ID)}
-                        disabled={isDeleting}
-                        title={isConfirm ? 'Click again to confirm' : 'Delete row'}
-                        type="button"
-                      >
-                        {isDeleting ? '…' : isConfirm ? '⚠ Confirm' : 'Delete'}
-                      </button>
+                      </span>
                     </td>
                   )}
                 </tr>
@@ -541,10 +578,11 @@ export default function SPCDataTable({
             )}
           </div>
 
+          {/* FIX: Insert panel fields — compact, no-wrap, single row layout */}
           <div className={styles.insertPanelFields}>
 
             {/* Date */}
-            <div className={styles.insertField} style={{ maxWidth: 150 }}>
+            <div className={styles.insertField} style={{ width: 148, flex: 'none' }}>
               <label className={styles.insertLabel}>Date</label>
               <DateInput
                 value={draft.date}
@@ -552,34 +590,45 @@ export default function SPCDataTable({
               />
             </div>
 
-            {/* Lot / MO */}
-            <div className={styles.insertField}>
-              <label className={styles.insertLabel}>Lot / MO</label>
-              <input
-                type="text"
-                className={styles.insertInput}
-                value={draft.lotMO}
-                onChange={e => setDraft(p => ({ ...p, lotMO: e.target.value }))}
+            {/* Time — FIX: fixed width, popover anchors correctly */}
+            <div className={styles.insertField} style={{ width: 112, flex: 'none' }}>
+              <label className={styles.insertLabel}>Time</label>
+              <TimeInput
+                value={draft.time}
+                onChange={v => setDraft(p => ({ ...p, time: v }))}
               />
             </div>
 
-            {/* Shift */}
-            <div className={styles.insertField} style={{ maxWidth: 80 }}>
+            {/* Auto-derived shift */}
+            <div className={styles.insertField} style={{ width: 56, flex: 'none' }}>
               <label className={styles.insertLabel}>Shift</label>
-              <select
-                className={styles.insertInputBorderless}
-                value={draft.shift}
-                onChange={e => setDraft(p => ({ ...p, shift: e.target.value }))}
+              <div
+                className={styles.insertShiftDerived}
+                title="Auto-derived from time — A 07:00–15:09 · B 15:10–22:59 · C 23:00–06:59"
+                style={{
+                  color: derivedShift !== '—'
+                    ? (shiftColor[derivedShift] ?? 'var(--text-700)')
+                    : 'var(--text-300)',
+                }}
               >
-                <option value="A">A</option>
-                <option value="B">B</option>
-                <option value="C">C</option>
-              </select>
+                {derivedShift}
+              </div>
+            </div>
+
+            {/* Lot / MO — FIX: auto uppercase via CSS text-transform */}
+            <div className={styles.insertField} style={{ width: 140, flex: 'none' }}>
+              <label className={styles.insertLabel}>Lot / MO</label>
+              <input
+                type="text"
+                className={`${styles.insertInput} ${styles.insertInputUpper}`}
+                value={draft.lotMO ?? ''}
+                onChange={e => setDraft(p => ({ ...p, lotMO: e.target.value.toUpperCase() }))}
+              />
             </div>
 
             {/* X1–X5 */}
             {(['x1', 'x2', 'x3', 'x4', 'x5'] as const).map((k, i) => (
-              <div key={k} className={styles.insertField} style={{ maxWidth: 90 }}>
+              <div key={k} className={styles.insertField} style={{ width: 72, flex: 'none' }}>
                 <label className={styles.insertLabel}>X{i + 1}</label>
                 <input
                   type="number"
@@ -592,16 +641,16 @@ export default function SPCDataTable({
               </div>
             ))}
 
-            {/* Live preview */}
-            <div className={styles.insertField} style={{ maxWidth: 90 }}>
+            {/* Live avg / range preview */}
+            <div className={styles.insertField} style={{ width: 72, flex: 'none' }}>
               <label className={styles.insertLabel}>{isXBar ? 'X̄ Avg' : 'R'}</label>
               <div className={styles.insertPreview}>
                 {isXBar ? (draftAvgLive ?? '—') : (draftRangeLive ?? '—')}
               </div>
             </div>
 
-            {/* Actions */}
-            <div className={styles.insertField} style={{ justifyContent: 'flex-end' }}>
+            {/* Save / Clear */}
+            <div className={styles.insertField} style={{ flex: '1 1 auto', minWidth: 120, justifyContent: 'flex-end' }}>
               <label className={styles.insertLabel}>&nbsp;</label>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
@@ -624,6 +673,14 @@ export default function SPCDataTable({
             </div>
 
           </div>
+
+          {/* Shift schedule legend */}
+          <div className={styles.shiftLegend}>
+            <span style={{ color: shiftColor.A }}>● A 07:00–15:09</span>
+            <span style={{ color: shiftColor.B }}>● B 15:10–22:59</span>
+            <span style={{ color: shiftColor.C }}>● C 23:00–06:59</span>
+          </div>
+
         </div>
       )}
     </div>
