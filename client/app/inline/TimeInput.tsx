@@ -4,7 +4,7 @@
 // UX: click hour grid → click minute grid → auto-commit on minute select
 // Panel opens above trigger when near bottom of viewport (drop-up)
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import s from './styles/TimeInput.module.css'
 
@@ -47,42 +47,50 @@ interface TimeInputProps {
   className?: string
 }
 
-const HOURS   = Array.from({ length: 24 }, (_, i) => i)
-// Minutes in steps of 5 for fast picking; fine-tune with +/- buttons
-const MIN5    = Array.from({ length: 12 }, (_, i) => i * 5)
+const HOURS = Array.from({ length: 24 }, (_, i) => i)
+const MIN5  = Array.from({ length: 12 }, (_, i) => i * 5)
 
 export default function TimeInput({ value, onChange, disabled = false, className = '' }: TimeInputProps) {
   const parsed = parseHHMM(value)
 
-  const [open,     setOpen]     = useState(false)
-  const [dropUp,   setDropUp]   = useState(false)
-  const [selH,     setSelH]     = useState<number | null>(parsed?.h ?? null)
-  const [selM,     setSelM]     = useState<number | null>(parsed?.m ?? null)
-  // step: 'hour' → pick hour first, then 'minute'
-  const [step,     setStep]     = useState<'hour' | 'minute'>('hour')
+  const [open,        setOpen]        = useState(false)
+  const [dropUp,      setDropUp]      = useState(false)
+  const [triggerRect, setTriggerRect] = useState<DOMRect | null>(null)
+  const [selH,        setSelH]        = useState<number | null>(parsed?.h ?? null)
+  const [selM,        setSelM]        = useState<number | null>(parsed?.m ?? null)
+  const [step,        setStep]        = useState<'hour' | 'minute'>('hour')
 
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef   = useRef<HTMLDivElement>(null)
 
-  const committedShift = parsed
-    ? SHIFTS.find(sh => sh.label === deriveShift(parsed.h, parsed.m))
+  const previewShift = selH !== null
+    ? SHIFTS.find(sh => sh.label === deriveShift(selH, selM ?? 0))
     : null
 
-  const previewShift = selH !== null && selM !== null
-    ? SHIFTS.find(sh => sh.label === deriveShift(selH, selM ?? 0))
-    : selH !== null
-      ? SHIFTS.find(sh => sh.label === deriveShift(selH, 0))
-      : null
+  // ── Close ────────────────────────────────────────────────────────────
+  function close() {
+    setOpen(false)
+    setTriggerRect(null)
+  }
 
-  // ── Open ────────────────────────────────────────────────────────────
-  const openPanel = useCallback(() => {
+  // ── Commit ───────────────────────────────────────────────────────────
+  function commit(h: number, m: number) {
+    onChange(`${pad(h)}:${pad(m)}`)
+    setOpen(false)
+    setTriggerRect(null)
+    triggerRef.current?.focus()
+  }
+
+  // ── Open ─────────────────────────────────────────────────────────────
+  function openPanel() {
     if (disabled) return
     setSelH(parsed?.h ?? null)
     setSelM(parsed?.m ?? null)
     setStep('hour')
     setDropUp(false)
+    const rect = triggerRef.current?.getBoundingClientRect() ?? null
+    setTriggerRect(rect)
     setOpen(true)
-    // measure drop-up after next paint
     requestAnimationFrame(() => {
       const panel   = panelRef.current
       const trigger = triggerRef.current
@@ -90,64 +98,51 @@ export default function TimeInput({ value, onChange, disabled = false, className
       const tr = trigger.getBoundingClientRect()
       const ph = panel.getBoundingClientRect().height || panel.scrollHeight
       setDropUp(window.innerHeight - tr.bottom < ph + 12)
+      setTriggerRect(trigger.getBoundingClientRect())
     })
-  }, [disabled, parsed])
+  }
 
-  // ── Close ────────────────────────────────────────────────────────────
-  const close = useCallback(() => setOpen(false), [])
+  // ── Click-outside: listen on document, but the panel stops propagation ──
+  // The panel div has onMouseDown={e => e.stopPropagation()} so clicks
+  // inside the panel never reach this document listener at all.
+  useEffect(() => {
+    function onDocMouseDown() {
+      // If this fires, the click was outside both the panel and the trigger
+      // (panel stops propagation; trigger's onClick toggles open)
+      setOpen(false)
+      setTriggerRect(null)
+    }
+    document.addEventListener('mousedown', onDocMouseDown)
+    return () => document.removeEventListener('mousedown', onDocMouseDown)
+  }, [])
 
+  // Close on resize
   useEffect(() => {
     if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (panelRef.current?.contains(e.target as Node))   return
-      if (triggerRef.current?.contains(e.target as Node)) return
-      close()
-    }
-    document.addEventListener('mousedown', onDown)
-    window.addEventListener('resize', close)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('resize', close)
-    }
-  }, [open, close])
+    function onResize() { close() }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [open])
 
-  // ── Commit ───────────────────────────────────────────────────────────
-  const commit = useCallback((h: number, m: number) => {
-    onChange(`${pad(h)}:${pad(m)}`)
-    close()
-    triggerRef.current?.focus()
-  }, [onChange, close])
-
-  // ── Hour picked → move to minute step ───────────────────────────────
-  const pickHour = (h: number) => {
+  // ── Hour picked ───────────────────────────────────────────────────────
+  function pickHour(h: number) {
     setSelH(h)
     setStep('minute')
-    // keep previous minute if exists
   }
 
-  // ── Minute picked → commit immediately ──────────────────────────────
-  const pickMinute = (m: number) => {
-    const h = selH ?? 0
+  // ── Minute picked → commit ────────────────────────────────────────────
+  function pickMinute(m: number) {
     setSelM(m)
-    commit(h, m)
+    commit(selH ?? 0, m)
   }
 
-  // ── Fine-tune minute ─────────────────────────────────────────────────
-  const adjustMinute = (delta: number) => {
-    const base = selM ?? 0
-    const next = (base + delta + 60) % 60
-    setSelM(next)
+  // ── Fine-tune minute ──────────────────────────────────────────────────
+  function adjustMinute(delta: number) {
+    setSelM(prev => ((prev ?? 0) + delta + 60) % 60)
   }
 
-  const triggerRect = open && triggerRef.current
-    ? triggerRef.current.getBoundingClientRect()
-    : null
-
-  const displayH  = selH ?? (parsed?.h ?? null)
-  const displayM  = selM ?? (parsed?.m ?? null)
-  const previewStr = displayH !== null
-    ? `${pad(displayH)}:${pad(displayM ?? 0)}`
-    : '—'
+  const displayH = selH ?? (parsed?.h ?? null)
+  const displayM = selM ?? (parsed?.m ?? null)
 
   const panel = open && triggerRect && typeof document !== 'undefined'
     ? createPortal(
@@ -157,6 +152,9 @@ export default function TimeInput({ value, onChange, disabled = false, className
           aria-label="Time picker"
           aria-modal="true"
           className={s.panel}
+          // KEY FIX: stop ALL mousedown events from bubbling to document
+          // This means the document listener above never fires for clicks inside panel
+          onMouseDown={e => e.stopPropagation()}
           style={{
             position: 'fixed',
             left:   triggerRect.left,
@@ -218,7 +216,7 @@ export default function TimeInput({ value, onChange, disabled = false, className
                   <button
                     key={m}
                     type="button"
-                    className={`${s.cell} ${m === selM ? s.cellActive : m === (selM !== null ? Math.round(selM / 5) * 5 : -1) ? s.cellActive : ''}`}
+                    className={`${s.cell} ${m === (selM !== null ? Math.round(selM / 5) * 5 : -1) ? s.cellActive : ''}`}
                     onMouseDown={e => { e.preventDefault(); pickMinute(m) }}
                   >
                     {pad(m)}
@@ -248,7 +246,12 @@ export default function TimeInput({ value, onChange, disabled = false, className
             </div>
             <div className={s.footerBtns}>
               <button type="button" className={s.footerBtn}
-                onMouseDown={e => { e.preventDefault(); onChange(''); close(); triggerRef.current?.focus() }}>
+                onMouseDown={e => {
+                  e.preventDefault()
+                  onChange('')
+                  close()
+                  triggerRef.current?.focus()
+                }}>
                 Clear
               </button>
               <button type="button" className={`${s.footerBtn} ${s.footerBtnNow}`}
@@ -276,6 +279,9 @@ export default function TimeInput({ value, onChange, disabled = false, className
           aria-expanded={open}
           disabled={disabled}
           className={`${s.trigger} ${open ? s.triggerOpen : ''}`}
+          // stopPropagation here too so the document listener doesn't close
+          // the panel when clicking the trigger while it's already open
+          onMouseDown={e => e.stopPropagation()}
           onClick={() => open ? close() : openPanel()}
           onKeyDown={e => {
             if (['Enter', ' ', 'ArrowDown'].includes(e.key)) { e.preventDefault(); if (!open) openPanel() }
@@ -285,7 +291,6 @@ export default function TimeInput({ value, onChange, disabled = false, className
           <span className={value ? s.triggerValue : s.triggerPlaceholder}>
             {value && parsed ? `${pad(parsed.h)}:${pad(parsed.m)}` : 'HH:mm'}
           </span>
-
           <ClockIcon className={s.clockIcon} />
         </button>
       </div>

@@ -176,9 +176,11 @@ export default function InlinePage() {
   const [showXBarTable,  setShowXBarTable]  = useState(false)
   const [showRTable,     setShowRTable]     = useState(false)
 
-  const abortRef       = useRef<AbortController | null>(null)
-  const didAutoApply   = useRef(false)
+  const abortRef        = useRef<AbortController | null>(null)
+  const didAutoApply    = useRef(false)
   const applyFiltersRef = useRef<((f: InlineFilters) => Promise<void>) | null>(null)
+  // Track whether the URL sync should be skipped (avoids loop on initial load)
+  const skipUrlSync     = useRef(true)
 
   const typeOptions    = useMemo(() => types.map(t => ({ value: String(t.TypeID), label: t.Type })), [types])
   const modelOptions   = useMemo(() => models.map(m => ({ value: String(m.FullModelID), label: m.FullModelName })), [models])
@@ -187,50 +189,56 @@ export default function InlinePage() {
   const machineOptions = useMemo(() => machines.map(m => ({ value: m.Machine, label: m.Machine })), [machines])
   const shiftOptions   = useMemo(() => [{ value: '', label: 'All Shifts' }, ...shifts.map(s => ({ value: s, label: s }))], [shifts])
 
+  // ── Auth guard ────────────────────────────────────────────────────────────
   useEffect(() => {
     const storedRole = sessionStorage.getItem('spc_role') ?? ''
     const storedUser = sessionStorage.getItem('spc_user') ?? ''
     if (!storedRole) { router.replace('/login'); return }
     setRole(storedRole); setUser(storedUser); setReady(true)
+    // Allow URL sync after first render so the initial read doesn't
+    // immediately overwrite itself.
+    setTimeout(() => { skipUrlSync.current = false }, 0)
   }, [router])
-  /*ไม่ให้มันเอาอะไรไปต่อท้าย URL 
-  useEffect(() => {
-    if (!ready) return
 
-    const smartFilters: Record<string, string | number | undefined> = {
-      typeId:filters.typeId,
-      modelId:filters.modelId,
-      processName:filters.processName,
-      parameter:filters.parameter,
-      machine:filters.machine,
-      specId:filters.specId,
-      startDate:filters.startDate,
-      endDate:filters.endDate,
-      shift:filters.shift,
-    }
+  // ── URL ↔ State sync (standard pattern: filters → URL) ───────────────────
+  // This is what makes the page survive a refresh / back-forward navigation.
+  useEffect(() => {
+    if (!ready || skipUrlSync.current) return
 
     const params = new URLSearchParams()
-    
-    Object.entries(smartFilters).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') {
-        params.append(key, String(value))
-      }
-    })
-    
-    if (isReal) params.append('isReal', 'true')
+    const add = (key: string, val: string | number | undefined) => {
+      if (val !== undefined && val !== null && val !== '') params.set(key, String(val))
+    }
+
+    add('typeId',      filters.typeId)
+    add('modelId',     filters.modelId)
+    add('processName', filters.processName)
+    add('parameter',   filters.parameter)
+    add('machine',     filters.machine)
+    add('specId',      filters.specId)
+    add('startDate',   filters.startDate)
+    add('endDate',     filters.endDate)
+    add('shift',       filters.shift)
+    if (isReal) params.set('isReal', 'true')
 
     const newUrl = params.toString() ? `${pathname}?${params.toString()}` : pathname
+    // replace (not push) so the browser back button is not polluted
     router.replace(newUrl, { scroll: false })
-  }, [filters, isReal, ready, pathname, router]) // eslint-disable-line react-hooks/exhaustive-deps
-  */
+  }, [filters, isReal, ready]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Load type list once ready ─────────────────────────────────────────────
   useEffect(() => {
     if (!ready) return
     fetchTypes().then(setTypes).catch(console.error)
   }, [ready])
 
+  // ── Core data fetch ───────────────────────────────────────────────────────
   const applyFilters = useCallback(async (f: InlineFilters) => {
     const { specId, startDate, endDate } = f
-    if (!specId || !startDate || !endDate) { setError('Please fill in all required filters (Type → Machine + Date range)'); return }
+    if (!specId || !startDate || !endDate) {
+      setError('Please fill in all required filters (Type → Machine + Date range)')
+      return
+    }
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
@@ -250,11 +258,16 @@ export default function InlinePage() {
   useEffect(() => { applyFiltersRef.current = applyFilters }, [applyFilters])
   const handleApply = useCallback(() => applyFilters(filters), [applyFilters, filters])
 
+  // ── Silent refetch (after edit/delete/insert) ─────────────────────────────
   const refetchData = useCallback(async () => {
     const { specId, startDate, endDate } = filters
     if (!specId || !startDate || !endDate) return
     try {
-      const dataResult = await fetchInlineData({ specId, startDate, endDate, shift: filters.shift || undefined, useReal: isReal })
+      const dataResult = await fetchInlineData({
+        specId, startDate, endDate,
+        shift: filters.shift || undefined,
+        useReal: isReal,
+      })
       setRawData(dataResult.data)
     } catch (e) {
       if ((e as Error).name === 'AbortError') return
@@ -262,34 +275,48 @@ export default function InlinePage() {
     }
   }, [filters, isReal])
 
+  // ── Rehydrate dropdowns + auto-apply on page load (or refresh) ───────────
+  // Runs once when types are loaded. Walks down the cascade using whatever
+  // filter values were read from the URL on mount.
   useEffect(() => {
     if (!ready || !filters.typeId || types.length === 0) return
+
     async function rehydrate() {
       try {
         const mdls = await fetchModels(filters.typeId).catch(() => [] as ModelOption[])
         setModels(mdls)
         if (!filters.modelId) return
+
         const procs = await fetchProcesses(filters.modelId).catch(() => [] as ProcessOption[])
         setProcesses(procs)
         if (!filters.processName) return
+
         const params = await fetchParameters(filters.modelId, filters.processName).catch(() => [] as ParameterOption[])
         setParameters(params)
         if (!filters.parameter) return
+
         const machs = await fetchMachines(filters.modelId, filters.processName, filters.parameter).catch(() => [] as MachineOption[])
         setMachines(machs)
+
         if (filters.specId && filters.startDate && filters.endDate) {
           const sh = await fetchShifts(filters.specId, filters.startDate, filters.endDate).catch(() => [] as string[])
           setShifts(sh)
         }
+
+        // Auto-apply the data fetch — this is what re-populates charts on refresh
         if (!didAutoApply.current && filters.specId && filters.startDate && filters.endDate) {
           didAutoApply.current = true
           applyFiltersRef.current?.(filters)
         }
-      } catch (e) { console.error('rehydrate failed:', e) }
+      } catch (e) {
+        console.error('rehydrate failed:', e)
+      }
     }
+
     rehydrate()
   }, [ready, types]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Dropdown cascade handlers ─────────────────────────────────────────────
   const handleTypeChange = useCallback(async (val: string) => {
     const typeId = parseInt(val)
     const typeName = types.find(t => t.TypeID === typeId)?.Type ?? ''
@@ -348,6 +375,7 @@ export default function InlinePage() {
 
   const handleToggleReal = useCallback(() => setIsReal(p => !p), [])
 
+  // Re-fetch when isReal toggles (only if already applied)
   const isRealRef = useRef(isReal)
   useEffect(() => {
     if (isRealRef.current === isReal) return
@@ -500,7 +528,6 @@ export default function InlinePage() {
                 ))}
               </div>
 
-              {/* ── Footer: Sampling left · Unit μm right ── */}
               <div className={specStyles.specCardFooter}>
                 <div className={specStyles.specSampling}>
                   <span className={specStyles.specSamplingLabel}>Sampling</span>
@@ -511,8 +538,8 @@ export default function InlinePage() {
                   <span className={specStyles.specUnitValue}>μm</span>
                 </div>
               </div>
-
             </div>
+
             <div className={specStyles.specCardSide}>
               <div className={[
                 specStyles.specCard, specStyles.specCardKpi,

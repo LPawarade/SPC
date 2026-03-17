@@ -1,128 +1,189 @@
 // server/src/index.js
-
-// ทำไมต้องเรียก dotenv.config() เป็นบรรทัดแรกสุด?
-// เหตุผล: เพื่อโหลดค่าจากไฟล์ .env เข้า process.env ทันที
-// ถ้าเราไป require('./db') ก่อนเรียก dotenv ตัว db.js จะมองไม่เห็นค่ารหัสผ่าน DB 
-// แล้วมันจะแจ้งเตือนว่า Missing required env variable ทันที ลำดับการ Import สำคัญมาก!
 require('dotenv').config()
+
 const express = require('express')
 const cors = require('cors')
-
-// Import ฟังก์ชัน closeAll ที่เราเพิ่งเพิ่มไปเพื่อใช้ตอนปิดเซิร์ฟเวอร์
-const { connectAll, closeAll } = require('./db')
+const helmet = require('helmet')
+const rateLimit = require('express-rate-limit')
+const cookieParser = require('cookie-parser')
+const { connectAll, closeAll, checkDatabaseHealth } = require('./db')
 const authRoutes = require('./routes/auth')
 const inlineRoutes = require('./routes/inline')
 
-const app  = express()
+const startupStart = Date.now()
+const app = express()
 const PORT = process.env.PORT || 3001
 
-// ทำไมต้องดึง Origin จาก Environment Variable ในโหมด Production?
-// เหตุผล: ป้องกันการ Hardcode โดเมนในซอร์สโค้ด ทำให้เวลาย้ายเซิร์ฟเวอร์ (เช่น จาก UAT ไป PROD)
-// เราแค่แก้ค่าในไฟล์ .env ของเครื่องนั้นๆ ก็พอ ไม่ต้องมารื้อแก้โค้ดแล้ว Build ใหม่
 const ALLOWED_ORIGINS =
   process.env.NODE_ENV === 'production'
     ? [process.env.CLIENT_URL].filter(Boolean)
     : ['http://localhost:3002', 'http://localhost:3000']
 
-// ============================================================
-// MIDDLEWARE CONFIGURATION
-// ============================================================
+// Helmet
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", '', 'https:'],
+      connectSrc: ["'self'"],
+      fontSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      mediaSrc: ["'self'"],
+      frameSrc: ["'none'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+  crossOriginOpenerPolicy: false,
+  hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
+}))
 
-// ทำไมต้องตั้งค่า CORS แบบนี้?
-// เหตุผล: CORS (Cross-Origin Resource Sharing) เป็นกลไกความปลอดภัยของ Browser
-// การเช็ค ALLOWED_ORIGINS จะป้องกันไม่ให้เว็บแปลกปลอมแอบยิง API ของเราจากหน้าเว็บอื่น 
-// ส่วนในโหมด Dev เราอนุญาตให้ออริจินเป็น !origin (null/undefined) ได้ 
-// เพื่อให้เราสามารถใช้เครื่องมืออย่าง Postman หรือ cURL ยิงมาเทสต์ API ได้สะดวกนั่นเอง
+// Rate Limit
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  message: { success: false, message: 'Too many requests, please try again after 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.path === '/api/health',
+  validate: false,
+})
+app.use('/api', apiLimiter)
+
+// Request Logging
+app.use((req, res, next) => {
+  const start = Date.now()
+  const requestId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+  req.requestId = requestId
+  res.on('finish', () => {
+    const duration = Date.now() - start
+    const logLevel = res.statusCode >= 500 ? 'error' : 'info'
+    console.log(`[${logLevel.toUpperCase()}] ${requestId} | ${req.method} ${req.path} | ${res.statusCode} | ${duration}ms`)
+  })
+  next()
+})
+
+// ✅ Response Time Header (Fixed - intercept res.end instead of res.on('finish'))
+app.use((req, res, next) => {
+  const start = Date.now()
+  const originalEnd = res.end.bind(res)
+
+  res.end = function (...args) {
+    res.setHeader('X-Response-Time', `${Date.now() - start}ms`)
+    return originalEnd(...args)
+  }
+
+  next()
+})
+
+// CORS
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin && process.env.NODE_ENV !== 'production') return callback(null, true)
     if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true)
     callback(new Error(`CORS: origin "${origin}" not allowed`))
   },
-  credentials:    true, // อนุญาตให้ส่ง Cookie หรือ Authorization Header ข้ามโดเมนได้
-  methods:        ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }))
 
-// ทำไมต้องจำกัด limit: '1mb'?
-// เหตุผล: ป้องกันการโจมตีแบบ DoS (Denial of Service) 
-// ถ้าไม่จำกัดไว้ Hacker อาจจะส่ง JSON ขนาด 10GB เข้ามา ทำให้ Server RAM เต็มแล้วพังทันที
-// การจำกัดขนาดไว้ 1MB ถือว่าเหลือเฟือสำหรับข้อมูล SPC และเป็น Basic Security ที่ต้องมีเสมอ
+// Body Parser
 app.use(express.json({ limit: '1mb' }))
+app.use(express.urlencoded({ extended: true, limit: '1mb' }))
+app.use(cookieParser())
 
-// ============================================================
-// ROUTES
-// ============================================================
-app.use('/api/auth',   authRoutes)
+// Routes
+app.use('/api/auth', authRoutes)
 app.use('/api/inline', inlineRoutes)
 
-// ทำไมต้องมี Endpoint /api/health?
-// เหตุผล: เวลาเราเอาโค้ดขึ้น Production เครื่องมืออย่าง Docker, Kubernetes, หรือ Load Balancer 
-// จะคอยยิงมาเช็คที่เส้นนี้ (Health Check) เพื่อดูว่า Server ยังรันอยู่ไหม 
-// ถ้ามันยิงแล้วไม่ตอบกลับ มันจะได้ Restart ตัวเซิร์ฟเวอร์ให้เราอัตโนมัติ
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() })
+// Health Check
+app.get('/api/health', async (req, res) => {
+  try {
+    const dbHealth = await checkDatabaseHealth()
+    const status = dbHealth.overall === 'ok' ? 200 : 503
+    return res.status(status).json({
+      status: dbHealth.overall,
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      database: dbHealth,
+    })
+  } catch (err) {
+    if (!res.headersSent) {
+      return res.status(503).json({ status: 'error', error: err.message })
+    }
+  }
 })
 
-// ============================================================
-// GLOBAL ERROR HANDLER
-// ============================================================
+// 404 Handler (ข้าม OPTIONS)
+app.use((req, res, next) => {
+  if (req.method === 'OPTIONS') {
+    return next()
+  }
 
-// ทำไมต้องเอา Global Error Handler ไว้ล่างสุด?
-// เหตุผล: ใน Express ลำดับของ Middleware สำคัญมาก มันทำงานจากบนลงล่าง
-// การเอาไว้ล่างสุดแปลว่า "ถ้า Request ทะลุมาจนถึงตรงนี้โดยไม่มีใครตอบกลับ หรือเกิด Error ขึ้นแล้วมีการโยนผ่าน next(err)"
-// ให้มารวมกันที่นี่ที่เดียว เราจะได้จัดการ Error format ให้หน้าตาเหมือนกันทั้งระบบ
-app.use((err, _req, res, _next) => {
-  console.error('[Global Error]', err)
-  const status  = err.status ?? 500
-  // ซ่อน Error Message ของระบบตอนขึ้น Production เพื่อความปลอดภัย
+  if (!res.headersSent) {
+    res.status(404).json({ success: false, message: `Route ${req.method} ${req.path} not found.`, requestId: req.requestId })
+  }
+})
+
+// Global Error Handler
+app.use((err, req, res, next) => {
+  const requestId = req.requestId || 'unknown'
+  console.error(`[Global Error] ${requestId}:`, err.message)
+
+  if (res.headersSent) {
+    return next(err)
+  }
+
+  const status = err.status || err.statusCode || 500
   const message = process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message
-  res.status(status).json({ success: false, message })
+  res.status(status).json({ success: false, message, requestId, stack: process.env.NODE_ENV !== 'production' ? err.stack : undefined })
 })
 
-// ============================================================
-// START SERVER & GRACEFUL SHUTDOWN
-// ============================================================
-
-let server; // เก็บ instance ของเซิร์ฟเวอร์ไว้
-
-// Connect DB ก่อน แล้วค่อย listen
-// ทำไมต้องทำแบบนี้? เหตุผล: ถ้าเราเปิดรับ Request ก่อนที่ DB จะต่อเสร็จ User คนแรกๆ ที่เข้ามาจะเจอ Error DB รัวๆ 
+// Start Server
+let server
 connectAll()
   .then(() => {
     server = app.listen(PORT, () => {
+      const startupTime = Date.now() - startupStart
       console.log(`✅ Server running on http://localhost:${PORT}`)
+      console.log(`⏱️  Startup time: ${startupTime}ms`)
+      console.log(`📦 Environment: ${process.env.NODE_ENV || 'development'}`)
     })
   })
   .catch((err) => {
     console.error('❌ Failed to connect to database:', err.message)
-    console.warn('⚠️  Starting server without DB (mock mode)...')
     server = app.listen(PORT, () => {
-      console.log(`✅ Server running on http://localhost:${PORT} (no DB)`)
+      console.log(`⚠️  Server running on http://localhost:${PORT} (no DB)`)
     })
   })
 
-// ============================================================
-// GRACEFUL SHUTDOWN (The Senior Touch)
-// ============================================================
-// ทำไมต้องทำ Graceful Shutdown?
-// เหตุผล: เวลากด Ctrl+C หรือตอนที่ Docker สั่งหยุดคอนเทนเนอร์ (SIGTERM)
-// ถ้าเราให้มันดับไปดื้อๆ Request ที่กำลังทำงานอยู่จะพัง (ค้างเติ่ง) และ Connection ของ DB จะกลายเป็นผี (Orphan) ค้างในระบบ
-// การดักจับ Event พวกนี้จะช่วยให้เรา "เคลียร์ของ" ปิด DB และรอให้ Request ปัจจุบันทำงานเสร็จก่อนตายอย่างสงบ
+// Graceful Shutdown
 const gracefulShutdown = async (signal) => {
   console.log(`\n🛑 Received ${signal}. Starting graceful shutdown...`)
   if (server) {
     server.close(async () => {
       console.log('✅ Express HTTP server closed.')
-      await closeAll() // เรียกใช้ฟังก์ชันปิด Connection DB จาก db.js
-      console.log('👋 Process terminated.')
+      await closeAll()
       process.exit(0)
     })
+    setTimeout(() => {
+      console.error('❌ Forced shutdown after 30 seconds')
+      process.exit(1)
+    }, 30000)
   } else {
     process.exit(0)
   }
 }
 
-// ดักจับสัญญาณหยุดการทำงาน (Ctrl+C ในเครื่องตัวเอง หรือคำสั่งหยุดจาก Server)
-process.on('SIGINT',  () => gracefulShutdown('SIGINT'))
+process.on('SIGINT', () => gracefulShutdown('SIGINT'))
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'))
+process.on('uncaughtException', (err) => {
+  console.error('💥 Uncaught Exception:', err.message)
+  gracefulShutdown('uncaughtException')
+})
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('💥 Unhandled Rejection at:', promise, 'reason:', reason)
+  gracefulShutdown('unhandledRejection')
+})
