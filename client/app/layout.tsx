@@ -1,35 +1,41 @@
-import type { Metadata } from 'next'
+﻿import type { Metadata } from 'next'
+import localFont from 'next/font/local'
 import { ThemeProvider } from './context/ThemeContext'
 import './globals.css'
+import './styles/fonts.css'
+
+const interFont = localFont({
+  src: [
+    { path: '../public/fonts/inter-400.woff2', weight: '400', style: 'normal' },
+    { path: '../public/fonts/inter-500.woff2', weight: '500', style: 'normal' },
+    { path: '../public/fonts/inter-600.woff2', weight: '600', style: 'normal' },
+    { path: '../public/fonts/inter-700.woff2', weight: '700', style: 'normal' },
+  ],
+  variable: '--font-sans',
+  display: 'swap',
+  fallback: ['ui-sans-serif', 'system-ui', 'Segoe UI', 'Arial', 'sans-serif'],
+})
+
+const jetBrainsFont = localFont({
+  src: [
+    { path: '../public/fonts/jetbrains-mono-400.woff2', weight: '400', style: 'normal' },
+    { path: '../public/fonts/jetbrains-mono-500.woff2', weight: '500', style: 'normal' },
+    { path: '../public/fonts/jetbrains-mono-600.woff2', weight: '600', style: 'normal' },
+    { path: '../public/fonts/jetbrains-mono-700.woff2', weight: '700', style: 'normal' },
+  ],
+  variable: '--font-mono',
+  display: 'swap',
+  fallback: ['ui-monospace', 'Consolas', 'Courier New', 'monospace'],
+})
 
 export const metadata: Metadata = {
   title: 'SPC System',
-  description: 'Statistical Process Control Platform',
+  description: 'Statistical Process Control Dashboard',
 }
 
-// ✅ Script นี้ inject เข้า <head> และรัน synchronously ก่อน browser paint
-//    ทำให้ไม่มี flash of wrong theme (FOWT) เมื่อ user ใช้ dark mode
-//    ต้องเป็น inline string — ห้ามใช้ module import เพราะต้องรันก่อน React hydrate
-const themeScript = `
-  (function() {
-    try {
-      var saved = localStorage.getItem('spc_theme');
-      var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      var theme = (saved === 'light' || saved === 'dark') ? saved : (prefersDark ? 'dark' : 'light');
-      document.documentElement.setAttribute('data-theme', theme);
-    } catch(e) {}
-  })();
-`
-
-export default function RootLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        {/* ✅ dangerouslySetInnerHTML บน script ใน head — จงใจและ safe ในกรณีนี้ */}
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-      </head>
+    <html lang="th" suppressHydrationWarning className={`${interFont.variable} ${jetBrainsFont.variable}`}>
       <body>
         <ThemeProvider>
           {children}

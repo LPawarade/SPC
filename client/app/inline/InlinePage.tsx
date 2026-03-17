@@ -38,6 +38,7 @@ import filterStyles from './styles/filter.module.css'
 import specStyles from './styles/spec.module.css'
 import chartStyles from './styles/chart.module.css'
 import SPCDataTable from './SPCDataTable'
+import ExportButton from './components/ExportButton'
 
 // ── Helper: format date/time Thai style ──────────────────────────────────
 
@@ -45,11 +46,11 @@ function formatThaiDateTime(raw: string | undefined): string {
   if (!raw) return ''
   const d = new Date(raw)
   if (isNaN(d.getTime())) return raw
-  const dd   = String(d.getDate()).padStart(2, '0')
-  const mm   = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
   const yyyy = d.getFullYear()
-  const hh   = String(d.getHours()).padStart(2, '0')
-  const min  = String(d.getMinutes()).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const min = String(d.getMinutes()).padStart(2, '0')
   return `${dd}/${mm}/${yyyy} ${hh}.${min} น.`
 }
 
@@ -72,9 +73,9 @@ function DotRenderer({ cx, cy, payload, spec, valueKey, isAdmin, onClick }: DotR
     : getRStatus(payload.r, spec)
 
   const cfg = {
-    ooc:  { fill: '#dc2626', r: 6,   pulse: true  },
+    ooc: { fill: '#dc2626', r: 6, pulse: true },
     warn: { fill: '#d97706', r: 4.5, pulse: false },
-    ok:   { fill: '#059669', r: 4,   pulse: false },
+    ok: { fill: '#059669', r: 4, pulse: false },
   }[status]
 
   const style = isAdmin ? { cursor: 'pointer' } : undefined
@@ -110,7 +111,7 @@ function XBarTooltip({ active, payload, spec }: TooltipProps) {
   if (!active || !payload?.length || !spec) return null
   const d = payload[0].payload
   const status = getXBarStatus(d.Avg, spec)
-  const isOOC  = status === 'ooc'
+  const isOOC = status === 'ooc'
   const isWarn = status === 'warn'
 
   const warningMsg =
@@ -157,8 +158,8 @@ function XBarTooltip({ active, payload, spec }: TooltipProps) {
 
       {/* X1–X5 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: 8 }}>
-        {([1,2,3,4,5] as const).map(i => {
-          const xVal    = d[`X${i}` as keyof ChartDataPoint] as number
+        {([1, 2, 3, 4, 5] as const).map(i => {
+          const xVal = d[`X${i}` as keyof ChartDataPoint] as number
           const outSpec = spec && (xVal > spec.MaxVal || xVal < spec.MinVal)
           return (
             <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -188,9 +189,9 @@ function XBarTooltip({ active, payload, spec }: TooltipProps) {
 
 function RTooltip({ active, payload, spec }: TooltipProps) {
   if (!active || !payload?.length) return null
-  const d      = payload[0].payload
+  const d = payload[0].payload
   const status = spec ? getRStatus(d.r, spec) : 'ok'
-  const isOOC  = status === 'ooc'
+  const isOOC = status === 'ooc'
   const isWarn = status === 'warn'
   const valueColor = isOOC ? '#dc2626' : isWarn ? '#d97706' : '#059669'
 
@@ -219,7 +220,7 @@ function RTooltip({ active, payload, spec }: TooltipProps) {
 
       {/* X1–X5 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: 8 }}>
-        {([1,2,3,4,5] as const).map(i => {
+        {([1, 2, 3, 4, 5] as const).map(i => {
           const xVal = d[`X${i}` as keyof ChartDataPoint] as number
           return (
             <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -263,44 +264,44 @@ function LegendGroup({ items }: LegendGroupProps) {
 }
 
 export default function InlinePage() {
-  const router       = useRouter()
-  const pathname     = usePathname()
+  const router = useRouter()
+  const pathname = usePathname()
   const searchParams = useSearchParams()
-  const { theme }    = useTheme()
-  const colors       = useChartColors(theme)
+  const { theme } = useTheme()
+  const colors = useChartColors(theme)
 
-  const [role,  setRole]  = useState('')
-  const [user,  setUser]  = useState('')
+  const [role, setRole] = useState('')
+  const [user, setUser] = useState('')
   const [ready, setReady] = useState(false)
 
   // ── Dropdown data ────────────────────────────────────────────────────────
-  const [types,      setTypes]      = useState<TypeOption[]>([])
-  const [models,     setModels]     = useState<ModelOption[]>([])
-  const [processes,  setProcesses]  = useState<ProcessOption[]>([])
+  const [types, setTypes] = useState<TypeOption[]>([])
+  const [models, setModels] = useState<ModelOption[]>([])
+  const [processes, setProcesses] = useState<ProcessOption[]>([])
   const [parameters, setParameters] = useState<ParameterOption[]>([])
-  const [machines,   setMachines]   = useState<MachineOption[]>([])
-  const [shifts,     setShifts]     = useState<string[]>([])
+  const [machines, setMachines] = useState<MachineOption[]>([])
+  const [shifts, setShifts] = useState<string[]>([])
 
-  const [filters,     setFilters]     = useState<InlineFilters>(() => paramsToFilters(searchParams))
-  const [spec,        setSpec]        = useState<InlineSpec | null>(null)
-  const [rawData,     setRawData]     = useState<RawDataPoint[]>([])
-  const [isReal,      setIsReal]      = useState(false)
-  const [loading,     setLoading]     = useState(false)
-  const [error,       setError]       = useState<string | null>(null)
-  const [applied,     setApplied]     = useState(false)
-  const [editPoint,   setEditPoint]   = useState<ChartDataPoint | null>(null)
+  const [filters, setFilters] = useState<InlineFilters>(() => paramsToFilters(searchParams))
+  const [spec, setSpec] = useState<InlineSpec | null>(null)
+  const [rawData, setRawData] = useState<RawDataPoint[]>([])
+  const [isReal, setIsReal] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [applied, setApplied] = useState(false)
+  const [editPoint, setEditPoint] = useState<ChartDataPoint | null>(null)
   const [showXBarTable, setShowXBarTable] = useState(false)
-  const [showRTable,    setShowRTable]    = useState(false)
-  const abortRef      = useRef<AbortController | null>(null)
-  const didAutoApply  = useRef(false)
+  const [showRTable, setShowRTable] = useState(false)
+  const abortRef = useRef<AbortController | null>(null)
+  const didAutoApply = useRef(false)
 
   // ── SelectOption arrays ──────────────────────────────────────────────────
-  const typeOptions    = useMemo(() => types.map(t => ({ value: String(t.TypeID), label: t.Type })), [types])
-  const modelOptions   = useMemo(() => models.map(m => ({ value: String(m.FullModelID), label: m.FullModelName })), [models])
+  const typeOptions = useMemo(() => types.map(t => ({ value: String(t.TypeID), label: t.Type })), [types])
+  const modelOptions = useMemo(() => models.map(m => ({ value: String(m.FullModelID), label: m.FullModelName })), [models])
   const processOptions = useMemo(() => processes.map(p => ({ value: p.ProcessName, label: p.ProcessName })), [processes])
-  const paramOptions   = useMemo(() => parameters.map(p => ({ value: p.Parameter, label: p.Parameter })), [parameters])
+  const paramOptions = useMemo(() => parameters.map(p => ({ value: p.Parameter, label: p.Parameter })), [parameters])
   const machineOptions = useMemo(() => machines.map(m => ({ value: m.Machine, label: m.Machine })), [machines])
-  const shiftOptions   = useMemo(() => [
+  const shiftOptions = useMemo(() => [
     { value: '', label: 'All Shifts' },
     ...shifts.map(s => ({ value: s, label: s })),
   ], [shifts])
@@ -404,7 +405,7 @@ export default function InlinePage() {
 
   // ── Filter change handlers ────────────────────────────────────────────────
   const handleTypeChange = useCallback(async (val: string) => {
-    const typeId   = parseInt(val)
+    const typeId = parseInt(val)
     const typeName = types.find(t => t.TypeID === typeId)?.Type ?? ''
     setFilters({ typeId, typeName })
     setModels([]); setProcesses([]); setParameters([]); setMachines([]); setShifts([])
@@ -414,7 +415,7 @@ export default function InlinePage() {
   }, [types])
 
   const handleModelChange = useCallback(async (val: string) => {
-    const modelId   = parseInt(val)
+    const modelId = parseInt(val)
     const modelName = models.find(m => m.FullModelID === modelId)?.FullModelName ?? ''
     setFilters(p => ({ typeId: p.typeId, typeName: p.typeName, modelId, modelName }))
     setProcesses([]); setParameters([]); setMachines([]); setShifts([])
@@ -476,18 +477,18 @@ export default function InlinePage() {
     }
   }, [router])
 
-  const handleEditSaved   = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
-  const handleDeleteRow   = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
+  const handleEditSaved = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
+  const handleDeleteRow = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
   const handleInsertedRow = useCallback(() => refetchData(), [refetchData])
-  const handleDotClick    = useCallback((point: ChartDataPoint) => {
+  const handleDotClick = useCallback((point: ChartDataPoint) => {
     if (role !== 'admin' || isReal) return
     setEditPoint(point)
   }, [role, isReal])
 
   // ── Derived chart data ────────────────────────────────────────────────────
-  const chartData  = useMemo(() => rawData.map(toChartPoint), [rawData])
-  const cpk        = useMemo(() => spec ? computeCpk(chartData, spec) : null, [chartData, spec])
-  const avgValue   = useMemo(
+  const chartData = useMemo(() => rawData.map(toChartPoint), [rawData])
+  const cpk = useMemo(() => spec ? computeCpk(chartData, spec) : null, [chartData, spec])
+  const avgValue = useMemo(
     () => chartData.length > 0 ? chartData.reduce((s, d) => s + d.Avg, 0) / chartData.length : null,
     [chartData],
   )
@@ -496,7 +497,7 @@ export default function InlinePage() {
     const allY = chartData.map(d => d.Avg)
     const minY = Math.min(spec.MinVal, spec.LCL, ...allY)
     const maxY = Math.max(spec.MaxVal, spec.UCL, ...allY)
-    const pad  = (maxY - minY) * 0.04 || 0.5
+    const pad = (maxY - minY) * 0.04 || 0.5
     return [minY - pad, maxY + pad]
   }, [spec, chartData])
   const rDomain = useMemo((): [number, number] => {
@@ -505,7 +506,7 @@ export default function InlinePage() {
     return [0, maxR * 1.15 || 1]
   }, [spec, chartData])
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0
-  const initials     = user ? user.slice(0, 2).toUpperCase() : '??'
+  const initials = user ? user.slice(0, 2).toUpperCase() : '??'
   const showSkeleton = !applied || loading
 
   if (!ready) return null
@@ -669,9 +670,9 @@ export default function InlinePage() {
               </div>
               <div className={specStyles.specLimitsTable}>
                 {[
-                  { label: 'UCL', value: spec.UCL,    color: '#b45309' },
-                  { label: 'CL',  value: spec.CL,     color: 'var(--accent-700)' },
-                  { label: 'LCL', value: spec.LCL,    color: '#b45309' },
+                  { label: 'UCL', value: spec.UCL, color: '#b45309' },
+                  { label: 'CL', value: spec.CL, color: 'var(--accent-700)' },
+                  { label: 'LCL', value: spec.LCL, color: '#b45309' },
                   { label: 'MAX', value: spec.MaxVal, color: '#be123c' },
                   { label: 'AVG', value: spec.AvgVal, color: 'var(--accent-700)' },
                   { label: 'MIN', value: spec.MinVal, color: '#be123c' },
@@ -696,10 +697,10 @@ export default function InlinePage() {
               <div className={[
                 specStyles.specCard,
                 specStyles.specCardKpi,
-                cpk == null        ? specStyles.kpiDefault
-                : cpk >= 1.33      ? specStyles.kpiCapable
-                : cpk >= 1.00      ? specStyles.kpiMarginal
-                :                    specStyles.kpiNotCap,
+                cpk == null ? specStyles.kpiDefault
+                  : cpk >= 1.33 ? specStyles.kpiCapable
+                    : cpk >= 1.00 ? specStyles.kpiMarginal
+                      : specStyles.kpiNotCap,
               ].join(' ')}
                 style={{ '--kpi-bg': cpk == null ? 'transparent' : cpk >= 1.33 ? 'rgba(5,150,105,.06)' : cpk >= 1.00 ? 'rgba(217,119,6,.06)' : 'rgba(220,38,38,.06)' } as React.CSSProperties}
               >
@@ -731,15 +732,32 @@ export default function InlinePage() {
         {showSkeleton && !error ? <SkeletonChartSection /> : applied && spec && chartData.length > 0 && (
           <section className={chartStyles.chartSection}>
 
+            {/* ── Section-level toolbar ── */}
+            <div className={chartStyles.chartSectionToolbar}>
+              <div className={chartStyles.chartSectionMeta}>
+                <span className={chartStyles.chartSectionTitle}>Control Charts</span>
+                <span className={chartStyles.chartSectionSub}>
+                  {chartData.length} subgroups · {filters.processName} — {filters.parameter}
+                </span>
+              </div>
+              <ExportButton
+                data={chartData}
+                spec={spec}
+                filters={filters}
+                isReal={isReal}
+              />
+            </div>
+
+
             {/* X-Bar Chart */}
             <div className={chartStyles.chartCard}>
               <div className={chartStyles.chartHeader}>
-                <h3 className={chartStyles.chartTitle}>X-Bar Control Chart</h3>
+                <h3 className={chartStyles.chartTitle}>X-Bar Chart</h3>
                 <div className={chartStyles.chartLegend}>
                   <LegendGroup items={[
-                    { color: colors.error,   label: `USL ${spec.MaxVal.toFixed(2)} / LSL ${spec.MinVal.toFixed(2)}`, dashed: true },
-                    { color: colors.warning, label: `UCL ${spec.UCL.toFixed(2)} / LCL ${spec.LCL.toFixed(2)}`,       dashed: true },
-                    { color: colors.cl,      label: `CL ${spec.CL.toFixed(2)}`,                                      solid: true  },
+                    { color: colors.error, label: `USL ${spec.MaxVal.toFixed(2)} / LSL ${spec.MinVal.toFixed(2)}`, dashed: true },
+                    { color: colors.warning, label: `UCL ${spec.UCL.toFixed(2)} / LCL ${spec.LCL.toFixed(2)}`, dashed: true },
+                    { color: colors.cl, label: `CL ${spec.CL.toFixed(2)}`, solid: true },
                   ]} />
                   <button
                     className={chartStyles.tableToggleBtn}
@@ -764,7 +782,7 @@ export default function InlinePage() {
                     <LineChart data={chartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
                       <defs>
                         <linearGradient id="xbarGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%"   stopColor={colors.accent} stopOpacity={0.15} />
+                          <stop offset="0%" stopColor={colors.accent} stopOpacity={0.15} />
                           <stop offset="100%" stopColor={colors.accent} stopOpacity={0} />
                         </linearGradient>
                       </defs>
@@ -793,11 +811,11 @@ export default function InlinePage() {
                         content={<XBarTooltip spec={spec} />}
                         cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }}
                       />
-                      <ReferenceLine y={spec.MaxVal} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.MinVal} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.UCL}    stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.LCL}    stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.CL}     stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.55} />
+                      <ReferenceLine y={spec.MaxVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.MinVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.LCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                      <ReferenceLine y={spec.CL} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.55} />
                       <Area
                         type="monotone" dataKey="Avg" stroke="none" fill="url(#xbarGrad)"
                         dot={false} activeDot={false} legendType="none"
@@ -825,7 +843,7 @@ export default function InlinePage() {
                 <div className={chartStyles.chartLegend}>
                   <LegendGroup items={[
                     { color: colors.warning, label: `R-UCL ${spec.R_UCL.toFixed(2)}`, dashed: true },
-                    { color: colors.cl,      label: `R-CL ${spec.R_CL.toFixed(2)}`,   solid: true  },
+                    { color: colors.cl, label: `R-CL ${spec.R_CL.toFixed(2)}`, solid: true },
                   ]} />
                   <button
                     className={chartStyles.tableToggleBtn}
@@ -850,7 +868,7 @@ export default function InlinePage() {
                     <LineChart data={chartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
                       <defs>
                         <linearGradient id="rGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%"   stopColor={colors.success} stopOpacity={0.12} />
+                          <stop offset="0%" stopColor={colors.success} stopOpacity={0.12} />
                           <stop offset="100%" stopColor={colors.success} stopOpacity={0} />
                         </linearGradient>
                       </defs>
@@ -880,8 +898,8 @@ export default function InlinePage() {
                         cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }}
                       />
                       <ReferenceLine y={spec.R_UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />
-                      <ReferenceLine y={spec.R_CL}  stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.55} />
-                      <ReferenceLine y={0}           stroke={colors.axis}    strokeDasharray="2 2" strokeWidth={1}     strokeOpacity={0.3} />
+                      <ReferenceLine y={spec.R_CL} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.55} />
+                      <ReferenceLine y={0} stroke={colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
                       <Area
                         type="monotone" dataKey="r" stroke="none" fill="url(#rGrad)"
                         dot={false} activeDot={false} legendType="none"

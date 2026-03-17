@@ -1,4 +1,4 @@
-/* filter.module.css */
+﻿/* filter.module.css */
 
 .filterSection {
   background: var(--surface-0);
@@ -16,11 +16,11 @@
   content: 'Filter Parameters';
   display: block;
   padding: var(--sp-2) var(--sp-5);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: .12em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--accent-600);
   background: var(--surface-1);
   border-bottom: 1px solid var(--border-subtle);
@@ -45,15 +45,15 @@
 }
 .filterField:last-child { border-right: none; padding-right: 0; margin-right: 0; }
 
-/* ── แถวที่ 2 — ซ่อน border ขวาของ item ที่ 4 (Machine) ── */
+/* â”€â”€ à¹à¸–à¸§à¸—à¸µà¹ˆ 2 â€” à¸‹à¹ˆà¸­à¸™ border à¸‚à¸§à¸²à¸‚à¸­à¸‡ item à¸—à¸µà¹ˆ 4 (Machine) â”€â”€ */
 .filterField:nth-child(4) { border-right: none; padding-right: 0; margin-right: 0; }
 
 .filterLabel {
-  font-family: var(--font-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: .12em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--text-400);
 }
 
@@ -66,7 +66,7 @@
   border-radius: var(--r-sm);
   color: var(--text-700);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 0.875rem;
   font-weight: 400;
   outline: none;
   width: 100%;
@@ -107,8 +107,8 @@
 .errorMsg {
   margin: 0 var(--sp-5) var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--crit-700);
   background: var(--crit-50);

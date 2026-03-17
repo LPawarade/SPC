@@ -2,7 +2,7 @@
 
 // ============================================================
 // FilterSelect.tsx — Custom combobox แทน <select> native
-// Fixed: uses ReactDOM.createPortal, correct event ordering
+// Fixed: empty string value ("All Shifts") can be selected
 // ============================================================
 
 import {
@@ -32,6 +32,10 @@ interface DropdownPos {
   openUp: boolean
 }
 
+function norm(v: string | number | undefined | null): string {
+  return String(v ?? '').trim()
+}
+
 export default function FilterSelect({
   value,
   onChange,
@@ -46,16 +50,22 @@ export default function FilterSelect({
   const [open,    setOpen]    = useState(false)
   const [focused, setFocused] = useState<number>(-1)
   const [pos,     setPos]     = useState<DropdownPos | null>(null)
-  // SSR safe — only true after first render on client
   const mounted = typeof window !== 'undefined'
 
   const triggerRef   = useRef<HTMLButtonElement>(null)
   const listRef      = useRef<HTMLUListElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const selected = options.find(o => String(o.value) === String(value ?? ''))
+  const normalizedValue = norm(value)
 
-  // ── Calculate dropdown position ─────────────────────────────────────────
+  // KEY FIX: ไม่ guard empty string — '' คือ valid value ("All Shifts")
+  // guard เฉพาะ undefined เท่านั้น (= ยังไม่ได้เลือกอะไรเลย)
+  const selectedIndex = value === undefined
+    ? -1
+    : options.findIndex(o => norm(o.value) === normalizedValue)
+
+  const selected = selectedIndex >= 0 ? options[selectedIndex] : undefined
+
   const calcPos = useCallback(() => {
     const trigger = triggerRef.current
     if (!trigger) return
@@ -66,7 +76,6 @@ export default function FilterSelect({
     const dropH      = Math.min(options.length * 36 + 16, 220)
     const openUp     = spaceBelow < dropH && spaceAbove >= Math.min(dropH, 120)
     const actualH    = openUp ? Math.min(dropH, spaceAbove) : Math.min(dropH, spaceBelow)
-
     setPos({
       top:    openUp ? rect.top - actualH - 4 : rect.bottom + 4,
       left:   rect.left,
@@ -75,41 +84,31 @@ export default function FilterSelect({
     })
   }, [options.length])
 
-  // ── Open / close ─────────────────────────────────────────────────────────
   const openDropdown = useCallback(() => {
     if (disabled) return
     calcPos()
     setOpen(true)
-    const idx = options.findIndex(o => String(o.value) === String(value ?? ''))
-    setFocused(idx >= 0 ? idx : 0)
-  }, [disabled, calcPos, options, value])
+    setFocused(selectedIndex >= 0 ? selectedIndex : 0)
+  }, [disabled, calcPos, selectedIndex])
 
   const closeDropdown = useCallback(() => {
     setOpen(false)
     setPos(null)
   }, [])
 
-  // ── Close on outside click / scroll / resize ──────────────────────────────
   useEffect(() => {
     if (!open) return
-
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node
       if (listRef.current?.contains(target)) return
       if (containerRef.current?.contains(target)) return
       closeDropdown()
     }
-
-    // Only close when scrolling OUTSIDE the dropdown list
-    // If the scroll event originates inside listRef, it's the user scrolling
-    // through options — don't close in that case
     const onScroll = (e: Event) => {
       if (listRef.current?.contains(e.target as Node)) return
       closeDropdown()
     }
-
     const onResize = () => closeDropdown()
-
     document.addEventListener('mousedown', onMouseDown)
     window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', onResize)
@@ -120,14 +119,12 @@ export default function FilterSelect({
     }
   }, [open, closeDropdown])
 
-  // ── Scroll focused item into view ─────────────────────────────────────────
   useEffect(() => {
     if (!open || focused < 0) return
     const el = listRef.current?.children[focused] as HTMLElement | undefined
     el?.scrollIntoView({ block: 'nearest' })
   }, [focused, open])
 
-  // ── Keyboard ──────────────────────────────────────────────────────────────
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (disabled) return
     switch (e.key) {
@@ -170,16 +167,13 @@ export default function FilterSelect({
     }
   }, [disabled, open, focused, options, onChange, openDropdown, closeDropdown])
 
-  // ── Select an option ──────────────────────────────────────────────────────
-  // Use mousedown instead of click so it fires BEFORE the outside-click closes
   const handleOptionMouseDown = (e: React.MouseEvent, opt: SelectOption) => {
-    e.preventDefault() // prevent blur on trigger
+    e.preventDefault()
     onChange(String(opt.value))
     closeDropdown()
     triggerRef.current?.focus()
   }
 
-  // ── Dropdown (rendered via portal) ───────────────────────────────────────
   const dropdown = open && pos && mounted
     ? createPortal(
         <ul
@@ -187,37 +181,23 @@ export default function FilterSelect({
           id={listId}
           role="listbox"
           className={s.list}
-          style={{
-            position: 'fixed',
-            top:      pos.top,
-            left:     pos.left,
-            width:    pos.width,
-            zIndex:   9999,
-          }}
+          style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width, zIndex: 9999 }}
         >
           {options.map((opt, i) => {
-            const isSelected = String(opt.value) === String(value ?? '')
+            const isSelected = i === selectedIndex
             const isFocused  = focused === i
             return (
               <li
                 key={`${String(opt.value)}-${i}`}
                 role="option"
                 aria-selected={isSelected}
-                className={[
-                  s.option,
-                  isSelected ? s.optionSelected : '',
-                  isFocused  ? s.optionFocused  : '',
-                ].filter(Boolean).join(' ')}
+                className={[s.option, isSelected ? s.optionSelected : '', isFocused ? s.optionFocused : ''].filter(Boolean).join(' ')}
                 onMouseEnter={() => setFocused(i)}
                 onMouseDown={e => handleOptionMouseDown(e, opt)}
               >
                 {isSelected && (
-                  <svg
-                    width="12" height="12" viewBox="0 0 12 12" fill="none"
-                    aria-hidden="true" className={s.checkIcon}
-                  >
-                    <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.8"
-                      strokeLinecap="round" strokeLinejoin="round"/>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={s.checkIcon}>
+                    <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
                   </svg>
                 )}
                 <span>{opt.label}</span>
@@ -231,10 +211,7 @@ export default function FilterSelect({
 
   return (
     <>
-      <div
-        ref={containerRef}
-        className={`${s.wrap} ${className} ${disabled ? s.disabled : ''}`}
-      >
+      <div ref={containerRef} className={`${s.wrap} ${className} ${disabled ? s.disabled : ''}`}>
         <button
           ref={triggerRef}
           type="button"
@@ -251,17 +228,11 @@ export default function FilterSelect({
           <span className={selected ? s.triggerValue : s.triggerPlaceholder}>
             {selected ? selected.label : placeholder}
           </span>
-          <svg
-            className={`${s.chevron} ${open ? s.chevronOpen : ''}`}
-            width="10" height="6" viewBox="0 0 10 6" fill="none"
-            aria-hidden="true"
-          >
-            <path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.5"
-              strokeLinecap="round" strokeLinejoin="round"/>
+          <svg className={`${s.chevron} ${open ? s.chevronOpen : ''}`} width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true">
+            <path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
         </button>
       </div>
-
       {dropdown}
     </>
   )

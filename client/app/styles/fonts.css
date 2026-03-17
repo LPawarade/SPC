@@ -1,0 +1,85 @@
+﻿@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+:root {
+  --text-2xs:  0.625rem;
+  --text-xs:   0.75rem;
+  --text-sm:   0.875rem;
+  --text-base: 1rem;
+  --text-md:   1.125rem;
+  --text-lg:   1.25rem;
+  --text-xl:   1.5rem;
+  --text-2xl:  1.875rem;
+  --text-3xl:  2.25rem;
+  --text-4xl:  3rem;
+
+  --fw-normal:   400;
+  --fw-medium:   500;
+  --fw-semibold: 600;
+  --fw-bold:     700;
+
+  --leading-none:    1;
+  --leading-tight:   1.25;
+  --leading-snug:    1.375;
+  --leading-normal:  1.5;
+  --leading-relaxed: 1.625;
+  --leading-loose:   2;
+
+  --tracking-tighter: -0.05em;
+  --tracking-tight:   -0.025em;
+  --tracking-normal:   0em;
+  --tracking-wide:     0.025em;
+  --tracking-wider:    0.05em;
+  --tracking-widest:   0.1em;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  font-size: 1rem;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--fw-normal);
+  line-height: var(--leading-normal);
+}
+
+h1 { font-size: var(--text-2xl);  font-weight: var(--fw-bold);     line-height: var(--leading-tight); }
+h2 { font-size: var(--text-xl);   font-weight: var(--fw-bold);     line-height: var(--leading-tight); }
+h3 { font-size: var(--text-lg);   font-weight: var(--fw-semibold); line-height: var(--leading-snug);  }
+h4 { font-size: var(--text-md);   font-weight: var(--fw-semibold); line-height: var(--leading-snug);  }
+h5 { font-size: var(--text-base); font-weight: var(--fw-semibold); }
+h6 { font-size: var(--text-sm);   font-weight: var(--fw-semibold); }
+
+p     { font-size: var(--text-base); line-height: var(--leading-relaxed); }
+small { font-size: var(--text-xs);   line-height: var(--leading-normal);  }
+
+code, kbd, samp, pre {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+button, input, select, textarea {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}

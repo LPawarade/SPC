@@ -1,6 +1,6 @@
-/* EditModal.module.css */
+﻿/* EditModal.module.css */
 
-/* ── Backdrop ── */
+/* â”€â”€ Backdrop â”€â”€ */
 .modalBackdrop {
   position: fixed;
   inset: 0;
@@ -16,7 +16,7 @@
 }
 @keyframes backdropIn { from { opacity: 0; } to { opacity: 1; } }
 
-/* ── Modal shell ── */
+/* â”€â”€ Modal shell â”€â”€ */
 .modal {
   width: 100%;
   max-width: 500px;
@@ -36,7 +36,7 @@
   position: relative;
 }
 
-/* Accent stripe — top */
+/* Accent stripe â€” top */
 .modal::before {
   content: '';
   position: absolute;
@@ -52,7 +52,7 @@
   to   { opacity: 1; transform: translateY(0)   scale(1);    }
 }
 
-/* ── Header ── */
+/* â”€â”€ Header â”€â”€ */
 .modalHeader {
   display: flex;
   align-items: flex-start;
@@ -66,7 +66,7 @@
 
 .modalTitle {
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: -.02em;
   color: var(--text-900);
@@ -76,8 +76,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
   color: var(--text-400);
   letter-spacing: .03em;
 }
@@ -96,14 +96,14 @@
   background: transparent;
   color: var(--text-400);
   cursor: pointer;
-  font-size: 14px;
+  font-size: 0.875rem;
   flex-shrink: 0;
   transition: all var(--dur-fast) var(--ease-out);
   margin-top: 2px;
 }
 .closeBtn:hover { background: var(--surface-2); color: var(--text-700); border-color: var(--border-default); }
 
-/* ── Body ── */
+/* â”€â”€ Body â”€â”€ */
 .modalBody {
   padding: var(--sp-5);
   display: flex;
@@ -111,7 +111,7 @@
   gap: var(--sp-4);
 }
 
-/* ── Spec reference strip ── */
+/* â”€â”€ Spec reference strip â”€â”€ */
 .specStrip {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -133,16 +133,16 @@
 .specStripCell:last-child { border-right: none; }
 
 .specStripLabel {
-  font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: .10em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--text-300);
 }
 .specStripValue {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: -.01em;
   font-variant-numeric: tabular-nums;
@@ -153,16 +153,16 @@
 .specStripUcl { color: #b45309; }
 .specStripLcl { color: #b45309; }
 
-/* ── Divider with label ── */
+/* â”€â”€ Divider with label â”€â”€ */
 .sectionLabel {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  font-family: var(--font-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: .12em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--text-300);
 }
 .sectionLabel::before,
@@ -173,17 +173,17 @@
   background: var(--border-subtle);
 }
 
-/* ── Value inputs ── */
+/* â”€â”€ Value inputs â”€â”€ */
 .valInputs { display: grid; grid-template-columns: repeat(5,1fr); gap: var(--sp-2); }
 
 .valField { display: flex; flex-direction: column; gap: 4px; }
 
 .valLabel {
-  font-family: var(--font-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: .12em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--text-400);
   text-align: center;
 }
@@ -197,7 +197,7 @@
   border-radius: var(--r-md);
   color: var(--text-700);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 700;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -224,23 +224,23 @@
 }
 
 .valWarnText {
-  font-family: var(--font-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 700;
   text-align: center;
   color: #b45309;
   letter-spacing: .04em;
 }
 .valErrorText {
-  font-family: var(--font-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 700;
   text-align: center;
   color: #be123c;
   letter-spacing: .04em;
 }
 
-/* ── Live preview cards ── */
+/* â”€â”€ Live preview cards â”€â”€ */
 .previewStats {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -272,11 +272,11 @@
 }
 
 .previewLabel {
-  font-family: var(--font-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: .12em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--text-400);
 }
 
@@ -290,13 +290,13 @@
 }
 
 .previewSub {
-  font-family: var(--font-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   color: var(--text-300);
   letter-spacing: .04em;
 }
 
-/* ── Error banner ── */
+/* â”€â”€ Error banner â”€â”€ */
 .modalError {
   display: flex;
   align-items: center;
@@ -309,12 +309,12 @@
   border-bottom-left-radius: 0;
   background: #fff1f2;
   color: #be123c;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
   font-weight: 500;
 }
 
-/* ── Footer ── */
+/* â”€â”€ Footer â”€â”€ */
 .modalFooter {
   display: flex;
   align-items: center;

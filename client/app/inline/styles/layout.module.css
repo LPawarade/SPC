@@ -1,4 +1,4 @@
-.root {
+﻿.root {
   min-height: 100vh;
   background: var(--surface-page);
   display: flex;
@@ -34,8 +34,8 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--r-lg);
   box-shadow: var(--e-1);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
   color: var(--text-400);
   text-align: center;
   letter-spacing: .04em;

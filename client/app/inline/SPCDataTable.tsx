@@ -24,7 +24,7 @@ interface SPCDataTableProps {
   isAdmin?:    boolean
   onEdit?:     (point: ChartDataPoint) => void
   onDeleted?:  () => void
-  onInserted?: () => Promise<void> | void   // ← รองรับทั้ง async และ sync
+  onInserted?: () => Promise<void> | void   //รองรับทั้ง async และ sync
 }
 
 interface InsertDraft {

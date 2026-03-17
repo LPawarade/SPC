@@ -1,7 +1,7 @@
-/* ============================================
-   LOGIN MODULE — SPC System
-   ใช้ CSS variables จาก globals.css ทั้งหมด
-   ไม่มี .dark class และไม่มี hardcoded color
+﻿/* ============================================
+   LOGIN MODULE â€” SPC System
+   à¹ƒà¸Šà¹‰ CSS variables à¸ˆà¸²à¸ globals.css à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”
+   à¹„à¸¡à¹ˆà¸¡à¸µ .dark class à¹à¸¥à¸°à¹„à¸¡à¹ˆà¸¡à¸µ hardcoded color
    ============================================ */
 
    .root {
@@ -59,7 +59,7 @@
     z-index: 100;
   }
   
-  /* ── Card ── */
+  /* â”€â”€ Card â”€â”€ */
   .card {
     width: 100%;
     max-width: 400px;
@@ -79,7 +79,7 @@
     to   { opacity: 1; transform: translateY(0); }
   }
   
-  /* ── Brand ── */
+  /* â”€â”€ Brand â”€â”€ */
   .brand {
     display: flex;
     align-items: center;
@@ -87,8 +87,8 @@
   }
   
   .brandName {
-    font-family: 'DM Mono', monospace;
-    font-size: 18px;
+    font-family: var(--font-sans);
+    font-size: 1.125rem;
     font-weight: 500;
     letter-spacing: 0.18em;
     color: var(--text-muted);
@@ -96,25 +96,25 @@
     transition: color 0.35s;
   }
   
-  /* ── Form header ── */
+  /* â”€â”€ Form header â”€â”€ */
   .formHeader {
     margin-bottom: 28px;
   }
   
   .eyebrow {
-    font-family: 'DM Mono', monospace;
-    font-size: 10px;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
     font-weight: 500;
     letter-spacing: 0.16em;
     color: var(--accent);
-    text-transform: uppercase;
+    text-transform: none;
     margin-bottom: 6px;
     display: block;
     transition: color 0.35s;
   }
   
   .title {
-    font-size: 28px;
+    font-size: 1.75rem;
     font-weight: 600;
     color: var(--text-primary);
     letter-spacing: -0.03em;
@@ -124,13 +124,13 @@
   }
   
   .subtitle {
-    font-size: 13px;
+    font-size: 0.875rem;
     color: var(--text-secondary);
     line-height: 1.55;
     transition: color 0.35s;
   }
   
-  /* ── Fields ── */
+  /* â”€â”€ Fields â”€â”€ */
   .fieldGroup {
     display: flex;
     flex-direction: column;
@@ -145,7 +145,7 @@
   }
   
   .label {
-    font-size: 12px;
+    font-size: 0.875rem;
     font-weight: 500;
     color: var(--text-label);
     letter-spacing: 0.02em;
@@ -177,8 +177,8 @@
     padding: 11px 42px 11px 38px;
     border: 1.5px solid var(--border);
     border-radius: 10px;
-    font-family: 'DM Sans', sans-serif;
-    font-size: 14px;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
     color: var(--text-primary);
     background: var(--bg-input);
     outline: none;
@@ -195,7 +195,7 @@
     box-shadow: 0 0 0 3px var(--accent-glow);
   }
   
-  /* ซ่อน browser built-in password icon */
+  /* à¸‹à¹ˆà¸­à¸™ browser built-in password icon */
   .input::-ms-reveal,
   .input::-ms-clear { display: none; }
   .input::-webkit-credentials-auto-fill-button { visibility: hidden; }
@@ -219,13 +219,13 @@
     color: var(--text-secondary);
   }
   
-  /* ── Error ── */
+  /* â”€â”€ Error â”€â”€ */
   .error {
     background: var(--error-bg);
     border: 1px solid var(--error-border);
     border-radius: 8px;
     padding: 9px 13px;
-    font-size: 13px;
+    font-size: 0.875rem;
     color: var(--error-text);
     margin-bottom: 14px;
     display: flex;
@@ -234,7 +234,7 @@
     transition: all 0.3s;
   }
   
-  /* ── Submit ── */
+  /* â”€â”€ Submit â”€â”€ */
   .submitBtn {
     width: 100%;
     padding: 12px;
@@ -242,8 +242,8 @@
     color: #ffffff;
     border: none;
     border-radius: 10px;
-    font-family: 'DM Sans', sans-serif;
-    font-size: 14px;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s ease;
@@ -277,7 +277,7 @@
     transform: translateX(3px);
   }
   
-  /* ── Footer ── */
+  /* â”€â”€ Footer â”€â”€ */
   .footer {
     margin-top: 28px;
     padding-top: 18px;
@@ -289,14 +289,14 @@
   }
   
   .footerText {
-    font-family: 'DM Mono', monospace;
-    font-size: 10px;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
     color: var(--text-muted);
   }
   
   .badge {
-    font-family: 'DM Mono', monospace;
-    font-size: 10px;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
     color: var(--text-muted);
     background: var(--badge-bg);
     padding: 2px 8px;
@@ -304,7 +304,7 @@
     transition: all 0.35s;
   }
   
-  /* ── Spinner ── */
+  /* â”€â”€ Spinner â”€â”€ */
   .spinner {
     width: 15px;
     height: 15px;
@@ -318,7 +318,7 @@
     to { transform: rotate(360deg); }
   }
   
-  /* ── Responsive ── */
+  /* â”€â”€ Responsive â”€â”€ */
   @media (max-width: 480px) {
     .card {
       margin: 16px;

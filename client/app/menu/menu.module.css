@@ -1,12 +1,12 @@
-/* ============================================
-   MENU MODULE — SPC System
-   ใช้ CSS variables จาก globals.css ทั้งหมด
+﻿/* ============================================
+   MENU MODULE â€” SPC System
+   à¹ƒà¸Šà¹‰ CSS variables à¸ˆà¸²à¸ globals.css à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”
    ============================================ */
 
    .root {
     min-height: 100vh;
     background: var(--bg-page);
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-sans);
     display: flex;
     flex-direction: column;
     position: relative;
@@ -24,7 +24,7 @@
     pointer-events: none;
   }
   
-  /* ── Top Bar ── */
+  /* â”€â”€ Top Bar â”€â”€ */
   .topBar {
     display: flex;
     align-items: center;
@@ -45,8 +45,8 @@
   }
   
   .brandName {
-    font-family: 'DM Mono', monospace;
-    font-size: 18px;
+    font-family: var(--font-sans);
+    font-size: 1.125rem;
     font-weight: 500;
     letter-spacing: 0.18em;
     color: var(--text-muted);
@@ -79,22 +79,22 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
+    font-size: 0.75rem;
     color: #fff;
     font-weight: 600;
     flex-shrink: 0;
   }
   
   .userName {
-    font-size: 13px;
+    font-size: 0.875rem;
     font-weight: 500;
     color: var(--text-primary);
     transition: color 0.35s;
   }
   
   .rolePill {
-    font-family: 'DM Mono', monospace;
-    font-size: 9px;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
     font-weight: 500;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -117,8 +117,8 @@
     background: transparent;
     border: 1.5px solid var(--border);
     border-radius: 8px;
-    font-family: 'DM Sans', sans-serif;
-    font-size: 13px;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
     font-weight: 500;
     color: var(--text-secondary);
     cursor: pointer;
@@ -131,7 +131,7 @@
     background: var(--text-primary);
   }
   
-  /* ── Main ── */
+  /* â”€â”€ Main â”€â”€ */
   .main {
     flex: 1;
     display: flex;
@@ -143,7 +143,7 @@
     z-index: 1;
   }
   
-  /* ── Cards ── */
+  /* â”€â”€ Cards â”€â”€ */
   .cardGrid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -219,7 +219,7 @@
   
   
   .cardTitle {
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 600;
     color: var(--text-primary);
     letter-spacing: -0.02em;
@@ -243,7 +243,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 13px;
+    font-size: 0.875rem;
     color: var(--text-muted);
     transition: all 0.25s;
   }
@@ -255,7 +255,7 @@
     transform: translateX(2px);
   }
   
-  /* ── Responsive ── */
+  /* â”€â”€ Responsive â”€â”€ */
   @media (max-width: 600px) {
     .cardGrid { grid-template-columns: 1fr; }
     .topBar { padding: 14px 20px; }

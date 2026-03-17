@@ -1,4 +1,4 @@
-/* topbar.module.css */
+﻿/* topbar.module.css */
 
 .topBar {
   display: flex;
@@ -27,8 +27,8 @@
 .brand { display: flex; align-items: center; gap: var(--sp-3); }
 
 .brandName {
-  font-family: var(--font-mono);
-  font-size: 18px;
+  font-family: var(--font-sans);
+  font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: .18em;
   color: var(--text-500);
@@ -36,15 +36,15 @@
 }
 
 .pageBreadcrumb {
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
   color: var(--accent-600);
   letter-spacing: .06em;
 }
 
 .topRight { display: flex; align-items: center; gap: var(--sp-2); }
 
-/* DB toggle — icon only, color changes by state */
+/* DB toggle â€” icon only, color changes by state */
 .dbToggle {
   width: 32px;
   height: 32px;
@@ -106,24 +106,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
+  font-size: 0.75rem;
   font-weight: 700;
   color: #fff;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   letter-spacing: 0;
   flex-shrink: 0;
 }
 [data-theme='dark'] .avatar { background: var(--accent-600); }
 
 .userName {
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--text-700);
 }
 
 .rolePill {
-  font-family: var(--font-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: .08em;
@@ -142,11 +142,11 @@
   border-radius: var(--r-sm);
   border: 1px solid var(--border-subtle);
   background: transparent;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: .06em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--text-400);
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
@@ -157,7 +157,7 @@
   background: var(--crit-50);
 }
 
-/* ── Shared buttons ── */
+/* â”€â”€ Shared buttons â”€â”€ */
 .btnPrimary {
   display: inline-flex;
   align-items: center;
@@ -169,7 +169,7 @@
   background: var(--accent-600);
   color: #fff;
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
@@ -193,7 +193,7 @@
   background: var(--surface-0);
   color: var(--text-500);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
@@ -216,7 +216,7 @@
   background: transparent;
   color: var(--crit-700);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
