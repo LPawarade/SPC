@@ -1,34 +1,57 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-
-// ✅ Route guard ระดับ middleware — ทำงานก่อน page render
-//    อ่าน spc_token จาก cookie ซึ่ง login page set ไว้ผ่าน document.cookie
-//    (Edge Runtime เข้าถึง sessionStorage ไม่ได้ — ต้องใช้ cookie เท่านั้น)
+import { jwtVerify } from 'jose'
 
 const PROTECTED_PATHS = ['/menu', '/inline', '/offline']
 const PUBLIC_PATHS = ['/login']
 
-export function middleware(request: NextRequest) {
+if (!process.env.JWT_SECRET) {
+  throw new Error(' FATAL ERROR: JWT_SECRET is missing in .env file!');
+}
+
+const SECRET_KEY = new TextEncoder().encode(process.env.JWT_SECRET);
+
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
   const isProtected = PROTECTED_PATHS.some((p) => pathname.startsWith(p))
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p))
 
-  // ✅ อ่านจาก cookie — ตรงกับที่ login page set ผ่าน document.cookie
+  //  อ่าน Token จาก cookie
   const token = request.cookies.get('spc_token')?.value
 
-  // ยังไม่ login แต่พยายามเข้า protected route → redirect ไป login
+  //  กรณีที่ 1: จะเข้าหน้า Protected แต่ไม่มี Token
   if (isProtected && !token) {
     const loginUrl = new URL('/login', request.url)
     loginUrl.searchParams.set('redirect', pathname)
     return NextResponse.redirect(loginUrl)
   }
 
-  // login แล้วแต่กลับมาที่ /login → redirect ไป menu
-  if (isPublic && token) {
-    return NextResponse.redirect(new URL('/menu', request.url))
+  //  กรณีที่ 2: มี Token ส่งมา (ต้องเอาไฟฉายส่องตรวจบัตร!)
+  if (token) {
+    try {
+      //  Verify Token ว่าของแท้และยังไม่หมดอายุใช่ไหม?
+      await jwtVerify(token, SECRET_KEY)
+
+      // ถ้าบัตรแท้ และพยายามเข้าหน้า /login ให้เด้งไป /menu เลย
+      if (isPublic) {
+        return NextResponse.redirect(new URL('/menu', request.url))
+      }
+    } catch (error) {
+      //  บัตรปลอม, ถูกดัดแปลง หรือ หมดอายุ!
+      console.error('[Middleware] Invalid or expired token')
+      
+      // ถ้าพยายามเข้าหน้า Protected ด้วยบัตรปลอม ให้เตะกลับไป Login พร้อมลบคุกกี้ทิ้งซะ!
+      if (isProtected) {
+        const loginUrl = new URL('/login', request.url)
+        const response = NextResponse.redirect(loginUrl)
+        response.cookies.delete('spc_token') // ทำลายคุกกี้ทิ้ง
+        return response
+      }
+    }
   }
 
+  // ผ่านด่านฉลุย ให้เดินทางต่อได้
   return NextResponse.next()
 }
 

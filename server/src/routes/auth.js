@@ -3,7 +3,7 @@ const express = require('express')
 const router = express.Router()
 
 // ── Mock user store (replace with MSSQL query later) ──
-// ⚠️  password ควร hash ด้วย bcrypt ก่อน store ใน DB จริง
+// password ควร hash ด้วย bcrypt ก่อน store ใน DB จริง
 const MOCK_USERS = [
   { id: 1, username: 'admin', password: 'admin', role: 'admin', displayName: 'Administrator' },
   { id: 2, username: 'prod', password: 'prod', role: 'prod', displayName: 'Production User 1' },
@@ -13,8 +13,8 @@ const MOCK_USERS = [
  * POST /api/auth/login
  * Body: { username, password }
  *
- * ✅ ไม่รับ role จาก client — server เป็นคนกำหนด role จาก DB เท่านั้น
- * ✅ ส่ง token กลับไปให้ client ใช้ใน Authorization header
+ *  ไม่รับ role จาก client — server เป็นคนกำหนด role จาก DB เท่านั้น
+ *  ส่ง token กลับไปให้ client ใช้ใน Authorization header
  */
 router.post('/login', (req, res) => {
   const { username, password } = req.body
@@ -58,14 +58,13 @@ router.post('/login', (req, res) => {
   //   sameSite: 'strict',
   //   maxAge: 8 * 60 * 60 * 1000, // 8 hours
   // })
-
   return res.json({
     success: true,
-    token: mockToken,         // ✅ client เก็บ token นี้สำหรับ request ถัดไป
+    token: mockToken,   
     user: {
       id: user.id,
       username: user.username,
-      role: user.role,         // ✅ role มาจาก server เท่านั้น ไม่ได้มาจาก client
+      role: user.role,     
       displayName: user.displayName,
     },
   })
@@ -75,7 +74,7 @@ router.post('/login', (req, res) => {
  * POST /api/auth/logout
  * Header: Authorization: Bearer <token>
  *
- * ✅ รองรับ JWT blacklist ในอนาคต
+ *  รองรับ JWT blacklist ในอนาคต
  */
 router.post('/logout', (req, res) => {
   // TODO: เมื่อใช้ JWT จริง ให้ invalidate token ใน blacklist หรือ clear cookie

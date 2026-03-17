@@ -8,14 +8,16 @@ import type {
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
 
+// ทำไมต้องเช็ค typeof document === 'undefined'?
+// เหตุผล: ใน Framework อย่าง Next.js โค้ดนี้อาจถูกรันฝั่ง Server (SSR) ซึ่งไม่มี object `document` (มีเฉพาะใน Browser)
+// ถ้าไม่เช็คก่อน ระบบจะแครชทันทีที่พยายามอ่าน document.cookie
 function getToken(): string {
   if (typeof document === 'undefined') return ''
-  return decodeURIComponent(
-    document.cookie
-      .split('; ')
-      .find(c => c.startsWith('spc_token='))
-      ?.split('=')[1] ?? ''
-  )
+  
+  // ใช้ Regex จับค่า Cookie ปลอดภัยและแม่นยำกว่าการ split string
+  // ป้องกันกรณีที่ cookie อื่นบังเอิญมีชื่อลงท้ายด้วย spc_token=
+  const match = document.cookie.match(/(?:^|; )spc_token=([^;]*)/)
+  return match ? decodeURIComponent(match[1]) : ''
 }
 
 function authHeaders(): Record<string, string> {
@@ -25,6 +27,9 @@ function authHeaders(): Record<string, string> {
   }
 }
 
+// ทำไมถึงต้องรับ signal?: AbortSignal?
+// เหตุผล: เวลา User กดเปลี่ยนเงื่อนไข (เช่น เปลี่ยน Dropdown รัวๆ) Request เก่าที่ยังโหลดไม่เสร็จควรถูกยกเลิก (Cancel)
+// เพื่อไม่ให้มันเอาข้อมูลเก่ามาแสดงทับข้อมูลใหม่ signal นี้จะทำงานคู่กับ AbortController ในฝั่ง React
 async function apiFetch<T>(
   path:    string,
   options: RequestInit = {},
@@ -35,6 +40,7 @@ async function apiFetch<T>(
     headers: { ...authHeaders(), ...(options.headers ?? {}) },
     signal,
   })
+  
   const data = await res.json()
   if (!res.ok || !data.success) {
     throw new Error(data.message ?? `Request failed: ${res.status}`)
@@ -52,15 +58,17 @@ export async function fetchTypes(signal?: AbortSignal): Promise<TypeOption[]> {
 }
 
 export async function fetchModels(typeId?: number, signal?: AbortSignal): Promise<ModelOption[]> {
-  const qs = typeId ? `?typeId=${typeId}` : ''
+  // ทำไมต้องใช้ URLSearchParams?
+  // เหตุผล: ปลอดภัยกว่าการต่อ String ตรงๆ จัดการเรื่องอักขระพิเศษ (Encode) ให้อัตโนมัติ 
+  // และทำให้โค้ดเป็นระเบียบ อ่านง่ายขึ้นมากๆ
+  const qs = typeId ? `?${new URLSearchParams({ typeId: String(typeId) })}` : ''
   const res = await apiFetch<{ data: ModelOption[] }>(`/api/inline/filters/models${qs}`, {}, signal)
   return res.data
 }
 
 export async function fetchProcesses(modelId: number, signal?: AbortSignal): Promise<ProcessOption[]> {
-  const res = await apiFetch<{ data: ProcessOption[] }>(
-    `/api/inline/filters/processes?modelId=${modelId}`, {}, signal,
-  )
+  const qs = new URLSearchParams({ modelId: String(modelId) })
+  const res = await apiFetch<{ data: ProcessOption[] }>(`/api/inline/filters/processes?${qs}`, {}, signal)
   return res.data
 }
 
@@ -69,10 +77,8 @@ export async function fetchParameters(
   process: string,
   signal?: AbortSignal,
 ): Promise<ParameterOption[]> {
-  const res = await apiFetch<{ data: ParameterOption[] }>(
-    `/api/inline/filters/parameters?modelId=${modelId}&process=${encodeURIComponent(process)}`,
-    {}, signal,
-  )
+  const qs = new URLSearchParams({ modelId: String(modelId), process })
+  const res = await apiFetch<{ data: ParameterOption[] }>(`/api/inline/filters/parameters?${qs}`, {}, signal)
   return res.data
 }
 
@@ -82,10 +88,8 @@ export async function fetchMachines(
   parameter: string,
   signal?:   AbortSignal,
 ): Promise<MachineOption[]> {
-  const res = await apiFetch<{ data: MachineOption[] }>(
-    `/api/inline/filters/machines?modelId=${modelId}&process=${encodeURIComponent(process)}&parameter=${encodeURIComponent(parameter)}`,
-    {}, signal,
-  )
+  const qs = new URLSearchParams({ modelId: String(modelId), process, parameter })
+  const res = await apiFetch<{ data: MachineOption[] }>(`/api/inline/filters/machines?${qs}`, {}, signal)
   return res.data
 }
 
@@ -95,10 +99,8 @@ export async function fetchShifts(
   endDate:   string,
   signal?:   AbortSignal,
 ): Promise<string[]> {
-  const res = await apiFetch<{ data: string[] }>(
-    `/api/inline/filters/shifts?specId=${specId}&startDate=${startDate}&endDate=${endDate}`,
-    {}, signal,
-  )
+  const qs = new URLSearchParams({ specId: String(specId), startDate, endDate })
+  const res = await apiFetch<{ data: string[] }>(`/api/inline/filters/shifts?${qs}`, {}, signal)
   return res.data
 }
 
@@ -107,9 +109,8 @@ export async function fetchShifts(
 // ============================================================
 
 export async function fetchSpec(specId: number, signal?: AbortSignal): Promise<InlineSpec> {
-  const res = await apiFetch<{ data: InlineSpec }>(
-    `/api/inline/spec?specId=${specId}`, {}, signal,
-  )
+  const qs = new URLSearchParams({ specId: String(specId) })
+  const res = await apiFetch<{ data: InlineSpec }>(`/api/inline/spec?${qs}`, {}, signal)
   return res.data
 }
 
@@ -139,14 +140,19 @@ export async function fetchInlineData(
     specId:    String(params.specId),
     startDate: params.startDate,
     endDate:   params.endDate,
-    ...(params.shift   ? { shift:   params.shift           } : {}),
-    ...(params.useReal ? { useReal: String(params.useReal) } : {}),
   })
-  const res = await apiFetch<FetchDataResult>(`/api/inline/data?${qs}`, {}, signal)
+  
+  // append ค่าที่มีโอกาสเป็น undefined อย่างปลอดภัย
+  if (params.shift) qs.append('shift', params.shift)
+  if (params.useReal !== undefined) qs.append('useReal', String(params.useReal))
+
+  const res = await apiFetch<FetchDataResult>(`/api/inline/data?${qs.toString()}`, {}, signal)
   return res
 }
 
-// ── CRUD (admin only) ─────────────────────────────────────────────────────
+// ============================================================
+// CRUD (Admin Only)
+// ============================================================
 
 export interface UpsertPayload {
   x1: number; x2: number; x3: number; x4: number; x5: number

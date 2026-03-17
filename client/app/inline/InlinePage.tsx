@@ -193,14 +193,36 @@ export default function InlinePage() {
     if (!storedRole) { router.replace('/login'); return }
     setRole(storedRole); setUser(storedUser); setReady(true)
   }, [router])
-
+  /*ไม่ให้มันเอาอะไรไปต่อท้าย URL 
   useEffect(() => {
     if (!ready) return
-    const params = filtersToParams(filters, isReal)
+
+    const smartFilters: Record<string, string | number | undefined> = {
+      typeId:filters.typeId,
+      modelId:filters.modelId,
+      processName:filters.processName,
+      parameter:filters.parameter,
+      machine:filters.machine,
+      specId:filters.specId,
+      startDate:filters.startDate,
+      endDate:filters.endDate,
+      shift:filters.shift,
+    }
+
+    const params = new URLSearchParams()
+    
+    Object.entries(smartFilters).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        params.append(key, String(value))
+      }
+    })
+    
+    if (isReal) params.append('isReal', 'true')
+
     const newUrl = params.toString() ? `${pathname}?${params.toString()}` : pathname
     router.replace(newUrl, { scroll: false })
-  }, [filters, isReal, ready]) // eslint-disable-line react-hooks/exhaustive-deps
-
+  }, [filters, isReal, ready, pathname, router]) // eslint-disable-line react-hooks/exhaustive-deps
+  */
   useEffect(() => {
     if (!ready) return
     fetchTypes().then(setTypes).catch(console.error)

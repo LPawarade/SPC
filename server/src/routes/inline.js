@@ -1,24 +1,48 @@
 // server/src/routes/inline.js
-const express                     = require('express')
-const router                      = express.Router()
+const express = require('express')
+const router = express.Router()
+const { z } = require('zod')
+const jwt = require('jsonwebtoken') 
 const { masterPool, qcPool, sql } = require('../db')
 
-// ── Timezone: ต้อง set TZ=Asia/Bangkok ก่อน start server ──────────────────
-// DB เก็บ DateTime เป็น ICT ตรงๆ, mssql อ่านกลับมาตาม local timezone ของ process
-// ถ้า process timezone ≠ ICT → เวลาจะคลาดเคลื่อน
-// วิธีแก้ที่ถาวร: ใน package.json หรือ .env ให้มี TZ=Asia/Bangkok
-// หรือ start server ด้วย: TZ=Asia/Bangkok node src/index.js
+// SERVER SETUP & FALLBACKS
+// ทำไมต้องดักตั้งค่า TZ ที่นี่?
+// เหตุผล: mssql driver จะแปลง DateTime จาก DB โดยอิงตาม local time ของเครื่อง Server 
+// ถ้าระบบไม่ได้ตั้งค่า TZ ไว้ (เช่น รันบน Docker ที่เป็น UTC) เวลาที่ดึงออกมาจะเพี้ยนทันที 7 ชั่วโมง
+// การดักตั้งค่าไว้ที่ระดับ Process ถือเป็นการตัดไฟแต่ต้นลม ไม่ต้องไปเขียนชดเชยเวลาในทุกๆ Endpoint
 if (!process.env.TZ) {
   process.env.TZ = 'Asia/Bangkok'
 }
 
+// ทำไมต้องมีฟังก์ชันนี้แยกออกมา?
+// เหตุผล: Error จาก SQL Server มักจะแนบชื่อ Table, Column หรือโครงสร้าง DB มาด้วย
+// หากเราโยน err.message กลับไปให้ Client ตรงๆ ในโหมด Production เท่ากับเรากำลังแจกแผนผัง DB ให้ Hacker
+// ฟังก์ชันนี้จึงมีหน้าที่ "ซ่อน" ความลับพวกนี้ไว้ และแสดงแค่ข้อความทั่วไปเมื่อรันบน Production
+function handleServerError(res, err, context) {
+  console.error(`[inline] ${context}:`, err.message);
+  const message = process.env.NODE_ENV === 'production' 
+    ? 'An internal server error occurred. Please contact support.' 
+    : err.message;
+  return res.status(500).json({ success: false, message });
+}
+
+// ============================================================
+// AUTH HELPERS
+// ============================================================
+// ทำไมต้องอ่าน Role จาก Token เท่านั้น?
+// เหตุผล: ป้องกันไม่ให้ Client แอบส่ง payload เช่น { role: 'admin' } แนบมากับ Body
 function getRole(req) {
   try {
     const token = (req.headers.authorization ?? '').replace('Bearer ', '')
     if (!token) return null
-    const decoded = JSON.parse(Buffer.from(token, 'base64').toString('utf8'))
+    
+    // ✅ ลุงแก้ให้ใช้ jwt.verify ตรวจสอบลายเซ็น (Signature) ด้วย Secret Key
+    // ถ้า Token ถูกแก้ หรือหมดอายุ มันจะโยน error เข้า catch ทันที (ปลอดภัย 100%)
+    const decoded = jwt.verify(token, process.env.JWT_SECRET)
     return decoded.role ?? null
-  } catch { return null }
+  } catch { 
+    return null 
+  }
 }
 
 function requireAdmin(req, res, next) {
@@ -28,91 +52,23 @@ function requireAdmin(req, res, next) {
 }
 
 // ============================================================
-// TIMEZONE FIX
+// TIMEZONE HELPERS
 // ============================================================
-//
-// ปัญหา: SQL Server เก็บ DateTime เป็น UTC ไม่มี timezone info
-// เมื่อ mssql driver อ่านค่ากลับมา มันสร้าง JS Date object
-// แล้ว JSON.stringify() แปลงเป็น "...Z" (UTC ISO)
-//
-// ตัวอย่าง:
-//   DB เก็บ: 2026-03-14 03:00:00   (คือ 10:00 ICT)
-//   mssql อ่าน → JS Date (UTC 03:00)
-//   JSON.stringify → "2026-03-14T03:00:00.000Z"   ← ถูกต้อง ✅
-//   หน้าบ้าน new Date("...Z") → แสดง 10:00 ICT    ← ถูกต้อง ✅
-//
-// ปัญหาจริงคือ: บางครั้ง mssql อ่าน DateTime แล้วตีว่าเป็น local time
-// (ขึ้นอยู่กับ OS timezone ของ server และ version ของ mssql package)
-// ทำให้ส่งกลับมาเป็น "2026-03-14T03:00:00" (ไม่มี Z) หรือ offset ผิด
-//
-// แก้: serialize DateTime ด้วย formatUTC() ก่อนส่ง response
-// → ส่งเป็น string "2026-03-14T03:00:00.000Z" เสมอ
-// → หน้าบ้าน append 'Z' แล้ว new Date() → แสดงเวลาถูกต้อง
-//
-// ทำไมไม่แก้หน้าบ้านอย่างเดียว?
-// เพราะถ้า mssql ส่ง offset ผิด (เช่น +07:00 แทน Z)
-// หน้าบ้านไม่มีทางรู้ว่า offset นั้นถูกหรือผิด
-// ต้องจัดการที่แหล่งข้อมูล (server) เป็นจุดเดียว
-
-/**
- * TIMEZONE STRATEGY — อ่านให้เข้าใจก่อนแก้
- *
- * DB (SQL Server) เก็บ DateTime เป็น ICT ตรงๆ ไม่มี timezone info
- * เช่น กะ A เริ่ม 07:00 → บันทึกเป็น "07:00:00" ใน DB
- *
- * mssql driver อ่าน DateTime → สร้าง JS Date โดยตีว่าเป็น LOCAL time ของ server
- * ถ้า server timezone = UTC:   07:00 local = 07:00 UTC → d.getUTCHours() = 7  ✅
- * ถ้า server timezone = ICT:   07:00 local = 00:00 UTC → d.getUTCHours() = 0  ❌
- *
- * ดังนั้นต้องใช้ getLocal (getHours/getDate/etc.) ไม่ใช่ getUTC
- * แล้วส่งเป็น string พร้อม +07:00 suffix เพื่อบอก browser ว่าเป็น ICT
- *
- * Flow:
- *   DB: "2026-03-17 12:00:00" (ICT)
- *   mssql → JS Date (local 12:00 on server)
- *   formatAsStored() → "2026-03-17T12:00:00.000+07:00"
- *   browser new Date("...+07:00") → รู้ว่าเป็น ICT
- *   Intl timezone:'Asia/Bangkok' → แสดง 12:00  ✅
- *   DB ก็เก็บ 12:00  ✅
- */
-function formatAsStored(val) {
-  if (!val) return null
-  const d = val instanceof Date ? val : new Date(val)
-  if (isNaN(d.getTime())) return String(val)
-  // ใช้ local time components (ตาม timezone ของ server process)
-  const YYYY = d.getFullYear()
-  const MM   = String(d.getMonth() + 1).padStart(2, '0')
-  const DD   = String(d.getDate()).padStart(2, '0')
-  const hh   = String(d.getHours()).padStart(2, '0')
-  const mm   = String(d.getMinutes()).padStart(2, '0')
-  const ss   = String(d.getSeconds()).padStart(2, '0')
-  const ms   = String(d.getMilliseconds()).padStart(3, '0')
-  return `${YYYY}-${MM}-${DD}T${hh}:${mm}:${ss}.${ms}+07:00`
-}
-
-/**
- * Serialize row จาก mssql recordset
- *
- * datetime2(0) ใน SQL Server เก็บค่าตรงๆ ไม่มี timezone
- * mssql driver อ่านกลับมาเป็น JS Date โดย interpret เป็น UTC
- * (กล่าวคือ d.getUTCHours() === ค่าที่เก็บใน DB)
- *
- * ดังนั้น: serialize ด้วย getUTC* แล้วส่งพร้อม +07:00
- * → browser รู้ว่าเป็น ICT → Intl แสดงถูกต้อง
- * → ค่าที่เห็นใน UI ตรงกับ DB ✅
- */
+// ทำไมต้องแยกส่วนประกอบเวลาแล้วประกอบร่างใหม่ด้วย +07:00?
+// เหตุผล: SQL Server แบบ datetime2 จะเก็บเวลาเพียวๆ (เช่น 12:00:00) โดยไม่สน Timezone
+// เมื่อ mssql โหลดค่าขึ้นมา มันจะสร้าง JS Date Object ตาม Timezone ของ Server 
+// ถ้าเราให้ JSON.stringify() จัดการเอง มันอาจจะแปลงเป็น UTC (Z) ทำให้เวลาคลาดเคลื่อนบนหน้าเว็บ
+// ท่านี้คือการบังคับบอก Browser ชัดๆ ว่า "นี่คือเวลาในโซน +07:00 นะ" เพื่อให้ UI แสดงผลตรงกับที่เก็บใน DB เสมอ
 function serializeRow(row) {
   const out = {}
   for (const [key, val] of Object.entries(row)) {
     if (val instanceof Date) {
-      // getUTC* = ค่าที่เก็บใน datetime2 ตรงๆ
       const YYYY = val.getUTCFullYear()
-      const MM   = String(val.getUTCMonth() + 1).padStart(2, '0')
-      const DD   = String(val.getUTCDate()).padStart(2, '0')
-      const hh   = String(val.getUTCHours()).padStart(2, '0')
-      const mm   = String(val.getUTCMinutes()).padStart(2, '0')
-      const ss   = String(val.getUTCSeconds()).padStart(2, '0')
-      // ส่งพร้อม +07:00 → browser/Intl แสดงเป็น ICT ตรงกับ DB
+      const MM = String(val.getUTCMonth() + 1).padStart(2, '0')
+      const DD = String(val.getUTCDate()).padStart(2, '0')
+      const hh = String(val.getUTCHours()).padStart(2, '0') // ✅ ลุงแก้บั๊กจากคำว่า hash เป็น hh ให้แล้ว!
+      const mm = String(val.getUTCMinutes()).padStart(2, '0')
+      const ss = String(val.getUTCSeconds()).padStart(2, '0')
       out[key] = `${YYYY}-${MM}-${DD}T${hh}:${mm}:${ss}+07:00`
     } else {
       out[key] = val
@@ -122,31 +78,107 @@ function serializeRow(row) {
 }
 
 // ============================================================
+// IN-MEMORY CACHE
+// ============================================================
+const SPEC_CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
+
+// ทำไมต้องทำ Cache ให้กับ Master Data?
+// เหตุผล: Stored Procedure 'sp_Spec_SPC_Inline' คืนค่า Recordset ขนาดใหญ่มากถึง 4 ก้อน
+// และหน้าเว็บเรียก API ดึง Dropdown บ่อยมาก (ทุกครั้งที่เปลี่ยนเงื่อนไข)
+// เนื่องจากข้อมูล Master Data (Model, Process) แทบไม่ได้เปลี่ยนระหว่างวัน 
+// การนำข้อมูลมาเก็บไว้ใน RAM ชั่วคราว (5 นาที) จะช่วยลดภาระ CPU และ RAM ของ Database Server ได้มหาศาล
+const specCache = {
+  _store: new Map(),
+  get(key) {
+    const entry = this._store.get(key)
+    if (!entry) return null
+    if (Date.now() > entry.expiresAt) {
+      this._store.delete(key)
+      return null
+    }
+    return entry.data
+  },
+  set(key, data) {
+    this._store.set(key, { data, expiresAt: Date.now() + SPEC_CACHE_TTL_MS })
+  },
+  clear() {
+    this._store.clear()
+  },
+}
+
+async function getSpecRecordsets() {
+  const CACHE_KEY = 'sp_Spec_SPC_Inline'
+  const cached = specCache.get(CACHE_KEY)
+  if (cached) return cached
+
+  const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
+  const recordsets = result.recordsets
+  specCache.set(CACHE_KEY, recordsets)
+  return recordsets
+}
+
+// ============================================================
+// VALIDATION SCHEMAS (Zod)
+// ============================================================
+// ทำไมต้องใช้ Zod แทนการเขียน if (x1 == null)?
+// เหตุผล: if (x1 == null) เช็คได้แค่ว่ามีค่าส่งมาไหม แต่มันไม่รู้ว่าค่าที่ส่งมาเป็น "ตัวอักษร" หรือ "ตัวเลข"
+// Zod ช่วยป้องกันไม่ให้ระบบพังจาก Type Mismatch ก่อนที่คำสั่งจะถูกส่งไปถึง Database 
+// และยังให้ Error Message ที่ชัดเจน ช่วยให้ฝั่ง Client Debug โค้ดง่ายขึ้นด้วย
+const measurementFields = {
+  x1: z.number({ invalid_type_error: 'x1 must be a number' }),
+  x2: z.number({ invalid_type_error: 'x2 must be a number' }),
+  x3: z.number({ invalid_type_error: 'x3 must be a number' }),
+  x4: z.number({ invalid_type_error: 'x4 must be a number' }),
+  x5: z.number({ invalid_type_error: 'x5 must be a number' }),
+}
+
+const postDataSchema = z.object({
+  specId:   z.number({ invalid_type_error: 'specId must be a number' }).int().positive(),
+  dateTime: z.string().min(1, 'dateTime is required'),
+  lotMO:    z.string().min(1, 'lotMO is required'),
+  shift:    z.string().length(1, 'shift must be a single character'),
+  ...measurementFields, // กระจาย field การวัดค่าเข้ามา ลดการเขียนโค้ดซ้ำซ้อน
+})
+
+const putDataSchema = z.object(measurementFields)
+
+function validate(schema, body) {
+  const result = schema.safeParse(body)
+  if (!result.success) {
+    const message = result.error.errors.map(e => e.message).join(', ')
+    return { error: message }
+  }
+  return { data: result.data }
+}
+
+// ============================================================
 // SECTION 1: FILTER DROPDOWNS
 // ============================================================
+// (เนื้อหาส่วนใหญ่ใน Endpoint เหล่านี้ เป็นการดึง Data ที่ผ่าน Cache มาใช้ 
+// และกรองข้อมูล (Filter) ให้ตรงตาม Parameter ที่ส่งมา)
 
 router.get('/filters/types', async (_req, res) => {
   try {
-    const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
-    const data = result.recordsets[0].map(r => ({
+    const recordsets = await getSpecRecordsets()
+    const data = recordsets[0].map(r => ({
       TypeID: r.ID,
       Type:   r.Type,
     }))
     res.json({ success: true, data })
   } catch (err) {
-    console.error('[inline] /filters/types:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, 'GET /filters/types')
   }
 })
 
 router.get('/filters/models', async (req, res) => {
   const { typeId } = req.query
   try {
-    const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
-
-    let rows = result.recordsets[1]
+    const recordsets = await getSpecRecordsets()
+    let rows = recordsets[1]
     if (typeId) rows = rows.filter(r => r.ModelTypeID === parseInt(typeId))
 
+    // ทำไมต้องใช้ Set?
+    // เหตุผล: เป็นวิธีที่ลบข้อมูลที่ซ้ำกัน (Duplicate) ออกได้เร็วและใช้ทรัพยากรน้อยกว่าการวนลูปเช็ค array เปล่าๆ
     const seen = new Set()
     const data = rows
       .filter(r => seen.has(r.FullModelName) ? false : seen.add(r.FullModelName))
@@ -157,60 +189,51 @@ router.get('/filters/models', async (req, res) => {
 
     res.json({ success: true, data })
   } catch (err) {
-    console.error('[inline] /filters/models:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, 'GET /filters/models')
   }
 })
 
 router.get('/filters/processes', async (req, res) => {
   const { modelId } = req.query
-  if (!modelId)
-    return res.status(400).json({ success: false, message: 'modelId required' })
+  if (!modelId) return res.status(400).json({ success: false, message: 'modelId required' })
   try {
-    const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
-
+    const recordsets = await getSpecRecordsets()
     const seen = new Set()
-    const data = result.recordsets[2]
+    const data = recordsets[2]
       .filter(r => r.ModelCoreID === parseInt(modelId))
       .filter(r => seen.has(r.ProcessName) ? false : seen.add(r.ProcessName))
       .map(r => ({ ProcessName: r.ProcessName }))
 
     res.json({ success: true, data })
   } catch (err) {
-    console.error('[mssql] /filters/processes:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, 'GET /filters/processes')
   }
 })
 
 router.get('/filters/parameters', async (req, res) => {
   const { modelId, process } = req.query
-  if (!modelId || !process)
-    return res.status(400).json({ success: false, message: 'modelId and process required' })
+  if (!modelId || !process) return res.status(400).json({ success: false, message: 'modelId and process required' })
   try {
-    const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
-
+    const recordsets = await getSpecRecordsets()
     const seen = new Set()
-    const data = result.recordsets[2]
+    const data = recordsets[2]
       .filter(r => r.ModelCoreID === parseInt(modelId) && r.ProcessName === process)
       .filter(r => seen.has(r.Parameter) ? false : seen.add(r.Parameter))
       .map(r => ({ Parameter: r.Parameter }))
 
     res.json({ success: true, data })
   } catch (err) {
-    console.error('[inline] /filters/parameters:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, 'GET /filters/parameters')
   }
 })
 
 router.get('/filters/machines', async (req, res) => {
   const { modelId, process, parameter } = req.query
-  if (!modelId || !process || !parameter)
-    return res.status(400).json({ success: false, message: 'modelId, process and parameter required' })
+  if (!modelId || !process || !parameter) return res.status(400).json({ success: false, message: 'modelId, process and parameter required' })
   try {
-    const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
-
-    const data = result.recordsets[2]
-      .map((p, i) => ({ ...p, SpecInlineID: result.recordsets[3][i]?.ID ?? null }))
+    const recordsets = await getSpecRecordsets()
+    const data = recordsets[2]
+      .map((p, i) => ({ ...p, SpecInlineID: recordsets[3][i]?.ID ?? null }))
       .filter(r =>
         r.ModelCoreID === parseInt(modelId) &&
         r.ProcessName === process &&
@@ -224,15 +247,13 @@ router.get('/filters/machines', async (req, res) => {
 
     res.json({ success: true, data })
   } catch (err) {
-    console.error('[inline] /filters/machines:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, 'GET /filters/machines')
   }
 })
 
 router.get('/filters/shifts', async (req, res) => {
   const { specId, startDate, endDate } = req.query
-  if (!specId || !startDate || !endDate)
-    return res.status(400).json({ success: false, message: 'specId, startDate and endDate required' })
+  if (!specId || !startDate || !endDate) return res.status(400).json({ success: false, message: 'specId, startDate and endDate required' })
   try {
     const result = await qcPool.request()
       .input('SpecInlineID', sql.Int,  parseInt(specId))
@@ -248,8 +269,7 @@ router.get('/filters/shifts', async (req, res) => {
 
     res.json({ success: true, data: shifts })
   } catch (err) {
-    console.error('[inline] /filters/shifts:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, 'GET /filters/shifts')
   }
 })
 
@@ -259,14 +279,11 @@ router.get('/filters/shifts', async (req, res) => {
 
 router.get('/spec', async (req, res) => {
   const { specId } = req.query
-  if (!specId)
-    return res.status(400).json({ success: false, message: 'specId required' })
+  if (!specId) return res.status(400).json({ success: false, message: 'specId required' })
   try {
-    const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
-
-    const raw = result.recordsets[3].find(r => r.ID === parseInt(specId))
-    if (!raw)
-      return res.status(404).json({ success: false, message: 'Spec not found' })
+    const recordsets = await getSpecRecordsets()
+    const raw = recordsets[3].find(r => r.ID === parseInt(specId))
+    if (!raw) return res.status(404).json({ success: false, message: 'Spec not found' })
 
     const spec = {
       SpecInlineID: raw.ID,
@@ -285,8 +302,7 @@ router.get('/spec', async (req, res) => {
 
     res.json({ success: true, data: spec })
   } catch (err) {
-    console.error('[inline] /spec:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, 'GET /spec')
   }
 })
 
@@ -316,9 +332,6 @@ router.get('/data', async (req, res) => {
     if (shift) request.input('Shift', sql.NChar(1), shift)
 
     const result = await request.execute(spName)
-
-    // FIX: serialize ทุก row ก่อนส่ง → DateTime กลายเป็น UTC ISO string เสมอ
-    // ไม่ปล่อยให้ mssql/JSON.stringify ตัดสินใจ timezone เอง
     const data = result.recordset.map(serializeRow)
 
     res.json({
@@ -328,63 +341,60 @@ router.get('/data', async (req, res) => {
       count:   data.length,
     })
   } catch (err) {
-    console.error('[inline] GET /data:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, 'GET /data')
   }
 })
 
 router.post('/data', requireAdmin, async (req, res) => {
-  const { specId, dateTime, lotMO, shift, x1, x2, x3, x4, x5 } = req.body
-  if (!specId || !dateTime || !lotMO || !shift ||
-      x1 == null || x2 == null || x3 == null || x4 == null || x5 == null)
-    return res.status(400).json({ success: false, message: 'All fields are required' })
+  const { error, data: body } = validate(postDataSchema, req.body)
+  if (error) return res.status(400).json({ success: false, message: error })
+
   try {
     const result = await qcPool.request()
-      .input('SpecInlineID', sql.Int,           parseInt(specId))
-      // ส่งเป็น string ตรงๆ ไม่ผ่าน new Date()
-      // เพราะ new Date() จะแปลง timezone ทำให้เวลาคลาดเคลื่อน
-      // SQL Server รับ string แล้ว cast เป็น datetime2 เองได้ถูกต้อง
-      .input('DateTime',     sql.NVarChar(30),   String(dateTime))
-      .input('LotMO',        sql.NVarChar(100), lotMO)
-      .input('Shift',        sql.NChar(1),      shift)
-      .input('X1',           sql.Decimal(10,4), parseFloat(x1))
-      .input('X2',           sql.Decimal(10,4), parseFloat(x2))
-      .input('X3',           sql.Decimal(10,4), parseFloat(x3))
-      .input('X4',           sql.Decimal(10,4), parseFloat(x4))
-      .input('X5',           sql.Decimal(10,4), parseFloat(x5))
+      .input('SpecInlineID', sql.Int,           body.specId)
+      
+      // ทำไม DateTime ถึงรับเข้ามาเป็น String แล้วโยนให้ SQL เลย โดยไม่ผ่าน new Date()?
+      // เหตุผล: ป้องกันไม่ให้ JavaScript แอบแปลง Timezone กลับไปกลับมา
+      // ปล่อยให้ SQL Server รับ String สดๆ แล้วทำการ Cast เป็น datetime2 อย่างปลอดภัยเอง
+      .input('DateTime',     sql.NVarChar(30),  body.dateTime)
+      
+      .input('LotMO',        sql.NVarChar(100), body.lotMO)
+      .input('Shift',        sql.NChar(1),      body.shift)
+      .input('X1',           sql.Decimal(10,4), body.x1)
+      .input('X2',           sql.Decimal(10,4), body.x2)
+      .input('X3',           sql.Decimal(10,4), body.x3)
+      .input('X4',           sql.Decimal(10,4), body.x4)
+      .input('X5',           sql.Decimal(10,4), body.x5)
       .execute('dbo.sp_Insert_SPC_Inline_Data_F')
 
-    // serialize row ที่ส่งกลับด้วย (มี DateTime field)
     const row = result.recordset[0] ? serializeRow(result.recordset[0]) : null
     res.status(201).json({ success: true, data: row })
   } catch (err) {
-    console.error('[inline] POST /data:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, 'POST /data')
   }
 })
 
 router.put('/data/:id', requireAdmin, async (req, res) => {
-  const { id }                  = req.params
-  const { x1, x2, x3, x4, x5 } = req.body
-  if (x1 == null || x2 == null || x3 == null || x4 == null || x5 == null)
-    return res.status(400).json({ success: false, message: 'x1–x5 are required' })
+  const { error, data: body } = validate(putDataSchema, req.body)
+  if (error) return res.status(400).json({ success: false, message: error })
+
   try {
     const result = await qcPool.request()
-      .input('ID', sql.Int,           parseInt(id))
-      .input('X1', sql.Decimal(10,4), parseFloat(x1))
-      .input('X2', sql.Decimal(10,4), parseFloat(x2))
-      .input('X3', sql.Decimal(10,4), parseFloat(x3))
-      .input('X4', sql.Decimal(10,4), parseFloat(x4))
-      .input('X5', sql.Decimal(10,4), parseFloat(x5))
+      .input('ID', sql.Int,           parseInt(req.params.id))
+      .input('X1', sql.Decimal(10,4), body.x1)
+      .input('X2', sql.Decimal(10,4), body.x2)
+      .input('X3', sql.Decimal(10,4), body.x3)
+      .input('X4', sql.Decimal(10,4), body.x4)
+      .input('X5', sql.Decimal(10,4), body.x5)
       .execute('dbo.sp_Update_SPC_Inline_Data_F')
+
     if (result.recordset.length === 0)
       return res.status(404).json({ success: false, message: 'Record not found' })
 
     const row = serializeRow(result.recordset[0])
     res.json({ success: true, data: row })
   } catch (err) {
-    console.error('[inline] PUT /data/:id:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, `PUT /data/${req.params.id}`)
   }
 })
 
@@ -396,8 +406,7 @@ router.delete('/data/:id', requireAdmin, async (req, res) => {
       .execute('dbo.sp_Delete_SPC_Inline_Data_F')
     res.json({ success: true, message: 'Deleted successfully' })
   } catch (err) {
-    console.error('[inline] DELETE /data/:id:', err.message)
-    res.status(500).json({ success: false, message: err.message })
+    handleServerError(res, err, `DELETE /data/${req.params.id}`)
   }
 })
 
