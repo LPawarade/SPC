@@ -15,10 +15,10 @@ const startupStart = Date.now()
 const app = express()
 const PORT = process.env.PORT || 3001
 
-const ALLOWED_ORIGINS =
-  process.env.NODE_ENV === 'production'
-    ? [process.env.CLIENT_URL].filter(Boolean)
-    : ['http://localhost:3002', 'http://localhost:3000']
+// const ALLOWED_ORIGINS =
+//   process.env.NODE_ENV === 'production'
+//     ? [process.env.CLIENT_URL].filter(Boolean)
+//     : ['http://localhost:3002', 'http://localhost:3000']
 
 // Helmet
 app.use(helmet({
@@ -28,7 +28,7 @@ app.use(helmet({
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", '', 'https:'],
-      connectSrc: ["'self'", "http://localhost:5002", "http://localhost:3001"], // ← เพิ่มตรงนี้
+      connectSrc: ["'self'", "http://localhost:5002", "http://localhost:3001"],
       fontSrc: ["'self'"],
       objectSrc: ["'none'"],
       mediaSrc: ["'self'"],
