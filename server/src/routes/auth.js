@@ -5,9 +5,7 @@ const jwt = require('jsonwebtoken')
 const rateLimit = require('express-rate-limit')
 const { z } = require('zod')
 
-// ============================================================
-// RATE LIMITING — ป้องกัน Brute Force Attack
-// ============================================================
+//ป้องกัน Brute Force Attack
 const loginLimiter = rateLimit({
   windowMs: 5 * 60 * 1000,
   max: 5,
@@ -20,9 +18,8 @@ const loginLimiter = rateLimit({
   validate: false,  
 })
 
-// ============================================================
+
 // INPUT VALIDATION SCHEMA (Zod)
-// ============================================================
 const loginSchema = z.object({
   username: z
     .string()
@@ -35,9 +32,7 @@ const loginSchema = z.object({
     .max(128, 'Password must not exceed 128 characters'),
 })
 
-// ============================================================
 // JWT CONFIGURATION
-// ============================================================
 const JWT_CONFIG = {
   secret: process.env.JWT_SECRET,
   expiresIn: '8h',
@@ -45,15 +40,9 @@ const JWT_CONFIG = {
   audience: 'spc-client',
 }
 
-// ============================================================
-// ✅ ENV-BASED USER CREDENTIALS
-// ============================================================
-// ทำไมต้องเก็บ credentials ใน .env?
-// เหตุผล:
-// 1. ง่ายต่อการจัดการ — แก้ที่เดียว ไม่ต้องแก้ DB
-// 2. เหมาะสำหรับระบบเล็ก หรือ development
-// 3. แยกค่าตาม environment ได้ (dev, prod)
-// ⚠️ หมายเหตุ: สำหรับ production จริง ควรใช้ Database + bcrypt
+
+//ENV-BASED USER CREDENTIALS
+// สำหรับ production จริง ควรใช้ Database + bcrypt
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin'
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin'
 const ADMIN_ROLE = process.env.ADMIN_ROLE || 'admin'
@@ -64,9 +53,8 @@ const PROD_PASSWORD = process.env.PROD_PASSWORD || 'prod'
 const PROD_ROLE = process.env.PROD_ROLE || 'prod'
 const PROD_DISPLAY_NAME = process.env.PROD_DISPLAY_NAME || 'Production User 1'
 
-// ============================================================
+
 // HELPER FUNCTIONS
-// ============================================================
 function generateToken(user) {
   return jwt.sign(
     { 
@@ -83,7 +71,7 @@ function generateToken(user) {
   )
 }
 
-// ✅ ตรวจสอบ credentials จาก ENV
+//  ตรวจสอบ credentials จาก ENV
 function validateCredentials(username, password) {
   // เช็ค Admin
   if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
@@ -108,9 +96,8 @@ function validateCredentials(username, password) {
   return null
 }
 
-// ============================================================
+
 // ROUTES
-// ============================================================
 
 /**
  * POST /api/auth/login
@@ -209,7 +196,7 @@ router.get('/me', async (req, res) => {
       audience: JWT_CONFIG.audience,
     })
 
-    // ✅ ไม่ต้อง query DB — ใช้ข้อมูลจาก token เลย
+    //  ไม่ต้อง query DB — ใช้ข้อมูลจาก token เลย
     return res.json({
       success: true,
       user: {

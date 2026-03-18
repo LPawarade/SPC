@@ -5,9 +5,7 @@ const { z } = require('zod')
 const jwt = require('jsonwebtoken')
 const { masterPool, qcPool, sql } = require('../db')
 
-// ============================================================
 // SERVER SETUP & TIMEZONE
-// ============================================================
 // ทำไมต้องดักตั้งค่า TZ ที่นี่?
 // เหตุผล: mssql driver จะแปลง DateTime จาก DB โดยอิงตาม local time ของเครื่อง Server
 // ถ้าระบบไม่ได้ตั้งค่า TZ ไว้ (เช่น รันบน Docker ที่เป็น UTC) เวลาที่ดึงออกมาจะเพี้ยนทันที 7 ชั่วโมง
@@ -15,40 +13,36 @@ if (!process.env.TZ) {
   process.env.TZ = 'Asia/Bangkok'
 }
 
-// ✅ NEW: อ่าน TZ Offset จาก Environment Variable (ไม่ Hardcode)
+// อ่าน TZ Offset จาก Environment Variable
 // เหตุผล: ทำให้ระบบรองรับการ deploy ในประเทศอื่นได้ โดยแค่แก้ค่าใน .env
 const TZ_OFFSET = process.env.TZ_OFFSET || '+07:00'
 
-// ============================================================
-// CONSTANTS & CONFIGURATION
-// ============================================================
-// ✅ NEW: แยก Constant ออกมา — ไม่ใช้ Magic Numbers
-// เหตุผล: แก้ที่เดียว จบทุกที่ และอ่านโค้ดรู้เรื่องทันที
-const CACHE_TTL_MS = 5 * 60 * 1000          // 5 นาที
-const MAX_QUERY_ROWS = 1000                  // จำกัด row สูงสุดต่อ query (ป้องกัน overload)
-const DEFAULT_PAGE_SIZE = 100                // Default pagination size
-const MAX_PAGE_SIZE = 500                    // Maximum allowed page size
 
-// ============================================================
+// CONSTANTS & CONFIGURATION
+// Constant ออกมา — ไม่ใช้ Magic Numbers
+// เหตุผล: แก้ที่เดียว จบทุกที่ และอ่านโค้ดรู้เรื่องทันที
+const CACHE_TTL_MS = 5 * 60 * 1000 // 5 นาที
+const MAX_QUERY_ROWS = 1000 // จำกัด row สูงสุดต่อ query (ป้องกัน overload)
+const DEFAULT_PAGE_SIZE = 100 // Default pagination size
+const MAX_PAGE_SIZE = 500 // Maximum allowed page size
+
+
 // ERROR HANDLING
-// ============================================================
 function handleServerError(res, err, context) {
-  console.error(`[inline] ${context}:`, err.message)
+  console.error(`[inline] ${context}:`, err?.message || err, err?.stack || '')
   const message = process.env.NODE_ENV === 'production'
     ? 'An internal server error occurred. Please contact support.'
-    : err.message
+    : err?.message || String(err)
   return res.status(500).json({ success: false, message })
 }
 
-// ============================================================
 // AUTH HELPERS
-// ============================================================
 function getRole(req) {
   try {
     const token = (req.headers.authorization ?? '').replace('Bearer ', '')
     if (!token) return null
 
-    // ✅ ตรวจสอบ JWT Secret ว่ามีค่าก่อน verify
+    //ตรวจสอบ JWT Secret ว่ามีค่าก่อน verify
     if (!process.env.JWT_SECRET) {
       console.error('[AUTH ERROR] JWT_SECRET is not configured!')
       return null
@@ -80,14 +74,11 @@ function requireAdmin(req, res, next) {
   next()
 }
 
-// ============================================================
-// ✅ NEW: AUDIT LOGGING
-// ============================================================
+//AUDIT LOGGING
 // ทำไมต้องมี Audit Log?
 // เหตุผล:
-// 1. Trace ได้ว่าใครทำอะไร เมื่อไหร่ (สำคัญสำหรับระบบ QC/SPC)
+// 1. Trace ได้ว่าใครทำอะไร เมื่อไหร่ 
 // 2. ใช้ตรวจสอบเมื่อเกิดปัญหา (debug)
-// 3. เป็น requirement ของ ISO/GMP ในบางอุตสาหกรรม
 function logAudit(req, action, detail) {
   const userId = getUserId(req)
   const role = getRole(req)
@@ -96,9 +87,7 @@ function logAudit(req, action, detail) {
   console.log(`[AUDIT] ${timestamp} | User: ${userId} | Role: ${role} | Action: ${action} | ${detail}`)
 }
 
-// ============================================================
 // TIMEZONE HELPERS
-// ============================================================
 function serializeRow(row) {
   const out = {}
   for (const [key, val] of Object.entries(row)) {
@@ -109,7 +98,7 @@ function serializeRow(row) {
       const hh = String(val.getUTCHours()).padStart(2, '0')
       const mm = String(val.getUTCMinutes()).padStart(2, '0')
       const ss = String(val.getUTCSeconds()).padStart(2, '0')
-      // ✅ ใช้ TZ_OFFSET จาก env แทน hardcode
+      // ใช้ TZ_OFFSET จาก env 
       out[key] = `${YYYY}-${MM}-${DD}T${hh}:${mm}:${ss}${TZ_OFFSET}`
     } else {
       out[key] = val
@@ -118,9 +107,8 @@ function serializeRow(row) {
   return out
 }
 
-// ============================================================
-// ✅ NEW: DATE VALIDATION
-// ============================================================
+
+// DATE VALIDATION
 // ทำไมต้อง validate date format?
 // เหตุผล:
 // 1. ป้องกัน Invalid Date ที่ทำให้ query ผิดพลาด
@@ -134,9 +122,8 @@ function isValidDate(dateString) {
   return !isNaN(date.getTime())
 }
 
-// ============================================================
-// ✅ NEW: INPUT SANITIZATION
-// ============================================================
+
+//  INPUT SANITIZATION
 // ทำไมต้อง sanitize input?
 // เหตุผล:
 // 1. ป้องกัน XSS injection ผ่าน query params
@@ -155,9 +142,7 @@ function sanitizeNumber(num, min = null, max = null) {
   return parsed
 }
 
-// ============================================================
-// ✅ NEW: DEDUPLICATE HELPER FUNCTION
-// ============================================================
+// NEW: DEDUPLICATE HELPER FUNCTION
 // ทำไมต้องแยกเป็น helper?
 // เหตุผล:
 // 1. DRY Principle — ไม่ต้องเขียนซ้ำ 4-5 ครั้ง
@@ -172,9 +157,7 @@ function deduplicateByKey(rows, keyField, outputMapper) {
     .map(outputMapper)
 }
 
-// ============================================================
 // IN-MEMORY CACHE
-// ============================================================
 const specCache = {
   _store: new Map(),
   get(key) {
@@ -193,7 +176,7 @@ const specCache = {
     this._store.clear()
     console.log('[CACHE] Cache cleared')
   },
-  // ✅ NEW: ลบเฉพาะ key ที่ต้องการ (ไม่ clear ทั้งหมด)
+  // ลบเฉพาะ key ที่ต้องการ (ไม่ clear ทั้งหมด)
   delete(key) {
     this._store.delete(key)
     console.log(`[CACHE] Cache key "${key}" deleted`)
@@ -211,9 +194,7 @@ async function getSpecRecordsets() {
   return recordsets
 }
 
-// ============================================================
 // VALIDATION SCHEMAS (Zod)
-// ============================================================
 const measurementFields = {
   x1: z.number({ invalid_type_error: 'x1 must be a number' }),
   x2: z.number({ invalid_type_error: 'x2 must be a number' }),
@@ -232,7 +213,7 @@ const postDataSchema = z.object({
 
 const putDataSchema = z.object(measurementFields)
 
-// ✅ NEW: Schema สำหรับ query params
+// Schema สำหรับ query params
 const dateRangeSchema = z.object({
   startDate: z.string().min(1, 'startDate is required'),
   endDate: z.string().min(1, 'endDate is required'),
@@ -247,10 +228,7 @@ function validate(schema, body) {
   return { data: result.data }
 }
 
-// ============================================================
 // SECTION 1: FILTER DROPDOWNS
-// ============================================================
-
 router.get('/filters/types', async (_req, res) => {
   try {
     logAudit(_req, 'GET_FILTERS_TYPES', 'Fetching type filters')
@@ -266,7 +244,7 @@ router.get('/filters/types', async (_req, res) => {
 })
 
 router.get('/filters/models', async (req, res) => {
-  // ✅ NEW: Sanitize และ validate query params
+  // Sanitize และ validate query params
   const typeId = sanitizeNumber(req.query.typeId, 1, 99999)
 
   try {
@@ -358,7 +336,7 @@ router.get('/filters/machines', async (req, res) => {
 })
 
 router.get('/filters/shifts', async (req, res) => {
-  // ✅ NEW: Validate date range ด้วย schema
+  // Validate date range ด้วย schema
   const validation = dateRangeSchema.safeParse(req.query)
   if (!validation.success) {
     return res.status(400).json({ success: false, message: 'specId, startDate and endDate required' })
@@ -367,7 +345,7 @@ router.get('/filters/shifts', async (req, res) => {
   const { startDate, endDate } = validation.data
   const specId = sanitizeNumber(req.query.specId, 1, 99999)
 
-  // ✅ NEW: Validate date format
+  // Validate date format
   if (!specId || !isValidDate(startDate) || !isValidDate(endDate)) {
     return res.status(400).json({ success: false, message: 'Invalid date format. Use YYYY-MM-DD' })
   }
@@ -378,7 +356,7 @@ router.get('/filters/shifts', async (req, res) => {
       .input('SpecInlineID', sql.Int, specId)
       .input('StartDate', sql.Date, new Date(startDate))
       .input('EndDate', sql.Date, new Date(endDate))
-      .execute('dbo.sp_Get_SPC_Inline_Data_F')
+      .execute('dbo.sp_SPC_Inline_Data_F_Get')
 
     const shifts = [...new Set(
       result.recordset
@@ -392,10 +370,7 @@ router.get('/filters/shifts', async (req, res) => {
   }
 })
 
-// ============================================================
 // SECTION 2: SPEC
-// ============================================================
-
 router.get('/spec', async (req, res) => {
   const specId = sanitizeNumber(req.query.specId, 1, 99999)
   if (!specId) return res.status(400).json({ success: false, message: 'specId required (must be a valid number)' })
@@ -427,12 +402,9 @@ router.get('/spec', async (req, res) => {
   }
 })
 
-// ============================================================
 // SECTION 3: DATA
-// ============================================================
-
 router.get('/data', async (req, res) => {
-  // ✅ NEW: Validate date range
+  // Validate date range
   const validation = dateRangeSchema.safeParse(req.query)
   if (!validation.success) {
     return res.status(400).json({ success: false, message: 'specId, startDate and endDate required' })
@@ -451,14 +423,14 @@ router.get('/data', async (req, res) => {
     return res.status(403).json({ success: false, message: 'Admin access required for real data.' })
   }
 
-  // ✅ NEW: Pagination
+  //Pagination
   const page = sanitizeNumber(req.query.page, 1, 99999) || 1
   const limit = Math.min(sanitizeNumber(req.query.limit, 1, MAX_PAGE_SIZE) || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
   const offset = (page - 1) * limit
 
   const spName = useReal
-    ? 'dbo.sp_Get_SPC_Inline_Data_R'
-    : 'dbo.sp_Get_SPC_Inline_Data_F'
+    ? 'dbo.sp_SPC_Inline_Data_R_Get'
+    : 'dbo.sp_SPC_Inline_Data_F_Get'
 
   try {
     logAudit(req, 'GET_DATA', `specId: ${specId}, startDate: ${startDate}, endDate: ${endDate}, page: ${page}, limit: ${limit}, useReal: ${useReal}`)
@@ -474,9 +446,6 @@ router.get('/data', async (req, res) => {
 
     const result = await request.execute(spName)
     const data = result.recordset.map(serializeRow)
-
-    // ✅ NEW: ส่ง pagination info กลับ
-    // หมายเหตุ: total ควรมาจาก SP หรือ query แยก
     const total = result.recordset.length // Placeholder - ควรเป็น total count จาก DB
     const totalPages = Math.ceil(total / limit)
 
@@ -501,7 +470,7 @@ router.post('/data', requireAdmin, async (req, res) => {
   const { error, data: body } = validate(postDataSchema, req.body)
   if (error) return res.status(400).json({ success: false, message: error })
 
-  // ✅ NEW: Validate date format สำหรับ dateTime
+  // Validate date format สำหรับ dateTime
   if (!isValidDate(body.dateTime.split('T')[0])) {
     return res.status(400).json({ success: false, message: 'Invalid dateTime format. Use YYYY-MM-DDTHH:mm:ss' })
   }
@@ -519,9 +488,9 @@ router.post('/data', requireAdmin, async (req, res) => {
       .input('X3', sql.Decimal(10, 4), body.x3)
       .input('X4', sql.Decimal(10, 4), body.x4)
       .input('X5', sql.Decimal(10, 4), body.x5)
-      .execute('dbo.sp_Insert_SPC_Inline_Data_F')
+      .execute('dbo.sp_SPC_Inline_Data_F_Insert')
 
-    // ✅ NEW: Clear cache เมื่อ data เปลี่ยน
+    //Clear cache เมื่อ data เปลี่ยน
     specCache.delete('sp_Spec_SPC_Inline')
 
     const row = result.recordset[0] ? serializeRow(result.recordset[0]) : null
@@ -548,12 +517,12 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
       .input('X3', sql.Decimal(10, 4), body.x3)
       .input('X4', sql.Decimal(10, 4), body.x4)
       .input('X5', sql.Decimal(10, 4), body.x5)
-      .execute('dbo.sp_Update_SPC_Inline_Data_F')
+      .execute('dbo.sp_SPC_Inline_Data_F_Update')
 
     if (result.recordset.length === 0)
       return res.status(404).json({ success: false, message: 'Record not found' })
 
-    // ✅ NEW: Clear cache เมื่อ data เปลี่ยน
+    //Clear cache เมื่อ data เปลี่ยน
     specCache.delete('sp_Spec_SPC_Inline')
 
     const row = serializeRow(result.recordset[0])
@@ -572,9 +541,9 @@ router.delete('/data/:id', requireAdmin, async (req, res) => {
 
     await qcPool.request()
       .input('ID', sql.Int, recordId)
-      .execute('dbo.sp_Delete_SPC_Inline_Data_F')
+      .execute('dbo.sp_SPC_Inline_Data_F_Delete')
 
-    // ✅ NEW: Clear cache เมื่อ data เปลี่ยน
+    //Clear cache เมื่อ data เปลี่ยน
     specCache.delete('sp_Spec_SPC_Inline')
 
     res.json({ success: true, message: 'Deleted successfully' })
@@ -583,9 +552,7 @@ router.delete('/data/:id', requireAdmin, async (req, res) => {
   }
 })
 
-// ============================================================
-// ✅ NEW: CACHE MANAGEMENT ENDPOINT
-// ============================================================
+// CACHE MANAGEMENT ENDPOINT
 router.post('/cache/clear', requireAdmin, (req, res) => {
   logAudit(req, 'CLEAR_CACHE', 'Manual cache clear triggered')
   specCache.clear()

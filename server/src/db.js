@@ -101,7 +101,7 @@ function sanitizeError(err) {
 }
 
 // ============================================================
-// ✅ NEW: CONNECTION RETRY LOGIC
+//   CONNECTION RETRY LOGIC
 // ============================================================
 // ทำไมต้องมี Retry Logic?
 // เหตุผล:
@@ -129,7 +129,7 @@ async function connectWithRetry(pool, name, maxRetries = 3, delayMs = 5000) {
 }
 
 // ============================================================
-// ✅ NEW: HEALTH CHECK FUNCTION
+//  HEALTH CHECK FUNCTION
 // ============================================================
 // ทำไมต้องมี Health Check?
 // เหตุผล:
@@ -176,7 +176,7 @@ async function checkDatabaseHealth() {
 }
 
 // ============================================================
-// ✅ NEW: POOL METRICS FUNCTION
+// POOL METRICS FUNCTION
 // ============================================================
 // ทำไมต้องมี Pool Metrics?
 // เหตุผล:
@@ -223,7 +223,7 @@ async function connectAll() {
   isConnecting = true
   
   try {
-    // ✅ ใช้ retry logic สำหรับทั้ง 2 pools
+    //  ใช้ retry logic สำหรับทั้ง 2 pools
     await Promise.all([
       connectWithRetry(masterPool, DB_MASTER_NAME),
       connectWithRetry(qcPool, DB_QC_NAME),
@@ -255,7 +255,7 @@ async function closeAll() {
 }
 
 // ============================================================
-// ✅ NEW: RECONNECT FUNCTION
+//  RECONNECT FUNCTION
 // ============================================================
 // ทำไมต้องมี Reconnect?
 // เหตุผล:
@@ -287,10 +287,10 @@ async function reconnectAll() {
 // เหตุผล: Connection ที่อยู่ใน Pool อาจจะหลุดไปเองได้ (เช่น Network กระตุก, DB Server รีสตาร์ท)
 // ถ้าเราไม่ดักจับ Event นี้ไว้ Node.js จะเกิด Unhandled Exception แล้วทำให้เซิร์ฟเวอร์แครช (ดับไปเลย) ทันที!
 
-// ✅ NEW: เพิ่ม event logging สำหรับ monitoring
+// event logging สำหรับ monitoring
 masterPool.on('error', (err) => {
   console.error('[FDB_Master pool error]', sanitizeError(err))
-  // ✅ NEW: พยายาม reconnect อัตโนมัติเมื่อเกิด error
+  // พยายาม reconnect อัตโนมัติเมื่อเกิด error
   if (isConnected) {
     console.warn('[FDB_Master] Connection lost, attempting auto-reconnect...')
     reconnectAll().catch(console.error)
@@ -305,14 +305,14 @@ qcPool.on('error', (err) => {
   }
 })
 
-// ✅ NEW: Event logging สำหรับ debug
+//  Event logging สำหรับ debug
 masterPool.on('connect', () => console.log('[FDB_Master] New connection established'))
 masterPool.on('close', () => console.log('[FDB_Master] Connection closed'))
 qcPool.on('connect', () => console.log('[FDB_QC] New connection established'))
 qcPool.on('close', () => console.log('[FDB_QC] Connection closed'))
 
 // ============================================================
-// ✅ NEW: TRANSACTION HELPER
+//  TRANSACTION HELPER
 // ============================================================
 // ทำไมต้องมี Transaction Helper?
 // เหตุผล:
@@ -346,11 +346,11 @@ module.exports = {
   sql,
   connectAll,
   closeAll,
-  reconnectAll,           // ✅ NEW
-  checkDatabaseHealth,    // ✅ NEW
-  getPoolMetrics,         // ✅ NEW
-  withTransaction,        // ✅ NEW
-  sanitizeError,          // ✅ NEW
-  isConnected,            // ✅ NEW: export state
-  isConnecting,           // ✅ NEW: export state
+  reconnectAll,           
+  checkDatabaseHealth,    
+  getPoolMetrics,         
+  withTransaction,        
+  sanitizeError,         
+  isConnected,            
+  isConnecting,           
 }

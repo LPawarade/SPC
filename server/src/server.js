@@ -1,3 +1,4 @@
+//node src\server.js
 // server/src/index.js
 require('dotenv').config()
 
@@ -27,7 +28,7 @@ app.use(helmet({
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", '', 'https:'],
-      connectSrc: ["'self'"],
+      connectSrc: ["'self'", "http://localhost:5002", "http://localhost:3001"], // ← เพิ่มตรงนี้
       fontSrc: ["'self'"],
       objectSrc: ["'none'"],
       mediaSrc: ["'self'"],
@@ -38,7 +39,6 @@ app.use(helmet({
   crossOriginOpenerPolicy: false,
   hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
 }))
-
 // Rate Limit
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -64,7 +64,7 @@ app.use((req, res, next) => {
   next()
 })
 
-// ✅ Response Time Header (Fixed - intercept res.end instead of res.on('finish'))
+//  Response Time Header (Fixed - intercept res.end instead of res.on('finish'))
 app.use((req, res, next) => {
   const start = Date.now()
   const originalEnd = res.end.bind(res)
@@ -78,7 +78,7 @@ app.use((req, res, next) => {
 })
 
 // CORS
-app.use(cors({
+/*app.use(cors({
   origin: (origin, callback) => {
     if (!origin && process.env.NODE_ENV !== 'production') return callback(null, true)
     if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true)
@@ -87,7 +87,14 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
-}))
+}))*/
+
+// CORS
+ app.use(cors({
+   origin: '*',
+   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+   allowedHeaders: ['Content-Type', 'Authorization'],
+ }))
 
 // Body Parser
 app.use(express.json({ limit: '1mb' }))

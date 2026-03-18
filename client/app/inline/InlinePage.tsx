@@ -3,30 +3,20 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Settings, Database, RefreshCw } from 'lucide-react'
-import {
-  LineChart, Line, Area, YAxis, XAxis, CartesianGrid,
-  Tooltip, ReferenceLine, ResponsiveContainer,
+import {LineChart, Line, Area, YAxis, XAxis, CartesianGrid,Tooltip, ReferenceLine, ResponsiveContainer,
 } from 'recharts'
-
 import ThemeToggle from '../components/ThemeToggle'
 import { useTheme } from '../context/ThemeContext'
-import {
-  fetchTypes, fetchModels, fetchProcesses, fetchParameters, fetchMachines,
-  fetchShifts, fetchSpec, fetchInlineData,
+import {fetchTypes, fetchModels, fetchProcesses, fetchParameters, fetchMachines,fetchShifts, fetchSpec, fetchInlineData,
 } from '../lib/api'
-import type {
-  TypeOption, ModelOption, ProcessOption, ParameterOption, MachineOption,
-  InlineFilters, InlineSpec, RawDataPoint, ChartDataPoint, SPCStatus,
+import type {TypeOption, ModelOption, ProcessOption, ParameterOption, MachineOption, InlineFilters, InlineSpec, RawDataPoint, ChartDataPoint, SPCStatus,
 } from '../lib/spcTypes'
 
 import EditModal from './EditModal'
 import FilterSelect from './FilterSelect'
 import DateInput from './DateInput'
 import { SkeletonSpecSection, SkeletonChartSection } from './SkeletonDashboard'
-import {
-  clearCookie, getToken,
-  toChartPoint, computeCpk, getXBarStatus, getRStatus,
-  useChartColors, filtersToParams, paramsToFilters, parseIsReal,
+import {clearCookie, getToken,toChartPoint, computeCpk, getXBarStatus, getRStatus,useChartColors,paramsToFilters, parseIsReal,
 } from './helpers'
 import layoutStyles from './styles/layout.module.css'
 import topbarStyles from './styles/topbar.module.css'
@@ -41,8 +31,8 @@ function formatThaiDateTime(raw: string | undefined): string {
   const d = new Date(raw)
   if (isNaN(d.getTime())) return String(raw)
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Bangkok',
-    day: '2-digit', month: '2-digit', year: 'numeric',
+    timeZone:'Asia/Bangkok',
+    day:'2-digit', month:'2-digit', year:'numeric',
     hour: '2-digit', minute: '2-digit', hour12: false,
   }).formatToParts(d)
   const get = (type: string) => parts.find(p => p.type === type)?.value ?? '00'
@@ -58,9 +48,9 @@ function DotRenderer({ cx, cy, payload, spec, valueKey, isAdmin, onClick }: DotR
   if (!cx || !cy || !payload || !spec) return null
   const status: SPCStatus = valueKey === 'avg' ? getXBarStatus(payload.Avg, spec) : getRStatus(payload.r, spec)
   const cfg = {
-    ooc:  { fill: '#dc2626', r: 6,   pulse: true  },
-    warn: { fill: '#d97706', r: 4.5, pulse: false },
-    ok:   { fill: '#059669', r: 4,   pulse: false },
+    ooc: { fill:'#dc2626', r: 6,   pulse: true  },
+    warn: { fill:'#d97706', r: 4.5, pulse: false },
+    ok: { fill:'#059669', r: 4,   pulse: false },
   }[status]
   return (
     <g tabIndex={-1} style={{ outline: 'none', cursor: isAdmin ? 'pointer' : undefined }}
@@ -178,6 +168,7 @@ export default function InlinePage() {
 
   const abortRef        = useRef<AbortController | null>(null)
   const didAutoApply    = useRef(false)
+  const didRehydrate = useRef(false) 
   const applyFiltersRef = useRef<((f: InlineFilters) => Promise<void>) | null>(null)
   // Track whether the URL sync should be skipped (avoids loop on initial load)
   const skipUrlSync     = useRef(true)
@@ -204,12 +195,12 @@ export default function InlinePage() {
   // This is what makes the page survive a refresh / back-forward navigation.
   useEffect(() => {
     if (!ready || skipUrlSync.current) return
-
+  
     const params = new URLSearchParams()
     const add = (key: string, val: string | number | undefined) => {
       if (val !== undefined && val !== null && val !== '') params.set(key, String(val))
     }
-
+  
     add('typeId',      filters.typeId)
     add('modelId',     filters.modelId)
     add('processName', filters.processName)
@@ -220,12 +211,15 @@ export default function InlinePage() {
     add('endDate',     filters.endDate)
     add('shift',       filters.shift)
     if (isReal) params.set('isReal', 'true')
-
+  
     const newUrl = params.toString() ? `${pathname}?${params.toString()}` : pathname
-    // replace (not push) so the browser back button is not polluted
-    router.replace(newUrl, { scroll: false })
+    
+    // ✅ เช็คก่อนว่า URL เปลี่ยนจริงไหม ถ้าเหมือนเดิมไม่ต้อง replace
+    const currentUrl = `${pathname}${window.location.search}`
+    if (newUrl !== currentUrl) {
+      router.replace(newUrl, { scroll: false })
+    }
   }, [filters, isReal, ready]) // eslint-disable-line react-hooks/exhaustive-deps
-
   // ── Load type list once ready ─────────────────────────────────────────────
   useEffect(() => {
     if (!ready) return
@@ -280,6 +274,8 @@ export default function InlinePage() {
   // filter values were read from the URL on mount.
   useEffect(() => {
     if (!ready || !filters.typeId || types.length === 0) return
+    if (didRehydrate.current) return 
+  didRehydrate.current = true    
 
     async function rehydrate() {
       try {
@@ -366,6 +362,8 @@ export default function InlinePage() {
 
   const handleClear = useCallback(() => {
     abortRef.current?.abort()
+    didRehydrate.current = false  // ← เพิ่มบรรทัดนี้
+    didAutoApply.current = false
     setFilters({})
     setSpec(null); setRawData([])
     setModels([]); setProcesses([]); setParameters([]); setMachines([]); setShifts([])
