@@ -13,7 +13,7 @@ const inlineRoutes = require('./routes/inline')
 
 const startupStart = Date.now()
 const app = express()
-const PORT = process.env.PORT || 3001
+const PORT = process.env.PORT
 
 // const ALLOWED_ORIGINS =
 //   process.env.NODE_ENV === 'production'
@@ -27,8 +27,8 @@ app.use(helmet({
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", '', 'https:'],
-      connectSrc: ["'self'", "http://localhost:5002", "http://localhost:3001"],
+      imgSrc: ["'self'", "data:", "https:"],
+      connectSrc: ["'self'", "http://localhost:5002"], 
       fontSrc: ["'self'"],
       objectSrc: ["'none'"],
       mediaSrc: ["'self'"],
@@ -39,6 +39,7 @@ app.use(helmet({
   crossOriginOpenerPolicy: false,
   hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
 }))
+
 // Rate Limit
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

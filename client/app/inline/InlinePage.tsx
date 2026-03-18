@@ -217,7 +217,7 @@ export default function InlinePage() {
     // ✅ เช็คก่อนว่า URL เปลี่ยนจริงไหม ถ้าเหมือนเดิมไม่ต้อง replace
     const currentUrl = `${pathname}${window.location.search}`
     if (newUrl !== currentUrl) {
-      router.replace(newUrl, { scroll: false })
+     window.history.replaceState(null, '', newUrl)
     }
   }, [filters, isReal, ready]) // eslint-disable-line react-hooks/exhaustive-deps
   // ── Load type list once ready ─────────────────────────────────────────────
