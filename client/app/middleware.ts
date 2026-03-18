@@ -16,14 +16,15 @@ export async function middleware(request: NextRequest) {
 
   const isProtected = PROTECTED_PATHS.some((p) => pathname.startsWith(p))
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p))
+  const isRoot = pathname === '/'
 
   //  อ่าน Token จาก cookie
   const token = request.cookies.get('spc_token')?.value
 
-  //  กรณีที่ 1: จะเข้าหน้า Protected แต่ไม่มี Token
-  if (isProtected && !token) {
+  //  กรณีที่ 1: จะเข้าหน้า Protected หรือ root แต่ไม่มี Token
+  if ((isProtected || isRoot) && !token) {
     const loginUrl = new URL('/login', request.url)
-    loginUrl.searchParams.set('redirect', pathname)
+    if (isProtected) loginUrl.searchParams.set('redirect', pathname)
     return NextResponse.redirect(loginUrl)
   }
 
@@ -33,16 +34,23 @@ export async function middleware(request: NextRequest) {
       //  Verify Token ว่าของแท้และยังไม่หมดอายุใช่ไหม?
       await jwtVerify(token, SECRET_KEY)
 
-      // ถ้าบัตรแท้ และพยายามเข้าหน้า /login ให้เด้งไป /menu เลย
-      if (isPublic) {
+      // ถ้าบัตรแท้ และพยายามเข้าหน้า /login หรือ / ให้เด้งไป /menu เลย
+      if (isPublic || isRoot) {
         return NextResponse.redirect(new URL('/menu', request.url))
       }
+
+      // สำหรับ protected pages — เพิ่ม no-cache headers ป้องกัน browser cache หน้าเก่า
+      const response = NextResponse.next()
+      response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+      response.headers.set('Pragma', 'no-cache')
+      response.headers.set('Expires', '0')
+      return response
     } catch (error) {
       //  บัตรปลอม, ถูกดัดแปลง หรือ หมดอายุ!
       console.error('[Middleware] Invalid or expired token')
       
-      // ถ้าพยายามเข้าหน้า Protected ด้วยบัตรปลอม ให้เตะกลับไป Login พร้อมลบคุกกี้ทิ้งซะ!
-      if (isProtected) {
+      // ลบคุกกี้ทิ้ง แล้วเตะกลับไป Login
+      if (isProtected || isRoot) {
         const loginUrl = new URL('/login', request.url)
         const response = NextResponse.redirect(loginUrl)
         response.cookies.delete('spc_token') // ทำลายคุกกี้ทิ้ง
@@ -56,5 +64,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/menu/:path*', '/inline/:path*', '/offline/:path*', '/login'],
+  matcher: ['/', '/menu/:path*', '/inline/:path*', '/offline/:path*', '/login'],
 }

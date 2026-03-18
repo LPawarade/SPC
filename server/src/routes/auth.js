@@ -133,7 +133,7 @@ router.post('/login', loginLimiter, async (req, res) => {
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
       maxAge: 8 * 60 * 60 * 1000,
-      path: '/api',
+      path: '/',
     })
 
     // ── Step 6: Return Response ──
@@ -166,7 +166,7 @@ router.post('/logout', (req, res) => {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'strict',
-    path: '/api',
+    path: '/',
   })
 
   return res.json({ 

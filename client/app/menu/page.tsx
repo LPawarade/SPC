@@ -40,14 +40,81 @@ export default function MenuPage() {
   const [user, setUser] = useState<string>('')
   const [ready, setReady] = useState(false)
 
+  // ── Auth verification: ตรวจสอบ token ผ่าน API แทน sessionStorage ──
   useEffect(() => {
-    const storedRole = sessionStorage.getItem('spc_role') ?? ''
-    const storedUser = sessionStorage.getItem('spc_user') ?? ''
-    if (!storedRole) { router.replace('/login'); return }
-    setRole(storedRole)
-    setUser(storedUser)
-    setReady(true)
+    let cancelled = false
+
+    async function verifyAuth() {
+      try {
+        const res = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/api/auth/me`,
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${decodeURIComponent(
+                document.cookie.match(/(?:^|; )spc_token=([^;]*)/)?.[ 1] ?? ''
+              )}`,
+            },
+          }
+        )
+
+        if (!res.ok || cancelled) {
+          if (!cancelled) {
+            clearCookie('spc_token')
+            sessionStorage.clear()
+            router.replace('/login')
+          }
+          return
+        }
+
+        const data = await res.json()
+        if (!data.success || !data.user) {
+          if (!cancelled) {
+            clearCookie('spc_token')
+            sessionStorage.clear()
+            router.replace('/login')
+          }
+          return
+        }
+
+        if (!cancelled) {
+          setRole(data.user.role ?? '')
+          setUser(data.user.username ?? '')
+          // sync sessionStorage สำหรับ sub-pages ที่ยังใช้อยู่
+          sessionStorage.setItem('spc_role', data.user.role ?? '')
+          sessionStorage.setItem('spc_user', data.user.username ?? '')
+          setReady(true)
+        }
+      } catch {
+        if (!cancelled) {
+          clearCookie('spc_token')
+          sessionStorage.clear()
+          router.replace('/login')
+        }
+      }
+    }
+
+    verifyAuth()
+    return () => { cancelled = true }
   }, [router])
+
+  // ── Back button guard: ดัก browser back ไม่ให้กลับไป login ──
+  useEffect(() => {
+    if (!ready) return
+
+    // Push หลาย entries เพื่อสร้าง buffer ป้องกัน back ออกจาก web
+    for (let i = 0; i < 10; i++) {
+      window.history.pushState({ spcGuard: true }, '', window.location.href)
+    }
+
+    function handlePopState() {
+      // เมื่อ user กด back, push state กลับมาทันที → ทำให้ยังอยู่หน้าเดิม
+      window.history.pushState({ spcGuard: true }, '', window.location.href)
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [ready])
 
   if (!ready) return null
 

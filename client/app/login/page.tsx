@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Eye, EyeOff } from 'lucide-react'
 import ThemeToggle from '../components/ThemeToggle'
@@ -20,6 +20,35 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [checking, setChecking] = useState(true)
+
+  // ── ตรวจสอบว่า login อยู่แล้วหรือไม่ (ป้องกันกด back กลับมา) ──
+  useEffect(() => {
+    async function checkExistingAuth() {
+      try {
+        const tokenMatch = document.cookie.match(/(?:^|; )spc_token=([^;]*)/)
+        if (!tokenMatch) { setChecking(false); return }
+
+        const res = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/api/auth/me`,
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${decodeURIComponent(tokenMatch[1])}`,
+            },
+          }
+        )
+        const data = await res.json()
+        if (res.ok && data.success) {
+          // ยังมี token ที่ valid → ส่งไป menu เลย ไม่ให้อยู่หน้า login
+          router.replace('/menu')
+          return
+        }
+      } catch { /* token ไม่ valid, แสดง login ตามปกติ */ }
+      setChecking(false)
+    }
+    checkExistingAuth()
+  }, [router])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -47,13 +76,16 @@ export default function LoginPage() {
       sessionStorage.setItem('spc_role', data.user.role)
       sessionStorage.setItem('spc_user', data.user.username)
 
-      router.push('/menu')
+      router.replace('/menu')
     } catch {
       setError('Cannot connect to server. Please try again.')
     } finally {
       setLoading(false)
     }
   }
+
+  // ขณะเช็ค auth อยู่ ไม่แสดงหน้า login (ป้องกัน flash)
+  if (checking) return null
 
   return (
     <div className={styles.root}>
