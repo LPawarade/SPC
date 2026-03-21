@@ -1,0 +1,39 @@
+{
+    "backendPort": 5002,
+    "db": {
+        "server": "YOUR_DB_SERVER",
+        "port": 1433,
+        "user": "YOUR_DB_USER",
+        "password": "YOUR_DB_PASSWORD",
+        "masterName": "FDB_Master",
+        "qcName": "FDB_QC",
+        "encrypt": false,
+        "trustCert": true,
+        "pool": {
+            "max": 10,
+            "min": 0,
+            "idleTimeoutMillis": 30000,
+            "acquireTimeoutMillis": 15000
+        },
+        "requestTimeout": 15000
+    },
+    "jwt": {
+        "secret": "YOUR_JWT_SECRET",
+        "expiresIn": "8h"
+    },
+    "users": {
+        "admin": {
+            "username": "admin",
+            "password": "YOUR_ADMIN_PASSWORD",
+            "role": "admin",
+            "displayName": "Administrator"
+        },
+        "prod": {
+            "username": "prod",
+            "password": "YOUR_PROD_PASSWORD",
+            "role": "prod",
+            "displayName": "Production User 1"
+        }
+    },
+    "timezone": "Asia/Bangkok"
+}

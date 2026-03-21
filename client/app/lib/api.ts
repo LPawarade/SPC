@@ -5,8 +5,9 @@ import type {
   TypeOption, ModelOption, ProcessOption, ParameterOption, MachineOption,
   InlineSpec, RawDataPoint,
 } from './spcTypes'
+import config from '@/config'
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
+const BASE_URL = config.apiServer
 
 // ทำไมต้องเช็ค typeof document === 'undefined'?
 // เหตุผล: ใน Framework อย่าง Next.js โค้ดนี้อาจถูกรันฝั่ง Server (SSR) ซึ่งไม่มี object `document` (มีเฉพาะใน Browser)

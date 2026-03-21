@@ -286,6 +286,36 @@
 [data-theme='dark'] .deleteBtn:hover:not(:disabled) { background: #dc2626; border-color: #dc2626; color: #fff; }
 [data-theme='dark'] .deleteBtnConfirm     { background: #dc2626 !important; border-color: #dc2626 !important; color: #fff !important; }
 
+
+.cancelBtn {
+  height: 24px;
+  padding: 0 10px;
+  background: var(--surface-0);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xs);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-500);
+  cursor: pointer;
+  transition: all var(--dur-fast) var(--ease-out);
+}
+.cancelBtn:hover { 
+  background: var(--surface-2); 
+  border-color: var(--text-400); 
+  color: var(--text-700); 
+}
+[data-theme='dark'] .cancelBtn { 
+  background: var(--surface-1); 
+  border-color: rgba(255,255,255,.20); 
+  color: var(--text-400); 
+}
+[data-theme='dark'] .cancelBtn:hover { 
+  background: var(--surface-2); 
+  border-color: rgba(255,255,255,.40);
+  color: var(--text-600); 
+}
+
 /* FIX: Actions cell — td stays as table-cell (no display:flex on td).
    Flex goes on an inner .tdActionsInner span so the <tr> bg stripe is unbroken. */
 .tdActions {

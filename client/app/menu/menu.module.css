@@ -1,6 +1,6 @@
 ﻿/* ============================================
-   MENU MODULE â€” SPC System
-   à¹ƒà¸Šà¹‰ CSS variables à¸ˆà¸²à¸ globals.css à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”
+   MENU MODULE – SPC System
+   ใช้ CSS variables จาก globals.css ทั้งหมด
    ============================================ */
 
    .root {
@@ -24,7 +24,7 @@
     pointer-events: none;
   }
   
-  /* â”€â”€ Top Bar â”€â”€ */
+  /* ── Top Bar ── */
   .topBar {
     display: flex;
     align-items: center;
@@ -131,7 +131,7 @@
     background: var(--text-primary);
   }
   
-  /* â”€â”€ Main â”€â”€ */
+  /* ── Main ── */
   .main {
     flex: 1;
     display: flex;
@@ -143,7 +143,7 @@
     z-index: 1;
   }
   
-  /* â”€â”€ Cards â”€â”€ */
+  /* ── Cards ── */
   .cardGrid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -191,9 +191,10 @@
   }
   
   .card_inline:hover::before { background: var(--accent); }
-  .card_offline:hover::before { background: var(--success); }
+  /* เดิม: .card_offline:hover::before { background: var(--success); } */
+  /* ปิดออก เพราะ offline disabled แล้ว hover ไม่เกิด */
   
-  /* Icon */
+  /* ── Icon ── */
   .iconWrap {
     width: 48px;
     height: 48px;
@@ -217,7 +218,6 @@
     color: var(--success);
   }
   
-  
   .cardTitle {
     font-size: 1.25rem;
     font-weight: 600;
@@ -228,7 +228,7 @@
     transition: color 0.35s;
   }
   
-  /* Arrow */
+  /* ── Arrow ── */
   .arrowWrap {
     margin-top: auto;
     display: flex;
@@ -255,9 +255,38 @@
     transform: translateX(2px);
   }
   
-  /* â”€â”€ Responsive â”€â”€ */
+  /* ── Coming Soon badge (เพิ่มใหม่) ── */
+  /* เดิม: ไม่มี — แสดง → ทุก card */
+  .comingSoon {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px 10px;
+    opacity: 0.7;
+  }
+  
+  /* ── Card Disabled (เพิ่มใหม่) ── */
+  /* เดิม: ไม่มี — card ทุกใบกดได้ */
+ /* เดิม: ไม่มี */
+.cardDisabled {
+  opacity: 0.35 !important;  /* !important กัน browser override บน disabled button */
+  cursor: not-allowed;
+  pointer-events: none;
+  filter: grayscale(0.5);
+}
+
+/* disabled button ใน browser จะ override opacity เอง — ต้อง reset ก่อน */
+.cardDisabled:disabled {
+  opacity: 0.35 !important;
+}
+  
+  /* ── Responsive ── */
   @media (max-width: 600px) {
     .cardGrid { grid-template-columns: 1fr; }
-    .topBar { padding: 14px 20px; }
-    .main { padding: 40px 20px; }
+    .topBar   { padding: 14px 20px; }
+    .main     { padding: 40px 20px; }
   }

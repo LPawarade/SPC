@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Eye, EyeOff } from 'lucide-react'
 import ThemeToggle from '../components/ThemeToggle'
 import styles from './login.module.css'
+import config from '@/config'
 
 // ── Cookie helper ──────────────────────────────────────────────
 function setCookie(name: string, value: string, hours = 8) {
@@ -30,7 +31,7 @@ export default function LoginPage() {
         if (!tokenMatch) { setChecking(false); return }
 
         const res = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/api/auth/me`,
+         `${config.apiServer}/api/auth/me`,
           {
             headers: {
               'Content-Type': 'application/json',
@@ -57,7 +58,7 @@ export default function LoginPage() {
 
     try {
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/api/auth/login`,
+        `${config.apiServer}/api/auth/login`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

@@ -31,7 +31,7 @@ export default function ThemeToggle() {
     >
       <span className={styles.track}>
         <span className={styles.thumb}>
-          {isMounted && (theme === 'dark'
+          {isMounted && (theme === 'light'
             ? <Moon size={12} strokeWidth={2} />
             : <Sun size={12} strokeWidth={2} />
           )}

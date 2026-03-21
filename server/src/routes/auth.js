@@ -5,18 +5,18 @@ const jwt = require('jsonwebtoken')
 const rateLimit = require('express-rate-limit')
 const { z } = require('zod')
 
-//ป้องกัน Brute Force Attack
-const loginLimiter = rateLimit({
-  windowMs: 5 * 60 * 1000,
-  max: 5,
-  message: { 
-    success: false, 
-    message: 'Too many login attempts. Please try again after 5 minutes.' 
-  },
-  standardHeaders: true,
-  legacyHeaders: false,
-  validate: false,  
-})
+//ป้องกัน Brute Force Attack (disabled)
+// const loginLimiter = rateLimit({
+//   windowMs: 5 * 60 * 1000,
+//   max: 5,
+//   message: { 
+//     success: false, 
+//     message: 'Too many login attempts. Please try again after 5 minutes.' 
+//   },
+//   standardHeaders: true,
+//   legacyHeaders: false,
+//   validate: false,  
+// })
 
 
 // INPUT VALIDATION SCHEMA (Zod)
@@ -32,38 +32,39 @@ const loginSchema = z.object({
     .max(128, 'Password must not exceed 128 characters'),
 })
 
+// อ่าน config ส่วน auth จาก config.json
+const { jwt: jwtConfig, users, timezone } = require('../../../config')
+
 // JWT CONFIGURATION
 const JWT_CONFIG = {
-  secret: process.env.JWT_SECRET,
-  expiresIn: '8h',
+  secret: jwtConfig.secret,
+  expiresIn: jwtConfig.expiresIn || '8h',
   issuer: 'spc-system',
   audience: 'spc-client',
 }
 
+// USER CREDENTIALS (จาก config / users)
+const ADMIN_USERNAME = users?.admin?.username || 'admin'
+const ADMIN_PASSWORD = users?.admin?.password || 'admin'
+const ADMIN_ROLE = users?.admin?.role || 'admin'
+const ADMIN_DISPLAY_NAME = users?.admin?.displayName || 'Administrator'
 
-//ENV-BASED USER CREDENTIALS
-// สำหรับ production จริง ควรใช้ Database + bcrypt
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin'
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin'
-const ADMIN_ROLE = process.env.ADMIN_ROLE || 'admin'
-const ADMIN_DISPLAY_NAME = process.env.ADMIN_DISPLAY_NAME || 'Administrator'
-
-const PROD_USERNAME = process.env.PROD_USERNAME || 'prod'
-const PROD_PASSWORD = process.env.PROD_PASSWORD || 'prod'
-const PROD_ROLE = process.env.PROD_ROLE || 'prod'
-const PROD_DISPLAY_NAME = process.env.PROD_DISPLAY_NAME || 'Production User 1'
+const PROD_USERNAME = users?.prod?.username || 'prod'
+const PROD_PASSWORD = users?.prod?.password || 'prod'
+const PROD_ROLE = users?.prod?.role || 'prod'
+const PROD_DISPLAY_NAME = users?.prod?.displayName || 'Production User 1'
 
 
 // HELPER FUNCTIONS
 function generateToken(user) {
   return jwt.sign(
-    { 
-      userId: user.id, 
+    {
+      userId: user.id,
       username: user.username,
-      role: user.role 
+      role: user.role
     },
     JWT_CONFIG.secret,
-    { 
+    {
       expiresIn: JWT_CONFIG.expiresIn,
       issuer: JWT_CONFIG.issuer,
       audience: JWT_CONFIG.audience,
@@ -82,7 +83,7 @@ function validateCredentials(username, password) {
       displayName: ADMIN_DISPLAY_NAME,
     }
   }
-  
+
   // เช็ค Production User
   if (username === PROD_USERNAME && password === PROD_PASSWORD) {
     return {
@@ -92,7 +93,7 @@ function validateCredentials(username, password) {
       displayName: PROD_DISPLAY_NAME,
     }
   }
-  
+
   return null
 }
 
@@ -102,7 +103,7 @@ function validateCredentials(username, password) {
 /**
  * POST /api/auth/login
  */
-router.post('/login', loginLimiter, async (req, res) => {
+router.post('/login', async (req, res) => {
   // ── Step 1: Validate Input ──
   const validation = loginSchema.safeParse(req.body)
   if (!validation.success) {
@@ -169,9 +170,9 @@ router.post('/logout', (req, res) => {
     path: '/',
   })
 
-  return res.json({ 
-    success: true, 
-    message: 'Logged out successfully.' 
+  return res.json({
+    success: true,
+    message: 'Logged out successfully.'
   })
 })
 

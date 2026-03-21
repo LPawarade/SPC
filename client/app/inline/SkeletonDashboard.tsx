@@ -1,124 +1,244 @@
 // ============================================================
-// SkeletonDashboard.tsx — SPC System / Inline Dashboard
-// Skeleton UI แสดงโครงสร้าง dashboard ก่อนข้อมูลโหลดเสร็จ
+// SkeletonDashboard.tsx — SPC System
 // ============================================================
 
 import specStyles     from './styles/spec.module.css'
 import chartStyles    from './styles/chart.module.css'
 import skeletonStyles from './styles/skeleton.module.css'
 
-// ── Spec + KPI skeleton ───────────────────────────────────────────────────
+interface SkeletonChartProps {
+  mode?: 'xbar' | 'r'
+}
+
+function SkeletonChart({ mode = 'xbar' }: SkeletonChartProps) {
+  const VW    = 1200
+  const VH    = 360
+  const mTop  = 16
+  const mBot  = 80
+  const mLeft = 48
+  const mRight= 56
+  const cW    = VW - mLeft - mRight
+  const cH    = VH - mTop - mBot
+
+  const yCount = 5
+  const yYs    = Array.from({ length: yCount }, (_, i) =>
+    mTop + (cH / (yCount - 1)) * i
+  )
+  const yWidths = [36, 42, 38, 44, 36]
+
+  const xCount  = 16
+  const xWidths = Array.from({ length: xCount }, (_, i) =>
+    i % 3 === 0 ? 52 : i % 3 === 1 ? 44 : 48
+  )
+
+  type RefLine = { pct: number; color: string; dash?: string; w?: number }
+  const refLines: RefLine[] = mode === 'xbar' ? [
+    { pct: 0.08, color: 'rgba(220,38,38,0.55)',  dash: '7 4', w: 1.5 }, // USL
+    { pct: 0.27, color: 'rgba(217,119,6,0.55)',  dash: '5 3', w: 1.2 }, // UCL
+    // { pct: 0.50, color: 'rgba(26,86,219,0.45)',              w: 1.5 }, // CL — สีเดิม: น้ำเงิน
+    { pct: 0.50, color: 'rgba(22,163,74,0.55)',              w: 1.5 }, // CL — เขียว (#16a34a)
+    { pct: 0.73, color: 'rgba(217,119,6,0.55)',  dash: '5 3', w: 1.2 }, // LCL
+    { pct: 0.92, color: 'rgba(220,38,38,0.55)',  dash: '7 4', w: 1.5 }, // LSL
+  ] : [
+    { pct: 0.22, color: 'rgba(217,119,6,0.55)',  dash: '5 3', w: 1.5 }, // R_UCL
+    { pct: 0.58, color: 'rgba(26,86,219,0.45)',              w: 1.5 }, // R_CL — น้ำเงิน (ไม่เปลี่ยน)
+  ]
+
+  return (
+    <svg
+      viewBox={`0 0 ${VW} ${VH}`}
+      width="100%"
+      height="100%"
+      preserveAspectRatio="none"
+      style={{ display: 'block', position: 'absolute', inset: 0 }}
+    >
+      <defs>
+        <linearGradient id="skShimmer" x1="0" y1="0" x2={VW} y2="0"
+          gradientUnits="userSpaceOnUse">
+          <stop offset="0%"  stopColor="rgba(0,0,0,0.08)" />
+          <stop offset="45%" stopColor="rgba(0,0,0,0.03)" />
+          <stop offset="90%" stopColor="rgba(0,0,0,0.08)" />
+        </linearGradient>
+      </defs>
+
+      {yYs.map((y, i) => (
+        <line key={`g${i}`}
+          x1={mLeft} x2={mLeft + cW}
+          y1={y} y2={y}
+          stroke="rgba(0,0,0,0.055)"
+          strokeWidth={1}
+        />
+      ))}
+
+      {refLines.map((r, i) => {
+        const y = mTop + cH * r.pct
+        return (
+          <line key={`ref${i}`}
+            x1={mLeft} x2={mLeft + cW}
+            y1={y} y2={y}
+            stroke={r.color}
+            strokeWidth={r.w ?? 1.2}
+            strokeDasharray={r.dash}
+          />
+        )
+      })}
+
+      <line
+        x1={mLeft} x2={mLeft}
+        y1={mTop}  y2={mTop + cH}
+        stroke="rgba(0,0,0,0.10)"
+        strokeWidth={1}
+        strokeOpacity={0.4}
+      />
+
+      <line
+        x1={mLeft} x2={mLeft + cW}
+        y1={mTop + cH} y2={mTop + cH}
+        stroke="rgba(0,0,0,0.10)"
+        strokeWidth={1}
+        strokeOpacity={0.4}
+      />
+
+      {yYs.map((y, i) => (
+        <rect key={`yt${i}`}
+          x={2} y={y - 5}
+          width={yWidths[i] ?? 36} height={9}
+          rx={3}
+          fill="url(#skShimmer)"
+        />
+      ))}
+
+      {Array.from({ length: xCount }, (_, i) => {
+        const cx = mLeft + (cW / (xCount - 1)) * i
+        const cy = mTop + cH + 10
+        return (
+          <g key={`xt${i}`} transform={`translate(${cx + 4}, ${cy}) rotate(40)`}>
+            <rect
+              x={0} y={0}
+              width={xWidths[i]} height={9}
+              rx={3}
+              fill="url(#skShimmer)"
+            />
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+// ── SkeletonSpecSection ───────────────────────────────────────
 export function SkeletonSpecSection() {
   const s = skeletonStyles
   const c = specStyles
+  const LABELS = ['UCL', 'CL', 'LCL', 'MAX', 'AVG', 'MIN']
+
   return (
     <section className={c.specSection}>
-      {/* Main spec card */}
       <div className={`${c.specCard} ${s.specCardSkeleton}`}>
-        <div className={s.skeletonHeader}>
-          <div className={`${s.skeletonBlock} ${s.skeletonTitle}`} />
-          <div className={`${s.skeletonBlock} ${s.skeletonMeta}`} />
+        <div className={c.specCardHeader}>
+          <div className={`${s.skBlock} ${s.skTitle}`} />
         </div>
-        <div className={s.skeletonProcessGroup}>
-          <div className={`${s.skeletonBlock} ${s.skeletonProcessName}`} />
-          <div className={`${s.skeletonBlock} ${s.skeletonMachineName}`} />
+        <div className={c.specCardProcess}>
+          <div className={`${s.skBlock} ${s.skProcessName}`} />
+          <div className={`${s.skBlock} ${s.skMachine}`} />
         </div>
-        <div className={s.skeletonLimitsTable}>
-          {[0, 1, 2].map(i => (
-            <div key={i} className={s.skeletonLimitsRow}>
-              <div className={s.skeletonCell}>
-                <div className={`${s.skeletonBlock} ${s.skeletonCellLabel}`} />
-                <div className={`${s.skeletonBlock} ${s.skeletonCellValue}`} />
-              </div>
-              <div className={s.skeletonDivider} />
-              <div className={s.skeletonCell}>
-                <div className={`${s.skeletonBlock} ${s.skeletonCellLabel}`} />
-                <div className={`${s.skeletonBlock} ${s.skeletonCellValue}`} />
-              </div>
+        <div className={c.specLimitsTable}>
+          {LABELS.map(label => (
+            <div key={label} className={c.specCell}>
+              <span className={c.specCellLabel} style={{ opacity: 0.22 }}>{label}</span>
+              <div className={`${s.skBlock} ${s.skCellValue}`} />
             </div>
           ))}
         </div>
+        <div className={c.specCardFooter}>
+          <div className={`${s.skBlock} ${s.skFooter}`} />
+        </div>
       </div>
 
-      {/* KPI cards */}
       <div className={c.specCardSide}>
-        {[0, 1].map(i => (
-          <div key={i} className={`${c.specCard} ${c.specCardKpi} ${s.specCardSkeleton}`}>
-            <div className={`${s.skeletonBlock} ${s.skeletonKpiLabel}`} />
-            <div className={`${s.skeletonBlock} ${s.skeletonKpiValue}`} />
-            <div className={`${s.skeletonBlock} ${s.skeletonKpiSub}`} />
-          </div>
-        ))}
+        <div className={`${c.specCard} ${c.specCardKpi} ${s.specCardSkeleton}`}>
+          <span className={c.kpiLabel} style={{ opacity: 0.22 }}>Cpk Index</span>
+          <div className={`${s.skBlock} ${s.skKpiValue}`} />
+          <div className={`${s.skBlock} ${s.skKpiSub}`} />
+        </div>
+        <div className={`${c.specCard} ${c.specCardKpi} ${s.specCardSkeleton}`}>
+          <span className={c.kpiLabel} style={{ opacity: 0.22 }}>X̄ Average</span>
+          <div className={`${s.skBlock} ${s.skKpiValue}`} />
+          <div className={`${s.skBlock} ${s.skKpiSub}`} />
+        </div>
       </div>
     </section>
   )
 }
 
-// ── Chart cards skeleton ──────────────────────────────────────────────────
-// FIX: SVG <polyline> points ต้องเป็นตัวเลข absolute เท่านั้น
-// ไม่รองรับ % — ใช้ viewBox="0 0 1000 300" แล้วใช้ตัวเลขภายใน viewBox แทน
+// ── SkeletonChartSection ──────────────────────────────────────
 export function SkeletonChartSection() {
   const s = skeletonStyles
   const c = chartStyles
+
+  const xbarLegend = [
+    { label: 'USL / LSL', color: 'rgba(220,38,38,0.50)', dashed: true  },
+    { label: 'UCL / LCL', color: 'rgba(217,119,6,0.50)', dashed: true  },
+    // { label: 'CL', color: 'rgba(26,86,219,0.45)', dashed: false }, // สีเดิม: น้ำเงิน
+    { label: 'CL',        color: 'rgba(22,163,74,0.50)', dashed: false }, // เขียว (#16a34a)
+  ]
+  const rLegend = [
+    { label: 'R-UCL', color: 'rgba(217,119,6,0.50)', dashed: true  },
+    { label: 'R-CL',  color: 'rgba(26,86,219,0.45)', dashed: false }, // น้ำเงิน (ไม่เปลี่ยน)
+  ]
+
+  function LegendItems({ items }: { items: typeof xbarLegend }) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+        {items.map((item, i) => (
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{
+              display: 'inline-block', width: 24, height: 0, flexShrink: 0,
+              borderTop: `${item.dashed ? '1.5px dashed' : '2px solid'} ${item.color}`,
+            }} />
+            <span style={{
+              fontSize: 10, fontFamily: 'var(--font-mono)', fontWeight: 600,
+              color: 'var(--text-400)', opacity: 0.5, whiteSpace: 'nowrap',
+            }}>{item.label}</span>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
   return (
     <section className={c.chartSection}>
-      {[0, 1].map(i => (
-        <div key={i} className={`${c.chartCard} ${s.specCardSkeleton}`}>
-          {/* Header */}
-          <div className={c.chartHeader}>
-            <div className={`${s.skeletonBlock} ${s.skeletonChartTitle}`} />
-            <div className={s.skeletonLegendGroup}>
-              {[0, 1, 2, 3].map(j => (
-                <div key={j} className={s.skeletonLegendItem}>
-                  <div className={`${s.skeletonBlock} ${s.skeletonLegendLine}`} />
-                  <div className={`${s.skeletonBlock} ${s.skeletonLegendText}`} />
-                </div>
-              ))}
-            </div>
-          </div>
+      <div className={`${c.chartSectionToolbar} ${s.specCardSkeleton}`}>
+        <div className={c.chartSectionMeta}>
+          <div className={`${s.skBlock} ${s.skChartToolbarTitle}`} />
+          <div className={`${s.skBlock} ${s.skChartToolbarSub}`} />
+        </div>
+        <div className={`${s.skBlock} ${s.skExportBtn}`} />
+      </div>
 
-          {/* Chart area — fake reference lines + fake data line
-              viewBox="0 0 1000 300" → ใช้ตัวเลขสัมบูรณ์ภายใน viewBox
-              preserveAspectRatio="none" → ยืด/หดตาม container */}
-          <div className={`${c.chartWrap} ${s.skeletonChartArea}`}>
-            <svg
-              viewBox="0 0 1000 300"
-              preserveAspectRatio="none"
-              width="100%"
-              height="100%"
-            >
-              {/* UCL dashed line */}
-              <line
-                x1="0" y1="90" x2="1000" y2="90"
-                stroke="var(--border)"
-                strokeDasharray="8 5"
-                strokeWidth="1.5"
-              />
-              {/* CL solid line */}
-              <line
-                x1="0" y1="150" x2="1000" y2="150"
-                stroke="var(--border)"
-                strokeWidth="2"
-              />
-              {/* LCL dashed line */}
-              <line
-                x1="0" y1="210" x2="1000" y2="210"
-                stroke="var(--border)"
-                strokeDasharray="8 5"
-                strokeWidth="1.5"
-              />
-              {/* Fake data polyline — absolute coordinates inside viewBox */}
-              <polyline
-                points="0,195 100,165 200,150 300,174 400,135 500,156 600,144 700,165 800,141 900,159 1000,150"
-                fill="none"
-                stroke="var(--border-strong)"
-                strokeWidth="2"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
+      <div className={`${c.chartCard} ${s.specCardSkeleton}`}>
+        <div className={c.chartHeader}>
+          <h3 className={c.chartTitle} style={{ opacity: 0.28 }}>X-Bar Chart</h3>
+          <div className={c.chartLegend}>
+            <LegendItems items={xbarLegend} />
           </div>
         </div>
-      ))}
+        <div className={c.chartWrap} style={{ position: 'relative' }}>
+          <SkeletonChart mode="xbar" />
+        </div>
+      </div>
+
+      <div className={`${c.chartCard} ${s.specCardSkeleton}`}>
+        <div className={c.chartHeader}>
+          <h3 className={c.chartTitle} style={{ opacity: 0.28 }}>R-Chart</h3>
+          <div className={c.chartLegend}>
+            <LegendItems items={rLegend} />
+          </div>
+        </div>
+        <div className={c.chartWrap} style={{ position: 'relative' }}>
+          <SkeletonChart mode="r" />
+        </div>
+      </div>
     </section>
   )
 }

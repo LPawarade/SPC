@@ -5,3 +5,4 @@ node_modules/
 **/dist/
 client/.next/
 *.log
+config.json

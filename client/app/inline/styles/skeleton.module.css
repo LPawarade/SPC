@@ -1,52 +1,123 @@
-/* skeleton.module.css */
+/* ============================================================
+   skeleton.module.css — SPC System
+   Skeleton ที่มีโครงสร้างเหมือนของจริงเป๊ะ — แค่จางๆ ไม่มีข้อมูล
+   ============================================================ */
 
-@keyframes shimmer {
-  0%   { background-position: -300% 0; }
-  100% { background-position:  300% 0; }
-}
-
-/* Light */
-.skeletonBlock {
-  border-radius: var(--r-sm);
-  background: linear-gradient(105deg,
-    var(--surface-2)   0%,
-    var(--surface-1)  35%,
-    var(--border-subtle) 50%,
-    var(--surface-1)  65%,
-    var(--surface-2)  100%
-  );
-  background-size: 300% 100%;
-  animation: shimmer 1.8s ease-in-out infinite;
-}
-
-.specCardSkeleton { pointer-events: none; }
-
-.skeletonHeader { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
-.skeletonTitle  { width: 90px;  height: 9px; }
-.skeletonMeta   { width: 55px;  height: 9px; }
-
-.skeletonProcessGroup { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
-.skeletonProcessName  { width: 180px; height: 15px; border-radius: var(--r-sm); }
-.skeletonMachineName  { width: 110px; height: 10px; }
-
-.skeletonLimitsTable { border: 1px solid var(--border-subtle); border-radius: var(--r-md); overflow: hidden; }
-
-.skeletonLimitsRow { display: grid; grid-template-columns: 1fr 1px 1fr; border-bottom: 1px solid var(--border-subtle); }
-.skeletonLimitsRow:last-child { border-bottom: none; }
-
-.skeletonCell  { padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
-.skeletonDivider   { background: var(--border-subtle); width: 1px; }
-.skeletonCellLabel { width: 28px; height: 8px; }
-.skeletonCellValue { width: 60px; height: 14px; border-radius: var(--r-xs); }
-
-.skeletonKpiLabel { width: 44px; height: 8px;  margin-bottom: 6px; }
-.skeletonKpiValue { width: 72px; height: 30px; border-radius: var(--r-sm); margin-bottom: 8px; }
-.skeletonKpiSub   { width: 56px; height: 8px; }
-
-.skeletonChartTitle  { width: 110px; height: 12px; border-radius: var(--r-xs); }
-.skeletonLegendGroup { display: flex; gap: 14px; align-items: center; }
-.skeletonLegendItem  { display: flex; align-items: center; gap: 5px; }
-.skeletonLegendLine  { width: 20px; height: 2px; border-radius: 1px; }
-.skeletonLegendText  { width: 44px; height: 9px; }
-
-.skeletonChartArea { background: var(--surface-2); border-radius: var(--r-sm); opacity: .6; }
+   @keyframes shimmer {
+    0%   { background-position: -200% 0; }
+    100% { background-position:  200% 0; }
+  }
+  
+  @keyframes shimmerSlow {
+    0%   { background-position: -200% 0; }
+    100% { background-position:  200% 0; }
+  }
+  
+  /* ── Base shimmer block ── */
+  .skBlock {
+    border-radius: 4px;
+    background: linear-gradient(
+      90deg,
+      var(--border-subtle, rgba(0,0,0,0.07))  0%,
+      var(--bg-subtle,     rgba(0,0,0,0.03)) 45%,
+      var(--border-subtle, rgba(0,0,0,0.07)) 90%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.8s ease-in-out infinite;
+    will-change: background-position;
+  }
+  
+  /* stagger ตาม index */
+  .skBlock:nth-child(1) { animation-delay: 0ms;   }
+  .skBlock:nth-child(2) { animation-delay: 60ms;  }
+  .skBlock:nth-child(3) { animation-delay: 120ms; }
+  .skBlock:nth-child(4) { animation-delay: 180ms; }
+  .skBlock:nth-child(5) { animation-delay: 240ms; }
+  .skBlock:nth-child(6) { animation-delay: 300ms; }
+  
+  .specCardSkeleton {
+    pointer-events: none;
+    user-select: none;
+  }
+  
+  /* ── Spec card text blocks ── */
+  .skTitle       { width: 88px;  height: 10px; }
+  .skProcessName { width: 200px; height: 15px; margin-bottom: 4px; }
+  .skMachine     { width: 120px; height: 10px; }
+  .skCellLabel   { width: 28px;  height: 8px;  margin-bottom: 5px; }
+  .skCellValue   { width: 56px;  height: 14px; border-radius: 3px; }
+  .skFooter      { width: 160px; height: 9px; }
+  
+  /* ── KPI blocks ── */
+  .skKpiLabel { width: 48px;  height: 8px;  margin-bottom: 8px; }
+  .skKpiValue { width: 68px;  height: 32px; border-radius: 6px; margin-bottom: 8px; }
+  .skKpiSub   { width: 54px;  height: 8px; }
+  
+  /* ── Chart toolbar ── */
+  .skChartToolbarTitle { width: 110px; height: 13px; margin-bottom: 4px; }
+  .skChartToolbarSub   { width: 180px; height: 9px; }
+  .skExportBtn         { width: 90px;  height: 30px; border-radius: 6px; }
+  
+  /* ── Chart card header ── */
+  .skChartTitle { width: 90px; height: 12px; }
+  
+  .skLegendRow {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .skLegendItem {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .skLegendLine { width: 22px; height: 2px;  border-radius: 1px; }
+  .skLegendText { width: 48px; height: 9px; }
+  
+  /* ── Chart area — SVG skeleton ── */
+  .skChartArea {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  
+  /* Y-axis tick blocks */
+  .skYTick {
+    height: 9px;
+    border-radius: 3px;
+    background: linear-gradient(
+      90deg,
+      var(--border-subtle, rgba(0,0,0,0.07))  0%,
+      var(--bg-subtle,     rgba(0,0,0,0.03)) 45%,
+      var(--border-subtle, rgba(0,0,0,0.07)) 90%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.8s ease-in-out infinite;
+    will-change: background-position;
+  }
+  
+  /* X-axis tick blocks */
+  .skXTick {
+    height: 9px;
+    border-radius: 3px;
+    background: linear-gradient(
+      90deg,
+      var(--border-subtle, rgba(0,0,0,0.07))  0%,
+      var(--bg-subtle,     rgba(0,0,0,0.03)) 45%,
+      var(--border-subtle, rgba(0,0,0,0.07)) 90%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.8s ease-in-out infinite;
+    will-change: background-position;
+  }
+  
+  /* ── Reduced motion ── */
+  @media (prefers-reduced-motion: reduce) {
+    .skBlock,
+    .skYTick,
+    .skXTick {
+      animation: none;
+      background: var(--border-subtle, rgba(0,0,0,0.06));
+    }
+  }

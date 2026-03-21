@@ -531,29 +531,39 @@ export default function SPCDataTable({
                   </td>
 
                   {isAdmin && (
-                    <td className={`${styles.td} ${styles.tdActions}`} onClick={e => e.stopPropagation()}>
-                      <span className={styles.tdActionsInner}>
-                        {onEdit && (
-                          <button
-                            className={styles.editBtn}
-                            onClick={() => onEdit(d)}
-                            type="button"
-                          >
-                            Edit
-                          </button>
-                        )}
-                        <button
-                          className={`${styles.deleteBtn} ${isConfirm ? styles.deleteBtnConfirm : ''}`}
-                          onClick={() => handleDeleteRow(d.ID)}
-                          disabled={isDeleting}
-                          title={isConfirm ? 'Click again to confirm' : 'Delete row'}
-                          type="button"
-                        >
-                          {isDeleting ? '…' : isConfirm ? '⚠ Confirm' : 'Delete'}
-                        </button>
-                      </span>
-                    </td>
-                  )}
+  <td className={`${styles.td} ${styles.tdActions}`} onClick={e => e.stopPropagation()}>
+    <span className={styles.tdActionsInner}>
+      {onEdit && (
+        <button
+          className={styles.editBtn}
+          onClick={() => onEdit(d)}
+          type="button"
+        >
+          Edit
+        </button>
+      )}
+      <button
+        className={`${styles.deleteBtn} ${isConfirm ? styles.deleteBtnConfirm : ''}`}
+        onClick={() => handleDeleteRow(d.ID)}
+        disabled={isDeleting}
+        title={isConfirm ? 'Click again to confirm' : 'Delete row'}
+        type="button"
+      >
+        {isDeleting ? '…' : isConfirm ? '⚠ Confirm' : 'Delete'}
+      </button>
+      {/* แสดง Cancel เฉพาะตอนรอ confirm */}
+      {isConfirm && (
+        <button
+          className={styles.cancelBtn}
+          onClick={() => setConfirmDelId(null)}
+          type="button"
+        >
+          Cancel
+        </button>
+      )}
+    </span>
+  </td>
+)}
                 </tr>
               )
             })}

@@ -47,7 +47,7 @@ export function computeR(d: RawDataPoint): number {
 export function toChartPoint(d: RawDataPoint): ChartDataPoint {
   return {
     ...d,
-    r:     computeR(d),
+    r: computeR(d),
     // server (inline.js) serialize DateTime เป็น "...+07:00" เสมอ
     // formatThaiDateTime ใช้ Intl timezone:'Asia/Bangkok' → แสดงถูกต้อง
     label: d.DateTime,
@@ -58,56 +58,60 @@ export function computeCpk(data: ChartDataPoint[], spec: InlineSpec): number {
   if (data.length === 0) return 0
   const xBarBar = data.reduce((s, d) => s + d.Avg, 0) / data.length
   const sValues = data.map(d => {
-    const vals     = [d.X1, d.X2, d.X3, d.X4, d.X5]
-    const mean     = vals.reduce((a, b) => a + b, 0) / 5
+    const vals = [d.X1, d.X2, d.X3, d.X4, d.X5]
+    const mean = vals.reduce((a, b) => a + b, 0) / 5
     const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / 4
     return Math.sqrt(variance)
   })
-  const sBar  = sValues.reduce((a, b) => a + b, 0) / sValues.length
+  const sBar = sValues.reduce((a, b) => a + b, 0) / sValues.length
   const sigma = sBar / 0.9400
   if (sigma === 0) return 0
   return Math.min(
     (spec.MaxVal - xBarBar) / (3 * sigma),
-    (xBarBar    - spec.MinVal) / (3 * sigma),
+    (xBarBar - spec.MinVal) / (3 * sigma),
   )
 }
 
 export function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
   if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
-  if (avg > spec.UCL    || avg < spec.LCL)   return 'ooc'
+  if (avg > spec.UCL || avg < spec.LCL) return 'ooc'
   const warn = (spec.UCL - spec.LCL) / 6
   if (avg > spec.UCL - warn || avg < spec.LCL + warn) return 'warn'
   return 'ok'
 }
 
 export function getRStatus(r: number, spec: InlineSpec): SPCStatus {
-  if (r > spec.R_UCL)        return 'ooc'
+  if (r > spec.R_UCL) return 'ooc'
   if (r > spec.R_UCL * 0.8) return 'warn'
   return 'ok'
 }
 
 // ── Chart colors hook ─────────────────────────────────────────────────────
 export interface ChartColors {
-  grid:    string
-  axis:    string
-  accent:  string
+  grid: string
+  axis: string
+  accent: string
   success: string
   warning: string
-  error:   string
-  cl:      string
+  error: string
+  cl: string   // CL (X-bar) → เขียว
+  rCl: string   // R-CL (R-chart) → น้ำเงิน
 }
 
 export function useChartColors(theme: string): ChartColors {
   return useMemo(() => {
     const dark = theme === 'dark'
     return {
-      grid:    dark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)',
-      axis:    dark ? '#52525b' : '#cbd5e1',
-      accent:  dark ? '#60a5fa' : '#1a56db',
+      grid: dark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)',
+      axis: dark ? '#52525b' : '#cbd5e1',
+      accent: dark ? '#60a5fa' : '#1a56db',
       success: dark ? '#34d399' : '#059669',
       warning: dark ? '#fbbf24' : '#d97706',
-      error:   dark ? '#f87171' : '#dc2626',
-      cl:      dark ? '#818cf8' : '#6366f1',
+      error: dark ? '#f87171' : '#dc2626',
+      // cl: dark ? '#818cf8' : '#6366f1',  // สีเดิม: ม่วง-น้ำเงิน
+      cl: dark ? '#4ade80' : '#16a34a',  // สีใหม่: เขียว (CL บน X-bar)
+      // rCl เดิมใช้ colors.cl เหมือนกัน แต่แยกออกมาให้เป็นน้ำเงินต่างหาก
+      rCl: dark ? '#60a5fa' : '#1a56db',  // น้ำเงิน (R-CL บน R-chart)
     }
   }, [theme])
 }
@@ -127,35 +131,35 @@ export function useChartColors(theme: string): ChartColors {
  */
 export function filtersToParams(f: InlineFilters, useReal?: boolean): URLSearchParams {
   const p = new URLSearchParams()
-  if (f.typeId)      p.set('typeId',      String(f.typeId))
-  if (f.typeName)    p.set('typeName',    f.typeName)
-  if (f.modelId)     p.set('modelId',     String(f.modelId))
-  if (f.modelName)   p.set('modelName',   f.modelName)
+  if (f.typeId) p.set('typeId', String(f.typeId))
+  if (f.typeName) p.set('typeName', f.typeName)
+  if (f.modelId) p.set('modelId', String(f.modelId))
+  if (f.modelName) p.set('modelName', f.modelName)
   if (f.processName) p.set('processName', f.processName)
-  if (f.parameter)   p.set('parameter',   f.parameter)
-  if (f.machine)     p.set('machine',     f.machine)
-  if (f.specId)      p.set('specId',      String(f.specId))
-  if (f.startDate)   p.set('startDate',   f.startDate)
-  if (f.endDate)     p.set('endDate',     f.endDate)
-  if (f.shift)       p.set('shift',       f.shift)
+  if (f.parameter) p.set('parameter', f.parameter)
+  if (f.machine) p.set('machine', f.machine)
+  if (f.specId) p.set('specId', String(f.specId))
+  if (f.startDate) p.set('startDate', f.startDate)
+  if (f.endDate) p.set('endDate', f.endDate)
+  if (f.shift) p.set('shift', f.shift)
   // FIX: persist useReal state ใน URL
-  if (useReal)       p.set('useReal',     'true')
+  if (useReal) p.set('useReal', 'true')
   return p
 }
 
 export function paramsToFilters(p: URLSearchParams): InlineFilters {
   return {
-    typeId:      p.get('typeId')      ? +p.get('typeId')!     : undefined,
-    typeName:    p.get('typeName')    ?? undefined,
-    modelId:     p.get('modelId')     ? +p.get('modelId')!    : undefined,
-    modelName:   p.get('modelName')   ?? undefined,
+    typeId: p.get('typeId') ? +p.get('typeId')! : undefined,
+    typeName: p.get('typeName') ?? undefined,
+    modelId: p.get('modelId') ? +p.get('modelId')! : undefined,
+    modelName: p.get('modelName') ?? undefined,
     processName: p.get('processName') ?? undefined,
-    parameter:   p.get('parameter')   ?? undefined,
-    machine:     p.get('machine')     ?? undefined,
-    specId:      p.get('specId')      ? +p.get('specId')!     : undefined,
-    startDate:   p.get('startDate')   ?? undefined,
-    endDate:     p.get('endDate')     ?? undefined,
-    shift:       p.get('shift')       ?? undefined,
+    parameter: p.get('parameter') ?? undefined,
+    machine: p.get('machine') ?? undefined,
+    specId: p.get('specId') ? +p.get('specId')! : undefined,
+    startDate: p.get('startDate') ?? undefined,
+    endDate: p.get('endDate') ?? undefined,
+    shift: p.get('shift') ?? undefined,
   }
 }
 

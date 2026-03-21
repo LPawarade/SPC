@@ -8,54 +8,48 @@ const sql = require('mssql')
 // เหตุผล: หลักการ "Fail-Fast" ครับ ถ้าลืมใส่รหัสผ่าน DB แล้วปล่อยให้เซิร์ฟเวอร์รันขึ้นไปได้
 // มันจะไปพังตอนที่มี User เข้ามาใช้งาน ซึ่งตามหาสาเหตุยากมาก
 // การเช็คตรงนี้ ทำให้เซิร์ฟเวอร์แครชทันทีตอนสตาร์ท พร้อมบอกชัดเจนว่าลืมใส่ค่าอะไรใน .env
-const required = ['DB_SERVER', 'DB_USER', 'DB_PASSWORD']
+// อ่านค่าจาก config แทน process.env
+const config = require('../../config')
+const dbConfig = config.db
+
+const required = ['server', 'user', 'password']
 for (const key of required) {
-  if (!process.env[key]) {
-    throw new Error(`Missing required env variable: ${key} — check your server/.env file`)
+  if (!dbConfig[key]) {
+    throw new Error(`Missing required config variable: db.${key} — check your config.json file`)
   }
 }
 
 // ============================================================
-// ✅ NEW: DATABASE NAMES FROM ENV (ไม่ Hardcode)
+// ✅ DATABASE NAMES FROM CONFIG
 // ============================================================
-// ทำไมต้องอ่านจาก Env?
-// เหตุผล:
-// 1. รองรับ Multiple Environments (Dev, UAT, Prod) ที่ชื่อ DB อาจต่างกัน
-// 2. ไม่ต้องแก้โค้ดเมื่อเปลี่ยนชื่อ Database
-// 3. Security — ไม่ expose ชื่อ DB จริงใน source code
-const DB_MASTER_NAME = process.env.DB_MASTER_NAME || 'FDB_Master'
-const DB_QC_NAME = process.env.DB_QC_NAME || 'FDB_QC'
+const DB_MASTER_NAME = dbConfig.masterName || 'FDB_Master'
+const DB_QC_NAME = dbConfig.qcName || 'FDB_QC'
 
 // ============================================================
-// ✅ NEW: POOL CONFIGURATION FROM ENV
+// ✅ POOL CONFIGURATION FROM CONFIG
 // ============================================================
-// ทำไมต้องให้ปรับ Pool Size ผ่าน Env?
-// เหตุผล:
-// 1. แต่ละ Environment มี Load ต่างกัน (Dev น้อย, Prod มาก)
-// 2. ไม่ต้อง redeploy เมื่อต้องการปรับ tuning
-// 3. สามารถปรับตามทรัพยากร Server ได้ง่าย
 const POOL_CONFIG = {
-  max: parseInt(process.env.DB_POOL_MAX || '10'),           // Default 10 connections
-  min: parseInt(process.env.DB_POOL_MIN || '0'),
-  idleTimeoutMillis: parseInt(process.env.DB_POOL_IDLE_TIMEOUT || '30000'),
-  acquireTimeoutMillis: parseInt(process.env.DB_POOL_ACQUIRE_TIMEOUT || '15000'),
+  max: parseInt(dbConfig.pool?.max || '10'),
+  min: parseInt(dbConfig.pool?.min || '0'),
+  idleTimeoutMillis: parseInt(dbConfig.pool?.idleTimeoutMillis || '30000'),
+  acquireTimeoutMillis: parseInt(dbConfig.pool?.acquireTimeoutMillis || '15000'),
 }
 
-const REQUEST_TIMEOUT = parseInt(process.env.DB_REQUEST_TIMEOUT || '15000')
+const REQUEST_TIMEOUT = parseInt(dbConfig.requestTimeout || '15000')
 
 // ============================================================
 // BASE CONFIGURATION
 // ============================================================
 const BASE_CONFIG = {
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  server: process.env.DB_SERVER,
-  port: parseInt(process.env.DB_PORT ?? '1433'),
+  user: dbConfig.user,
+  password: dbConfig.password,
+  server: dbConfig.server,
+  port: parseInt(dbConfig.port ?? '1433'),
   database: '',  // จะเติมตอนสร้าง Pool
   options: {
-    encrypt: process.env.DB_ENCRYPT === 'true',
-    trustServerCertificate: process.env.DB_TRUST_CERT === 'true',
-    enableArithAbort: true,  // ✅ NEW: ป้องกัน warning จาก SQL Server
+    encrypt: dbConfig.encrypt === true,
+    trustServerCertificate: dbConfig.trustCert === true,
+    enableArithAbort: true,
   },
   pool: POOL_CONFIG,
   requestTimeout: REQUEST_TIMEOUT,
@@ -86,9 +80,9 @@ let isConnecting = false
 // 3. ลดความเสี่ยงถ้า log ถูก access โดยไม่ได้รับอนุญาต
 function sanitizeError(err) {
   if (!err || !err.message) return 'Unknown error'
-  
+
   let message = err.message
-  
+
   // ซ่อน sensitive patterns
   message = message.replace(/password=[^;&\s]+/gi, 'password=***')
   message = message.replace(/Password=[^;&\s]+/gi, 'Password=***')
@@ -96,7 +90,7 @@ function sanitizeError(err) {
   message = message.replace(/Server=[^;&\s]+/gi, 'Server=***')
   message = message.replace(/user=[^;&\s]+/gi, 'user=***')
   message = message.replace(/User=[^;&\s]+/gi, 'User=***')
-  
+
   return message
 }
 
@@ -116,12 +110,12 @@ async function connectWithRetry(pool, name, maxRetries = 3, delayMs = 5000) {
       return true
     } catch (err) {
       const sanitizedMsg = sanitizeError(err)
-      
+
       if (attempt === maxRetries) {
         console.error(`❌ Failed to connect to ${name} after ${maxRetries} attempts: ${sanitizedMsg}`)
         throw err  // โยน error ออกไปให้ handler จัดการ
       }
-      
+
       console.warn(`⚠️ ${name} connection failed (attempt ${attempt}/${maxRetries}). Retrying in ${delayMs / 1000}s...`)
       await new Promise(resolve => setTimeout(resolve, delayMs))
     }
@@ -142,7 +136,7 @@ async function checkDatabaseHealth() {
     qc: { status: 'unknown', latency: null },
     overall: 'unknown',
   }
-  
+
   try {
     // Check Master DB
     const masterStart = Date.now()
@@ -153,7 +147,7 @@ async function checkDatabaseHealth() {
     health.master.status = 'error'
     health.master.error = sanitizeError(err)
   }
-  
+
   try {
     // Check QC DB
     const qcStart = Date.now()
@@ -164,14 +158,14 @@ async function checkDatabaseHealth() {
     health.qc.status = 'error'
     health.qc.error = sanitizeError(err)
   }
-  
+
   // Determine overall status
   if (health.master.status === 'ok' && health.qc.status === 'ok') {
     health.overall = 'ok'
   } else if (health.master.status === 'error' || health.qc.status === 'error') {
     health.overall = 'degraded'
   }
-  
+
   return health
 }
 
@@ -200,7 +194,7 @@ function getPoolMetrics() {
       pending: pool.pool.pending?.length || 0,
     }
   }
-  
+
   return {
     master: getPoolStats(masterPool),
     qc: getPoolStats(qcPool),
@@ -219,16 +213,16 @@ async function connectAll() {
     console.log('[DB] Connection already in progress or established')
     return
   }
-  
+
   isConnecting = true
-  
+
   try {
     //  ใช้ retry logic สำหรับทั้ง 2 pools
     await Promise.all([
       connectWithRetry(masterPool, DB_MASTER_NAME),
       connectWithRetry(qcPool, DB_QC_NAME),
     ])
-    
+
     isConnected = true
     console.log('✅ All database connections established successfully')
   } catch (err) {
@@ -264,14 +258,14 @@ async function closeAll() {
 // 3. เพิ่ม resilience ให้ระบบ
 async function reconnectAll() {
   console.log('[DB] Attempting to reconnect...')
-  
+
   try {
     // ปิด connection เก่าก่อน
     await closeAll()
-    
+
     // เชื่อมต่อใหม่
     await connectAll()
-    
+
     console.log('[DB] Reconnection successful')
     return true
   } catch (err) {
@@ -321,13 +315,13 @@ qcPool.on('close', () => console.log('[FDB_QC] Connection closed'))
 // 3. ลด boilerplate code เมื่อใช้ transaction
 async function withTransaction(pool, callback) {
   const transaction = new sql.Transaction(pool)
-  
+
   try {
     await transaction.begin()
     const request = new sql.Request(transaction)
-    
+
     const result = await callback(request)
-    
+
     await transaction.commit()
     return result
   } catch (err) {
@@ -346,11 +340,11 @@ module.exports = {
   sql,
   connectAll,
   closeAll,
-  reconnectAll,           
-  checkDatabaseHealth,    
-  getPoolMetrics,         
-  withTransaction,        
-  sanitizeError,         
-  isConnected,            
-  isConnecting,           
+  reconnectAll,
+  checkDatabaseHealth,
+  getPoolMetrics,
+  withTransaction,
+  sanitizeError,
+  isConnected,
+  isConnecting,
 }

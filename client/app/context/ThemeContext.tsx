@@ -6,6 +6,7 @@ type Theme = 'light' | 'dark'
 
 interface ThemeContextValue {
   theme: Theme
+  
   toggle: () => void
 }
 

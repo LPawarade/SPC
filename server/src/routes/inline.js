@@ -5,26 +5,28 @@ const { z } = require('zod')
 const jwt = require('jsonwebtoken')
 const { masterPool, qcPool, sql } = require('../db')
 
+// อ่าน JWT Secret จาก config.json
+const config = require('../../../config')
+const JWT_SECRET = config.jwt.secret
+
 // SERVER SETUP & TIMEZONE
 // ทำไมต้องดักตั้งค่า TZ ที่นี่?
 // เหตุผล: mssql driver จะแปลง DateTime จาก DB โดยอิงตาม local time ของเครื่อง Server
 // ถ้าระบบไม่ได้ตั้งค่า TZ ไว้ (เช่น รันบน Docker ที่เป็น UTC) เวลาที่ดึงออกมาจะเพี้ยนทันที 7 ชั่วโมง
 if (!process.env.TZ) {
-  process.env.TZ = 'Asia/Bangkok'
+  process.env.TZ = config.timezone || 'Asia/Bangkok'
 }
+//process.env.TZ = config.timezone || 'Asia/Bangkok'
 
-// อ่าน TZ Offset จาก Environment Variable
-// เหตุผล: ทำให้ระบบรองรับการ deploy ในประเทศอื่นได้ โดยแค่แก้ค่าใน .env
-const TZ_OFFSET = process.env.TZ_OFFSET || '+07:00'
+// อ่าน TZ Offset จาก config
+const TZ_OFFSET = '+07:00'
 
 
 // CONSTANTS & CONFIGURATION
-// Constant ออกมา — ไม่ใช้ Magic Numbers
-// เหตุผล: แก้ที่เดียว จบทุกที่ และอ่านโค้ดรู้เรื่องทันที
-const CACHE_TTL_MS = 5 * 60 * 1000 // 5 นาที
-const MAX_QUERY_ROWS = 1000 // จำกัด row สูงสุดต่อ query (ป้องกัน overload)
-const DEFAULT_PAGE_SIZE = 100 // Default pagination size
-const MAX_PAGE_SIZE = 500 // Maximum allowed page size
+const CACHE_TTL_MS = 5 * 60 * 1000
+const MAX_QUERY_ROWS = 1000
+const DEFAULT_PAGE_SIZE = 100
+const MAX_PAGE_SIZE = 500
 
 
 // ERROR HANDLING
@@ -42,13 +44,12 @@ function getRole(req) {
     const token = (req.headers.authorization ?? '').replace('Bearer ', '')
     if (!token) return null
 
-    //ตรวจสอบ JWT Secret ว่ามีค่าก่อน verify
-    if (!process.env.JWT_SECRET) {
+    if (!JWT_SECRET) {
       console.error('[AUTH ERROR] JWT_SECRET is not configured!')
       return null
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET)
+    const decoded = jwt.verify(token, JWT_SECRET)
     return decoded.role ?? null
   } catch {
     return null
@@ -59,9 +60,9 @@ function getUserId(req) {
   try {
     const token = (req.headers.authorization ?? '').replace('Bearer ', '')
     if (!token) return null
-    if (!process.env.JWT_SECRET) return null
+    if (!JWT_SECRET) return null
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET)
+    const decoded = jwt.verify(token, JWT_SECRET)
     return decoded.userId ?? null
   } catch {
     return null
@@ -74,16 +75,11 @@ function requireAdmin(req, res, next) {
   next()
 }
 
-//AUDIT LOGGING
-// ทำไมต้องมี Audit Log?
-// เหตุผล:
-// 1. Trace ได้ว่าใครทำอะไร เมื่อไหร่ 
-// 2. ใช้ตรวจสอบเมื่อเกิดปัญหา (debug)
+// AUDIT LOGGING
 function logAudit(req, action, detail) {
   const userId = getUserId(req)
   const role = getRole(req)
   const timestamp = new Date().toISOString()
-  // ใน production จริง ควรเขียนลงไฟล์หรือส่งเข้า SIEM
   console.log(`[AUDIT] ${timestamp} | User: ${userId} | Role: ${role} | Action: ${action} | ${detail}`)
 }
 
@@ -98,7 +94,6 @@ function serializeRow(row) {
       const hh = String(val.getUTCHours()).padStart(2, '0')
       const mm = String(val.getUTCMinutes()).padStart(2, '0')
       const ss = String(val.getUTCSeconds()).padStart(2, '0')
-      // ใช้ TZ_OFFSET จาก env 
       out[key] = `${YYYY}-${MM}-${DD}T${hh}:${mm}:${ss}${TZ_OFFSET}`
     } else {
       out[key] = val
@@ -109,26 +104,15 @@ function serializeRow(row) {
 
 
 // DATE VALIDATION
-// ทำไมต้อง validate date format?
-// เหตุผล:
-// 1. ป้องกัน Invalid Date ที่ทำให้ query ผิดพลาด
-// 2. ป้องกัน client ส่ง format แปลกๆ มา (เช่น "yesterday", "now")
-// 3. รับเฉพาะ ISO format (YYYY-MM-DD) เพื่อความสม่ำเสมอ
 function isValidDate(dateString) {
   if (!dateString || typeof dateString !== 'string') return false
-  // เช็ค format YYYY-MM-DD ด้วย regex
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return false
   const date = new Date(dateString)
   return !isNaN(date.getTime())
 }
 
 
-//  INPUT SANITIZATION
-// ทำไมต้อง sanitize input?
-// เหตุผล:
-// 1. ป้องกัน XSS injection ผ่าน query params
-// 2. ลบ whitespace ที่ไม่จำเป็น
-// 3. จำกัดความยาว string ป้องกัน buffer overflow
+// INPUT SANITIZATION
 function sanitizeString(str, maxLength = 100) {
   if (!str || typeof str !== 'string') return ''
   return str.trim().substring(0, maxLength)
@@ -142,12 +126,7 @@ function sanitizeNumber(num, min = null, max = null) {
   return parsed
 }
 
-// NEW: DEDUPLICATE HELPER FUNCTION
-// ทำไมต้องแยกเป็น helper?
-// เหตุผล:
-// 1. DRY Principle — ไม่ต้องเขียนซ้ำ 4-5 ครั้ง
-// 2. แก้ logic ที่เดียว ทุกที่ใช้ตาม
-// 3. อ่านง่าย รู้ทันทีว่าทำอะไร
+// DEDUPLICATE HELPER
 function deduplicateByKey(rows, keyField, outputMapper) {
   if (!Array.isArray(rows)) return []
   const seen = new Set()
@@ -176,7 +155,6 @@ const specCache = {
     this._store.clear()
     console.log('[CACHE] Cache cleared')
   },
-  // ลบเฉพาะ key ที่ต้องการ (ไม่ clear ทั้งหมด)
   delete(key) {
     this._store.delete(key)
     console.log(`[CACHE] Cache key "${key}" deleted`)
@@ -213,7 +191,6 @@ const postDataSchema = z.object({
 
 const putDataSchema = z.object(measurementFields)
 
-// Schema สำหรับ query params
 const dateRangeSchema = z.object({
   startDate: z.string().min(1, 'startDate is required'),
   endDate: z.string().min(1, 'endDate is required'),
@@ -244,7 +221,6 @@ router.get('/filters/types', async (_req, res) => {
 })
 
 router.get('/filters/models', async (req, res) => {
-  // Sanitize และ validate query params
   const typeId = sanitizeNumber(req.query.typeId, 1, 99999)
 
   try {
@@ -336,7 +312,6 @@ router.get('/filters/machines', async (req, res) => {
 })
 
 router.get('/filters/shifts', async (req, res) => {
-  // Validate date range ด้วย schema
   const validation = dateRangeSchema.safeParse(req.query)
   if (!validation.success) {
     return res.status(400).json({ success: false, message: 'specId, startDate and endDate required' })
@@ -345,7 +320,6 @@ router.get('/filters/shifts', async (req, res) => {
   const { startDate, endDate } = validation.data
   const specId = sanitizeNumber(req.query.specId, 1, 99999)
 
-  // Validate date format
   if (!specId || !isValidDate(startDate) || !isValidDate(endDate)) {
     return res.status(400).json({ success: false, message: 'Invalid date format. Use YYYY-MM-DD' })
   }
@@ -404,7 +378,6 @@ router.get('/spec', async (req, res) => {
 
 // SECTION 3: DATA
 router.get('/data', async (req, res) => {
-  // Validate date range
   const validation = dateRangeSchema.safeParse(req.query)
   if (!validation.success) {
     return res.status(400).json({ success: false, message: 'specId, startDate and endDate required' })
@@ -423,7 +396,6 @@ router.get('/data', async (req, res) => {
     return res.status(403).json({ success: false, message: 'Admin access required for real data.' })
   }
 
-  //Pagination
   const page = sanitizeNumber(req.query.page, 1, 99999) || 1
   const limit = Math.min(sanitizeNumber(req.query.limit, 1, MAX_PAGE_SIZE) || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
   const offset = (page - 1) * limit
@@ -442,11 +414,9 @@ router.get('/data', async (req, res) => {
 
     if (shift) request.input('Shift', sql.NChar(1), shift)
 
-   
-
     const result = await request.execute(spName)
     const data = result.recordset.map(serializeRow)
-    const total = result.recordset.length // Placeholder - ควรเป็น total count จาก DB
+    const total = result.recordset.length
     const totalPages = Math.ceil(total / limit)
 
     res.json({
@@ -470,7 +440,6 @@ router.post('/data', requireAdmin, async (req, res) => {
   const { error, data: body } = validate(postDataSchema, req.body)
   if (error) return res.status(400).json({ success: false, message: error })
 
-  // Validate date format สำหรับ dateTime
   if (!isValidDate(body.dateTime.split('T')[0])) {
     return res.status(400).json({ success: false, message: 'Invalid dateTime format. Use YYYY-MM-DDTHH:mm:ss' })
   }
@@ -490,7 +459,6 @@ router.post('/data', requireAdmin, async (req, res) => {
       .input('X5', sql.Decimal(10, 4), body.x5)
       .execute('dbo.sp_SPC_Inline_Data_F_Insert')
 
-    //Clear cache เมื่อ data เปลี่ยน
     specCache.delete('sp_Spec_SPC_Inline')
 
     const row = result.recordset[0] ? serializeRow(result.recordset[0]) : null
@@ -522,7 +490,6 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
     if (result.recordset.length === 0)
       return res.status(404).json({ success: false, message: 'Record not found' })
 
-    //Clear cache เมื่อ data เปลี่ยน
     specCache.delete('sp_Spec_SPC_Inline')
 
     const row = serializeRow(result.recordset[0])
@@ -543,7 +510,6 @@ router.delete('/data/:id', requireAdmin, async (req, res) => {
       .input('ID', sql.Int, recordId)
       .execute('dbo.sp_SPC_Inline_Data_F_Delete')
 
-    //Clear cache เมื่อ data เปลี่ยน
     specCache.delete('sp_Spec_SPC_Inline')
 
     res.json({ success: true, message: 'Deleted successfully' })
@@ -552,7 +518,7 @@ router.delete('/data/:id', requireAdmin, async (req, res) => {
   }
 })
 
-// CACHE MANAGEMENT ENDPOINT
+// CACHE MANAGEMENT
 router.post('/cache/clear', requireAdmin, (req, res) => {
   logAudit(req, 'CLEAR_CACHE', 'Manual cache clear triggered')
   specCache.clear()

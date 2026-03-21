@@ -1,6 +1,8 @@
 //node src\server.js
-// server/src/index.js
-require('dotenv').config()
+// server/src/server.js
+// อ่าน port จาก config.json
+const config = require('../../config')
+const { backendPort } = config
 
 const express = require('express')
 const cors = require('cors')
@@ -13,12 +15,6 @@ const inlineRoutes = require('./routes/inline')
 
 const startupStart = Date.now()
 const app = express()
-const PORT = process.env.PORT
-
-// const ALLOWED_ORIGINS =
-//   process.env.NODE_ENV === 'production'
-//     ? [process.env.CLIENT_URL].filter(Boolean)
-//     : ['http://localhost:3002', 'http://localhost:3000']
 
 // Helmet
 app.use(helmet({
@@ -28,7 +24,7 @@ app.use(helmet({
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'", "http://localhost:5002"], 
+      connectSrc: ["'self'", "*"],
       fontSrc: ["'self'"],
       objectSrc: ["'none'"],
       mediaSrc: ["'self'"],
@@ -65,7 +61,7 @@ app.use((req, res, next) => {
   next()
 })
 
-//  Response Time Header (Fixed - intercept res.end instead of res.on('finish'))
+// Response Time Header
 app.use((req, res, next) => {
   const start = Date.now()
   const originalEnd = res.end.bind(res)
@@ -79,23 +75,11 @@ app.use((req, res, next) => {
 })
 
 // CORS
-/*app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin && process.env.NODE_ENV !== 'production') return callback(null, true)
-    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true)
-    callback(new Error(`CORS: origin "${origin}" not allowed`))
-  },
-  credentials: true,
+app.use(cors({
+  origin: '*',
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
-}))*/
-
-// CORS
- app.use(cors({
-   origin: '*',
-   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-   allowedHeaders: ['Content-Type', 'Authorization'],
- }))
+}))
 
 // Body Parser
 app.use(express.json({ limit: '1mb' }))
@@ -124,7 +108,7 @@ app.get('/api/health', async (req, res) => {
   }
 })
 
-// 404 Handler (ข้าม OPTIONS)
+// 404 Handler
 app.use((req, res, next) => {
   if (req.method === 'OPTIONS') {
     return next()
@@ -145,7 +129,7 @@ app.use((err, req, res, next) => {
   }
 
   const status = err.status || err.statusCode || 500
-  const message = process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message
+  const message = 'Internal server error'
   res.status(status).json({ success: false, message, requestId, stack: process.env.NODE_ENV !== 'production' ? err.stack : undefined })
 })
 
@@ -153,17 +137,17 @@ app.use((err, req, res, next) => {
 let server
 connectAll()
   .then(() => {
-    server = app.listen(PORT, () => {
+    server = app.listen(backendPort, '0.0.0.0', () => {
       const startupTime = Date.now() - startupStart
-      console.log(`✅ Server running on http://localhost:${PORT}`)
+      console.log(`✅ Server running on http://0.0.0.0:${backendPort}`)
       console.log(`⏱️  Startup time: ${startupTime}ms`)
       console.log(`📦 Environment: ${process.env.NODE_ENV || 'development'}`)
     })
   })
   .catch((err) => {
     console.error('❌ Failed to connect to database:', err.message)
-    server = app.listen(PORT, () => {
-      console.log(`⚠️  Server running on http://localhost:${PORT} (no DB)`)
+    server = app.listen(backendPort, '0.0.0.0', () => {
+      console.log(`⚠️  Server running on http://0.0.0.0:${backendPort} (no DB)`)
     })
   })
 
