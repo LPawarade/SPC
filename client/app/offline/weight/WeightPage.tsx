@@ -468,7 +468,7 @@ export default function WeightPage() {
         </section>
 
         {/* Spec + KPI -- skeleton when not applied or loading, same as inline */}
-        {showSkeleton ? <SkeletonSpecSection /> : applied&&(
+        {showSkeleton ? <SkeletonSpecSection labels={['USL','UCL','CL','LCL','LSL','MR-UCL']} kpiLabels={['CPK', 'Status']} /> : applied&&(
           <section className={specStyles.specSection}>
             {/* Main spec card */}
             <div className={specStyles.specCard}>
@@ -568,7 +568,7 @@ export default function WeightPage() {
         )}
 
         {/* chartSectionToolbar -- export button above charts */}
-        {showSkeleton ? <SkeletonChartSection /> : applied&&chartData.length>0&&(
+        {showSkeleton ? <SkeletonChartSection variant="i-mr" /> : applied&&chartData.length>0&&(
           <>
             <div className={chartStyles.chartSectionToolbar}>
               <div className={chartStyles.chartSectionMeta}>

@@ -19,20 +19,34 @@
 .pageHeader { text-align: center; }
 .pageTitle { font-size: 1.5rem; font-weight: 600; color: var(--text-primary); letter-spacing: -0.02em; margin: 0 0 8px; }
 .pageSubtitle { font-size: 0.875rem; color: var(--text-muted); margin: 0; }
-.cardGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; width: 100%; max-width: 700px; }
+
+/* ─── CARD GRID ─────────────────────────────────────────────────────────────
+   default = 2 เมนู  |  ?v=3 = 3 เมนู
+   ลบ [data-count="3"] ออกเมื่อตัดสินใจเลือกแบบ 2 เมนู
+   ลบ base .cardGrid แล้วเปลี่ยน [data-count="3"] เป็น .cardGrid เมื่อเลือกแบบ 3 เมนู
+─────────────────────────────────────────────────────────────────────────── */
+.cardGrid { display: grid; gap: 20px; width: 100%; max-width: 700px; grid-template-columns: repeat(2, 1fr); }
+.cardGrid[data-count="3"] { grid-template-columns: repeat(3, 1fr); max-width: 900px; }
+
 .card { background: var(--bg-surface); border: 1.5px solid var(--border); border-radius: 16px; padding: 28px 24px; cursor: pointer; transition: all 0.25s ease; position: relative; overflow: hidden; text-align: left; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--shadow-card); animation: cardIn 0.4s ease both; }
 @keyframes cardIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
 .card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: transparent; transition: background 0.25s; }
 .card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-hover); transform: translateY(-3px); }
-.card_temperature:hover::before { background: #0ea5e9; }
-.card_weight:hover::before { background: var(--success); }
+.card:hover::before { background: var(--card-accent, var(--accent)); }
 .iconWrap { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
-.icon_temperature { background: rgba(14,165,233,.1); border: 1px solid rgba(14,165,233,.2); color: #0ea5e9; }
-.icon_weight { background: var(--success-subtle); border: 1px solid rgba(0,168,85,.15); color: var(--success); }
 .cardBody { display: flex; flex-direction: column; gap: 4px; }
 .cardTitle { font-size: 1.125rem; font-weight: 600; color: var(--text-primary); letter-spacing: -0.02em; margin: 0; }
 .cardSubtitle { font-size: 0.8125rem; color: var(--text-muted); margin: 0; }
 .arrowWrap { margin-top: auto; display: flex; justify-content: flex-end; }
 .arrow { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 0.875rem; color: var(--text-muted); transition: all 0.25s; }
-.card:hover .arrow { border-color: var(--text-primary); background: var(--text-primary); color: var(--bg-surface); transform: translateX(2px); }
-@media (max-width: 600px) { .cardGrid { grid-template-columns: 1fr; } .topBar { padding: 14px 20px; } .main { padding: 40px 20px; } }
+.card:hover .arrow { border-color: var(--card-accent, var(--accent)); background: var(--card-accent, var(--accent)); color: #fff; transform: translateX(2px); }
+
+@media (max-width: 600px) {
+  .cardGrid, .cardGrid[data-count="3"] { grid-template-columns: 1fr; }
+  .topBar { padding: 14px 20px; }
+  .main { padding: 40px 20px; }
+}
+@media (max-width: 900px) and (min-width: 601px) {
+  .cardGrid[data-count="3"] { grid-template-columns: repeat(2, 1fr); }
+  .cardGrid[data-count="3"] .card:last-child { grid-column: 1 / -1; max-width: 420px; margin: 0 auto; }
+}

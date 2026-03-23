@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 // TemperaturePage.tsx — SPC System / Offline / Temperature
 // All UI patterns identical to inline:
@@ -373,7 +373,7 @@ export default function TemperaturePage() {
         </section>
 
         {/* Spec + KPI -- skeleton when not applied or loading, same as inline */}
-        {showSkeleton ? <SkeletonSpecSection /> : applied&&spec&&(
+        {showSkeleton ? <SkeletonSpecSection labels={['USL','UCL','CL','LCL','LSL','Avg']} kpiLabels={['OOC / Status', 'Warn']} /> : applied&&spec&&(
           <section className={specStyles.specSection}>
             <div className={specStyles.specCard}>
               <div className={specStyles.specCardHeader}>
@@ -450,7 +450,7 @@ export default function TemperaturePage() {
         )}
 
         {/* chartSectionToolbar — ABOVE chart card, same as inline */}
-        {showSkeleton ? <SkeletonChartSection /> : applied&&spec&&chartData.length>0&&(
+        {showSkeleton ? <SkeletonChartSection variant="trend" /> : applied&&spec&&chartData.length>0&&(
           <>
             <div className={chartStyles.chartSectionToolbar}>
               <div className={chartStyles.chartSectionMeta}>

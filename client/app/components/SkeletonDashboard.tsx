@@ -127,10 +127,17 @@ function SkeletonChart({ mode = 'xbar' }: SkeletonChartProps) {
 }
 
 // ── SkeletonSpecSection ───────────────────────────────────────
-export function SkeletonSpecSection() {
+interface SkeletonSpecProps {
+  labels?: string[]
+  kpiLabels?: [string, string]
+}
+
+export function SkeletonSpecSection({
+  labels = ['UCL', 'CL', 'LCL', 'MAX', 'AVG', 'MIN'],
+  kpiLabels = ['Cpk Index', 'X̄ Average'],
+}: SkeletonSpecProps) {
   const s = skeletonStyles
   const c = specStyles
-  const LABELS = ['UCL', 'CL', 'LCL', 'MAX', 'AVG', 'MIN']
 
   return (
     <section className={c.specSection}>
@@ -143,7 +150,7 @@ export function SkeletonSpecSection() {
           <div className={`${s.skBlock} ${s.skMachine}`} />
         </div>
         <div className={c.specLimitsTable}>
-          {LABELS.map(label => (
+          {labels.map(label => (
             <div key={label} className={c.specCell}>
               <span className={c.specCellLabel} style={{ opacity: 0.22 }}>{label}</span>
               <div className={`${s.skBlock} ${s.skCellValue}`} />
@@ -157,12 +164,12 @@ export function SkeletonSpecSection() {
 
       <div className={c.specCardSide}>
         <div className={`${c.specCard} ${c.specCardKpi} ${s.specCardSkeleton}`}>
-          <span className={c.kpiLabel} style={{ opacity: 0.22 }}>Cpk Index</span>
+          <span className={c.kpiLabel} style={{ opacity: 0.22 }}>{kpiLabels[0]}</span>
           <div className={`${s.skBlock} ${s.skKpiValue}`} />
           <div className={`${s.skBlock} ${s.skKpiSub}`} />
         </div>
         <div className={`${c.specCard} ${c.specCardKpi} ${s.specCardSkeleton}`}>
-          <span className={c.kpiLabel} style={{ opacity: 0.22 }}>X̄ Average</span>
+          <span className={c.kpiLabel} style={{ opacity: 0.22 }}>{kpiLabels[1]}</span>
           <div className={`${s.skBlock} ${s.skKpiValue}`} />
           <div className={`${s.skBlock} ${s.skKpiSub}`} />
         </div>
@@ -171,40 +178,83 @@ export function SkeletonSpecSection() {
   )
 }
 
+// ── SkeletonLegendItems (standalone — must not be created during render) ──
+type SkeletonLegendItem = { label: string; color: string; dashed: boolean }
+
+function SkeletonLegendItems({ items }: { items: SkeletonLegendItem[] }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+      {items.map((item, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{
+            display: 'inline-block', width: 24, height: 0, flexShrink: 0,
+            borderTop: `${item.dashed ? '1.5px dashed' : '2px solid'} ${item.color}`,
+          }} />
+          <span style={{
+            fontSize: 10, fontFamily: 'var(--font-mono)', fontWeight: 600,
+            color: 'var(--text-400)', opacity: 0.5, whiteSpace: 'nowrap',
+          }}>{item.label}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ── SkeletonChartSection ──────────────────────────────────────
-export function SkeletonChartSection() {
+// variant:
+//   'xbar-r' (default) — 2 charts: X-Bar + R-Chart   → Inline
+//   'i-mr'             — 2 charts: I-Chart + MR-Chart → Weight
+//   'trend'            — 1 chart:  Trend Chart        → Temperature / Refrigerator / Oven
+
+type ChartVariant = 'xbar-r' | 'i-mr' | 'trend'
+
+interface SkeletonChartSectionProps {
+  variant?: ChartVariant
+}
+
+export function SkeletonChartSection({ variant = 'xbar-r' }: SkeletonChartSectionProps) {
   const s = skeletonStyles
   const c = chartStyles
 
-  const xbarLegend = [
-    { label: 'USL / LSL', color: 'rgba(220,38,38,0.50)', dashed: true  },
-    { label: 'UCL / LCL', color: 'rgba(217,119,6,0.50)', dashed: true  },
-    // { label: 'CL', color: 'rgba(26,86,219,0.45)', dashed: false }, // สีเดิม: น้ำเงิน
-    { label: 'CL',        color: 'rgba(22,163,74,0.50)', dashed: false }, // เขียว (#16a34a)
-  ]
-  const rLegend = [
-    { label: 'R-UCL', color: 'rgba(217,119,6,0.50)', dashed: true  },
-    { label: 'R-CL',  color: 'rgba(26,86,219,0.45)', dashed: false }, // น้ำเงิน (ไม่เปลี่ยน)
-  ]
-
-  function LegendItems({ items }: { items: typeof xbarLegend }) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-        {items.map((item, i) => (
-          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{
-              display: 'inline-block', width: 24, height: 0, flexShrink: 0,
-              borderTop: `${item.dashed ? '1.5px dashed' : '2px solid'} ${item.color}`,
-            }} />
-            <span style={{
-              fontSize: 10, fontFamily: 'var(--font-mono)', fontWeight: 600,
-              color: 'var(--text-400)', opacity: 0.5, whiteSpace: 'nowrap',
-            }}>{item.label}</span>
-          </div>
-        ))}
-      </div>
-    )
+  // legend definitions per variant
+  const LEGENDS: Record<ChartVariant, { top: { label: string; color: string; dashed: boolean }[]; topTitle: string; bottom?: { label: string; color: string; dashed: boolean }[]; bottomTitle?: string }> = {
+    'xbar-r': {
+      topTitle: 'X-Bar Chart',
+      top: [
+        { label: 'USL / LSL', color: 'rgba(220,38,38,0.50)', dashed: true },
+        { label: 'UCL / LCL', color: 'rgba(217,119,6,0.50)', dashed: true },
+        { label: 'CL',        color: 'rgba(22,163,74,0.50)',  dashed: false },
+      ],
+      bottomTitle: 'R-Chart',
+      bottom: [
+        { label: 'R-UCL', color: 'rgba(217,119,6,0.50)', dashed: true },
+        { label: 'R-CL',  color: 'rgba(26,86,219,0.45)', dashed: false },
+      ],
+    },
+    'i-mr': {
+      topTitle: 'I-Chart (Individual)',
+      top: [
+        { label: 'USL / LSL', color: 'rgba(220,38,38,0.50)', dashed: true },
+        { label: 'UCL / LCL', color: 'rgba(217,119,6,0.50)', dashed: true },
+        { label: 'CL',        color: 'rgba(22,163,74,0.50)',  dashed: false },
+      ],
+      bottomTitle: 'MR-Chart',
+      bottom: [
+        { label: 'MR-UCL', color: 'rgba(217,119,6,0.50)', dashed: true },
+        { label: 'MR-CL',  color: 'rgba(26,86,219,0.45)', dashed: false },
+      ],
+    },
+    'trend': {
+      topTitle: 'Trend Chart',
+      top: [
+        { label: 'USL / LSL', color: 'rgba(220,38,38,0.50)', dashed: true },
+        { label: 'UCL / LCL', color: 'rgba(217,119,6,0.50)', dashed: true },
+        { label: 'CL',        color: 'rgba(22,163,74,0.50)',  dashed: false },
+      ],
+    },
   }
+
+  const cfg = LEGENDS[variant]
 
   return (
     <section className={c.chartSection}>
@@ -216,11 +266,12 @@ export function SkeletonChartSection() {
         <div className={`${s.skBlock} ${s.skExportBtn}`} />
       </div>
 
+      {/* Top chart */}
       <div className={`${c.chartCard} ${s.specCardSkeleton}`}>
         <div className={c.chartHeader}>
-          <h3 className={c.chartTitle} style={{ opacity: 0.28 }}>X-Bar Chart</h3>
+          <h3 className={c.chartTitle} style={{ opacity: 0.28 }}>{cfg.topTitle}</h3>
           <div className={c.chartLegend}>
-            <LegendItems items={xbarLegend} />
+            <SkeletonLegendItems items={cfg.top} />
           </div>
         </div>
         <div className={c.chartWrap} style={{ position: 'relative' }}>
@@ -228,17 +279,20 @@ export function SkeletonChartSection() {
         </div>
       </div>
 
-      <div className={`${c.chartCard} ${s.specCardSkeleton}`}>
-        <div className={c.chartHeader}>
-          <h3 className={c.chartTitle} style={{ opacity: 0.28 }}>R-Chart</h3>
-          <div className={c.chartLegend}>
-            <LegendItems items={rLegend} />
+      {/* Bottom chart — only for 2-chart variants */}
+      {cfg.bottom && cfg.bottomTitle && (
+        <div className={`${c.chartCard} ${s.specCardSkeleton}`}>
+          <div className={c.chartHeader}>
+            <h3 className={c.chartTitle} style={{ opacity: 0.28 }}>{cfg.bottomTitle}</h3>
+            <div className={c.chartLegend}>
+              <SkeletonLegendItems items={cfg.bottom} />
+            </div>
+          </div>
+          <div className={c.chartWrap} style={{ position: 'relative' }}>
+            <SkeletonChart mode="r" />
           </div>
         </div>
-        <div className={c.chartWrap} style={{ position: 'relative' }}>
-          <SkeletonChart mode="r" />
-        </div>
-      </div>
+      )}
     </section>
   )
 }
