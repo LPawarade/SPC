@@ -1,0 +1,38 @@
+﻿.root { min-height: 100vh; background: var(--bg-page); font-family: var(--font-sans); display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.bgGrid { position: absolute; inset: 0; background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px); background-size: 32px 32px; pointer-events: none; }
+.topBar { display: flex; align-items: center; justify-content: space-between; padding: 0 40px; height: 56px; background: var(--topbar-bg); backdrop-filter: blur(12px); border-bottom: 1px solid var(--topbar-border); position: sticky; top: 0; z-index: 200; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.backBtn { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; transition: all 0.2s; }
+.backBtn:hover { border-color: var(--text-primary); color: var(--text-primary); background: var(--bg-subtle); }
+.brandName { font-size: 1.125rem; font-weight: 500; letter-spacing: 0.18em; color: var(--text-muted); text-transform: uppercase; }
+.breadcrumb { font-size: 0.8125rem; color: var(--accent); letter-spacing: 0.06em; }
+.topRight { display: flex; align-items: center; gap: 12px; }
+.userBadge { display: flex; align-items: center; gap: 8px; padding: 5px 12px; background: var(--bg-subtle); border-radius: 8px; border: 1px solid var(--border); }
+.avatar { width: 22px; height: 22px; border-radius: 5px; background: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 0.75rem; color: #fff; font-weight: 600; }
+.userName { font-size: 0.875rem; font-weight: 500; color: var(--text-primary); }
+.rolePill { font-size: 0.75rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 7px; border-radius: 4px; }
+.pillAdmin { background: var(--accent-subtle); color: var(--accent); }
+.pillProd { background: var(--success-subtle); color: var(--success); }
+.logoutBtn { padding: 6px 14px; background: transparent; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.875rem; font-weight: 500; color: var(--text-secondary); cursor: pointer; transition: all 0.2s; }
+.logoutBtn:hover { border-color: var(--text-primary); color: var(--bg-page); background: var(--text-primary); }
+.main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 40px; position: relative; z-index: 1; gap: 32px; }
+.pageHeader { text-align: center; }
+.pageTitle { font-size: 1.5rem; font-weight: 600; color: var(--text-primary); letter-spacing: -0.02em; margin: 0 0 8px; }
+.pageSubtitle { font-size: 0.875rem; color: var(--text-muted); margin: 0; }
+.cardGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; width: 100%; max-width: 700px; }
+.card { background: var(--bg-surface); border: 1.5px solid var(--border); border-radius: 16px; padding: 28px 24px; cursor: pointer; transition: all 0.25s ease; position: relative; overflow: hidden; text-align: left; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--shadow-card); animation: cardIn 0.4s ease both; }
+@keyframes cardIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+.card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: transparent; transition: background 0.25s; }
+.card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-hover); transform: translateY(-3px); }
+.card_temperature:hover::before { background: #0ea5e9; }
+.card_weight:hover::before { background: var(--success); }
+.iconWrap { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
+.icon_temperature { background: rgba(14,165,233,.1); border: 1px solid rgba(14,165,233,.2); color: #0ea5e9; }
+.icon_weight { background: var(--success-subtle); border: 1px solid rgba(0,168,85,.15); color: var(--success); }
+.cardBody { display: flex; flex-direction: column; gap: 4px; }
+.cardTitle { font-size: 1.125rem; font-weight: 600; color: var(--text-primary); letter-spacing: -0.02em; margin: 0; }
+.cardSubtitle { font-size: 0.8125rem; color: var(--text-muted); margin: 0; }
+.arrowWrap { margin-top: auto; display: flex; justify-content: flex-end; }
+.arrow { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 0.875rem; color: var(--text-muted); transition: all 0.25s; }
+.card:hover .arrow { border-color: var(--text-primary); background: var(--text-primary); color: var(--bg-surface); transform: translateX(2px); }
+@media (max-width: 600px) { .cardGrid { grid-template-columns: 1fr; } .topBar { padding: 14px 20px; } .main { padding: 40px 20px; } }

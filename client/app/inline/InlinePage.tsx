@@ -1,5 +1,5 @@
-'use client'
-// InlinePage.tsx — SPC System / Inline Dashboard
+﻿'use client'
+// InlinePage.tsx â€” SPC System / Inline Dashboard
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Settings, Database, RefreshCw } from 'lucide-react'
@@ -15,21 +15,21 @@ import type {
   TypeOption, ModelOption, ProcessOption, ParameterOption, MachineOption, InlineFilters, InlineSpec, RawDataPoint, ChartDataPoint, SPCStatus,
 } from '../lib/spcTypes'
 
-import EditModal from './EditModal'
-import FilterSelect from './FilterSelect'
-import DateInput from './DateInput'
-import { SkeletonSpecSection, SkeletonChartSection } from './SkeletonDashboard'
+import EditModal from '@/app/components/EditModal'
+import FilterSelect from '@/app/components/FilterSelect'
+import DateInput from '@/app/components/DateInput'
+import { SkeletonSpecSection, SkeletonChartSection } from '@/app/components/SkeletonDashboard'
 import {
   clearCookie, getToken, toChartPoint, computeCpk, getXBarStatus, getRStatus, useChartColors, paramsToFilters, parseIsReal,
-} from './helpers'
+} from '@/app/lib/helpers'
 import layoutStyles from './styles/layout.module.css'
 import topbarStyles from './styles/topbar.module.css'
 import filterStyles from './styles/filter.module.css'
 import specStyles from './styles/spec.module.css'
 import chartStyles from './styles/chart.module.css'
-import SPCDataTable from './SPCDataTable'
-import ExportButton from './components/ExportButton'
-import SettingPage from './components/Setting'
+import SPCDataTable from '@/app/components/SPCDataTable'
+import ExportButton from '@/app/components/ExportButton'
+import SettingPage from '@/app/components/Setting'
 import config from '@/config'
 
 function formatThaiDateTime(raw: string | undefined): string {
@@ -77,10 +77,10 @@ function XBarTooltip({ active, payload, spec }: TooltipProps) {
   const status = getXBarStatus(d.Avg, spec)
   const isOOC = status === 'ooc', isWarn = status === 'warn'
   const warningMsg =
-    d.Avg > spec.MaxVal ? `▲ Exceeds USL ${spec.MaxVal.toFixed(2)}`
-      : d.Avg < spec.MinVal ? `▼ Below LSL ${spec.MinVal.toFixed(2)}`
-        : d.Avg > spec.UCL ? `▲ Above UCL ${spec.UCL.toFixed(2)}`
-          : d.Avg < spec.LCL ? `▼ Below LCL ${spec.LCL.toFixed(2)}` : null
+    d.Avg > spec.MaxVal ? `â–² Exceeds USL ${spec.MaxVal.toFixed(2)}`
+      : d.Avg < spec.MinVal ? `â–¼ Below LSL ${spec.MinVal.toFixed(2)}`
+        : d.Avg > spec.UCL ? `â–² Above UCL ${spec.UCL.toFixed(2)}`
+          : d.Avg < spec.LCL ? `â–¼ Below LCL ${spec.LCL.toFixed(2)}` : null
   return (
     <div style={{ background: 'var(--surface-0)', border: `1px solid ${isOOC ? '#fca5a5' : 'var(--border-default)'}`, borderRadius: 8, padding: '10px 14px', fontSize: 12, boxShadow: '0 8px 24px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.07)', fontFamily: 'var(--font-mono)', minWidth: 200 }}>
       {(isOOC || isWarn) && <div style={{ background: isOOC ? '#dc2626' : '#d97706', color: '#fff', fontSize: 9, fontWeight: 800, letterSpacing: '.12em', padding: '2px 7px', borderRadius: 4, display: 'inline-block', marginBottom: 7, textTransform: 'uppercase' as const }}>{isOOC ? 'OOC' : 'WARN'}</div>}
@@ -94,7 +94,7 @@ function XBarTooltip({ active, payload, spec }: TooltipProps) {
         })}
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--border-default)', paddingTop: 6, marginBottom: warningMsg ? 6 : 0 }}>
-        <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>X̄ Avg</span>
+        <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>XÌ„ Avg</span>
         <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: isOOC ? '#dc2626' : isWarn ? '#d97706' : 'var(--accent-600)', letterSpacing: '-.01em' }}>{d.Avg.toFixed(2)}</span>
       </div>
       {warningMsg && <div style={{ fontSize: 10, color: isOOC ? '#dc2626' : '#d97706', fontWeight: 700 }}>{warningMsg}</div>}
@@ -123,7 +123,7 @@ function RTooltip({ active, payload, spec }: TooltipProps) {
         <span style={{ fontSize: 11, color: 'var(--text-400)' }}>R Range</span>
         <span style={{ color: valueColor, fontWeight: 800, fontVariantNumeric: 'tabular-nums', fontSize: 14 }}>{d.r.toFixed(2)}</span>
       </div>
-      <div style={{ color: 'var(--text-300)', fontSize: 10, marginTop: 6 }}>max − min of X1–X5</div>
+      <div style={{ color: 'var(--text-300)', fontSize: 10, marginTop: 6 }}>max âˆ’ min of X1â€“X5</div>
     </div>
   )
 }
@@ -188,7 +188,7 @@ export default function InlinePage() {
   const machineOptions = useMemo(() => machines.map(m => ({ value: m.Machine, label: m.Machine })), [machines])
   const shiftOptions = useMemo(() => [{ value: '', label: 'All Shifts' }, ...shifts.map(s => ({ value: s, label: s }))], [shifts])
 
-  // ── Auth guard ────────────────────────────────────────────────────────────
+  // â”€â”€ Auth guard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     const storedRole = sessionStorage.getItem('spc_role') ?? ''
     const storedUser = sessionStorage.getItem('spc_user') ?? ''
@@ -199,7 +199,7 @@ export default function InlinePage() {
     setTimeout(() => { skipUrlSync.current = false }, 0)
   }, [router])
 
-  // ── URL ↔ State sync (standard pattern: filters → URL) ───────────────────
+  // â”€â”€ URL â†” State sync (standard pattern: filters â†’ URL) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // This is what makes the page survive a refresh / back-forward navigation.
   useEffect(() => {
     if (!ready || skipUrlSync.current) return
@@ -222,23 +222,23 @@ export default function InlinePage() {
 
     const newUrl = params.toString() ? `${pathname}?${params.toString()}` : pathname
 
-    // ✅ เช็คก่อนว่า URL เปลี่ยนจริงไหม ถ้าเหมือนเดิมไม่ต้อง replace
+    // âœ… à¹€à¸Šà¹‡à¸„à¸à¹ˆà¸­à¸™à¸§à¹ˆà¸² URL à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸ˆà¸£à¸´à¸‡à¹„à¸«à¸¡ à¸–à¹‰à¸²à¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸”à¸´à¸¡à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡ replace
     const currentUrl = `${pathname}${window.location.search}`
     if (newUrl !== currentUrl) {
       window.history.replaceState(null, '', newUrl)
     }
   }, [filters, isReal, ready]) // eslint-disable-line react-hooks/exhaustive-deps
-  // ── Load type list once ready ─────────────────────────────────────────────
+  // â”€â”€ Load type list once ready â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (!ready) return
     fetchTypes().then(setTypes).catch(console.error)
   }, [ready])
 
-  // ── Core data fetch ───────────────────────────────────────────────────────
+  // â”€â”€ Core data fetch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const applyFilters = useCallback(async (f: InlineFilters) => {
     const { specId, startDate, endDate } = f
     if (!specId || !startDate || !endDate) {
-      setError('Please fill in all required filters (Type → Machine + Date range)')
+      setError('Please fill in all required filters (Type â†’ Machine + Date range)')
       return
     }
     abortRef.current?.abort()
@@ -260,7 +260,7 @@ export default function InlinePage() {
   useEffect(() => { applyFiltersRef.current = applyFilters }, [applyFilters])
   const handleApply = useCallback(() => applyFilters(filters), [applyFilters, filters])
 
-  // ── Silent refetch (after edit/delete/insert) ─────────────────────────────
+  // â”€â”€ Silent refetch (after edit/delete/insert) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const refetchData = useCallback(async () => {
     const { specId, startDate, endDate } = filters
     if (!specId || !startDate || !endDate) return
@@ -277,7 +277,7 @@ export default function InlinePage() {
     }
   }, [filters, isReal])
 
-  // ── Rehydrate dropdowns + auto-apply on page load (or refresh) ───────────
+  // â”€â”€ Rehydrate dropdowns + auto-apply on page load (or refresh) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // Runs once when types are loaded. Walks down the cascade using whatever
   // filter values were read from the URL on mount.
   useEffect(() => {
@@ -307,7 +307,7 @@ export default function InlinePage() {
           setShifts(sh)
         }
 
-        // Auto-apply the data fetch — this is what re-populates charts on refresh
+        // Auto-apply the data fetch â€” this is what re-populates charts on refresh
         if (!didAutoApply.current && filters.specId && filters.startDate && filters.endDate) {
           didAutoApply.current = true
           applyFiltersRef.current?.(filters)
@@ -320,7 +320,7 @@ export default function InlinePage() {
     rehydrate()
   }, [ready, types]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Dropdown cascade handlers ─────────────────────────────────────────────
+  // â”€â”€ Dropdown cascade handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleTypeChange = useCallback(async (val: string) => {
     const typeId = parseInt(val)
     const typeName = types.find(t => t.TypeID === typeId)?.Type ?? ''
@@ -370,7 +370,7 @@ export default function InlinePage() {
 
   const handleClear = useCallback(() => {
     abortRef.current?.abort()
-    didRehydrate.current = false  // ← เพิ่มบรรทัดนี้
+    didRehydrate.current = false  // â† à¹€à¸žà¸´à¹ˆà¸¡à¸šà¸£à¸£à¸—à¸±à¸”à¸™à¸µà¹‰
     didAutoApply.current = false
     setFilters({})
     setSpec(null); setRawData([])
@@ -511,13 +511,13 @@ export default function InlinePage() {
           <div className={filterStyles.filterActions}>
             <button className={topbarStyles.btnSecondary} onClick={handleClear}>Clear</button>
             <button className={topbarStyles.btnPrimary} onClick={handleApply} disabled={loading || !filters.specId || !filters.startDate || !filters.endDate}>
-              {loading ? <><RefreshCw size={13} className={topbarStyles.spinIcon} /> Loading…</> : 'Apply Filter'}
+              {loading ? <><RefreshCw size={13} className={topbarStyles.spinIcon} /> Loadingâ€¦</> : 'Apply Filter'}
             </button>
           </div>
           {error && <p className={filterStyles.errorMsg}>{error}</p>}
         </section>
 
-        {/* ── Spec + KPI ── */}
+        {/* â”€â”€ Spec + KPI â”€â”€ */}
         {showSkeleton && !error ? <SkeletonSpecSection /> : applied && spec && (
           <section className={specStyles.specSection}>
             <div className={specStyles.specCard}>
@@ -525,7 +525,7 @@ export default function InlinePage() {
                 <span className={specStyles.specCardTitle}>Drawing Spec</span>
               </div>
               <div className={specStyles.specCardProcess}>
-                <span className={specStyles.specProcessName}>{filters.processName} — {filters.parameter}</span>
+                <span className={specStyles.specProcessName}>{filters.processName} â€” {filters.parameter}</span>
                 <span className={specStyles.specMachine}>{filters.machine}</span>
               </div>
               <div className={specStyles.specLimitsTable}>
@@ -551,7 +551,7 @@ export default function InlinePage() {
                 </div>
                 <div className={specStyles.specUnitBadge}>
                   <span className={specStyles.specUnitLabel}>Unit:</span>
-                  <span className={specStyles.specUnitValue}>μm</span>
+                  <span className={specStyles.specUnitValue}>Î¼m</span>
                 </div>
               </div>
             </div>
@@ -565,34 +565,34 @@ export default function InlinePage() {
               >
                 <span className={specStyles.kpiLabel}>Cpk Index</span>
                 <span className={specStyles.kpiValue} style={{ color: cpk == null ? 'var(--text-400)' : cpk >= 1.33 ? '#059669' : cpk >= 1.00 ? '#d97706' : '#dc2626' }}>
-                  {cpk != null ? cpk.toFixed(2) : '—'}
+                  {cpk != null ? cpk.toFixed(2) : 'â€”'}
                 </span>
                 <span className={specStyles.kpiSub} style={{ color: cpk == null ? 'var(--text-300)' : cpk >= 1.33 ? '#059669' : cpk >= 1.00 ? '#d97706' : '#dc2626' }}>
-                  {cpk == null ? 'No data' : cpk >= 1.33 ? '✓ Capable' : cpk >= 1.00 ? '△ Marginal' : '✕ Not Capable'}
+                  {cpk == null ? 'No data' : cpk >= 1.33 ? 'âœ“ Capable' : cpk >= 1.00 ? 'â–³ Marginal' : 'âœ• Not Capable'}
                 </span>
               </div>
               <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${specStyles.kpiDefault}`}
                 style={{ '--kpi-bg': 'rgba(26,86,219,.05)' } as React.CSSProperties}
               >
-                <span className={specStyles.kpiLabel}>X̄ Average</span>
+                <span className={specStyles.kpiLabel}>XÌ„ Average</span>
                 <span className={specStyles.kpiValue} style={{ color: 'var(--accent-700)' }}>
-                  {avgValue != null ? avgValue.toFixed(2) : '—'}
+                  {avgValue != null ? avgValue.toFixed(2) : 'â€”'}
                 </span>
                 <span className={specStyles.kpiSub} style={{ color: 'var(--text-400)' }}>
-                  {spec.Unit} · {chartData.length} pts
+                  {spec.Unit} Â· {chartData.length} pts
                 </span>
               </div>
             </div>
           </section>
         )}
 
-        {/* ── Charts ── */}
+        {/* â”€â”€ Charts â”€â”€ */}
         {showSkeleton && !error ? <SkeletonChartSection /> : applied && spec && chartData.length > 0 && (
           <section className={chartStyles.chartSection}>
             <div className={chartStyles.chartSectionToolbar}>
               <div className={chartStyles.chartSectionMeta}>
                 <span className={chartStyles.chartSectionTitle}>Control Charts</span>
-                <span className={chartStyles.chartSectionSub}>{chartData.length} subgroups · {filters.processName} — {filters.parameter}</span>
+                <span className={chartStyles.chartSectionSub}>{chartData.length} subgroups Â· {filters.processName} â€” {filters.parameter}</span>
               </div>
               <ExportButton data={chartData} spec={spec} filters={filters} isReal={isReal} />
             </div>
@@ -651,7 +651,7 @@ export default function InlinePage() {
                 <div className={chartStyles.chartLegend}>
                   <LegendGroup items={[
                     { color: colors.warning, label: `R-UCL ${spec.R_UCL.toFixed(2)}`, dashed: true },
-                    { color: colors.rCl, label: `R-CL ${spec.R_CL.toFixed(2)}`, solid: true },  // เดิม: colors.cl
+                    { color: colors.rCl, label: `R-CL ${spec.R_CL.toFixed(2)}`, solid: true },  // à¹€à¸”à¸´à¸¡: colors.cl
                   ]} />
                   <button className={chartStyles.tableToggleBtn} onClick={() => setShowRTable(p => !p)} aria-pressed={showRTable}>
                     {showRTable ? 'Chart' : 'Table'}
@@ -678,7 +678,7 @@ export default function InlinePage() {
                       <YAxis domain={rDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(2)} width={62} />
                       <Tooltip content={<RTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                       <ReferenceLine y={spec.R_UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />
-                      {/* เดิม: stroke={colors.cl} */}
+                      {/* à¹€à¸”à¸´à¸¡: stroke={colors.cl} */}
                       <ReferenceLine y={spec.R_CL} stroke={colors.rCl} strokeWidth={1.5} strokeOpacity={0.55} />
                       <ReferenceLine y={0} stroke={colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
                       <Area type="monotone" dataKey="r" stroke="none" fill="url(#rGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />

@@ -1,13 +1,13 @@
-'use client'
+﻿'use client'
 
 // ============================================================
-// EditModal.tsx — SPC System / Inline Dashboard
+// EditModal.tsx â€” SPC System / Inline Dashboard
 // ============================================================
 
 import { useEffect, useState } from 'react'
-import { updateInlineRow, deleteInlineRow } from '../lib/api'
-import type { ChartDataPoint, InlineSpec } from '../lib/spcTypes'
-import topbarStyles from './styles/topbar.module.css'
+import { updateInlineRow, deleteInlineRow } from '@/app/lib/api'
+import type { ChartDataPoint, InlineSpec } from '@/app/lib/spcTypes'
+import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles       from './styles/EditModal.module.css'
 
 export interface EditModalProps {
@@ -18,7 +18,7 @@ export interface EditModalProps {
   onDelete: () => void
 }
 
-// ── Format date/time Thai style ───────────────────────────────────────────
+// â”€â”€ Format date/time Thai style â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function formatThaiDateTime(raw: string | undefined): string {
   if (!raw) return ''
   const d = new Date(raw)
@@ -28,7 +28,7 @@ function formatThaiDateTime(raw: string | undefined): string {
   const yyyy = d.getFullYear()
   const hh   = String(d.getHours()).padStart(2, '0')
   const min  = String(d.getMinutes()).padStart(2, '0')
-  return `${dd}/${mm}/${yyyy} ${hh}.${min} น.`
+  return `${dd}/${mm}/${yyyy} ${hh}.${min} à¸™.`
 }
 
 export default function EditModal({ point, spec, onClose, onSaved, onDelete }: EditModalProps) {
@@ -96,14 +96,14 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
         aria-modal="true"
         aria-labelledby="edit-modal-title"
       >
-        {/* ── Header ── */}
+        {/* â”€â”€ Header â”€â”€ */}
         <div className={styles.modalHeader}>
           <div className={styles.modalTitleGroup}>
             <h3 id="edit-modal-title" className={styles.modalTitle}>
               Edit Subgroup
             </h3>
             <div className={styles.modalMeta}>
-              {/* แสดงวันที่แบบไทย แทน raw label */}
+              {/* à¹à¸ªà¸”à¸‡à¸§à¸±à¸™à¸—à¸µà¹ˆà¹à¸šà¸šà¹„à¸—à¸¢ à¹à¸—à¸™ raw label */}
               <span>{formatThaiDateTime(point.label)}</span>
               <span className={styles.modalMetaDot} />
               <span>{point.LotMO}</span>
@@ -115,10 +115,10 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
             className={styles.closeBtn}
             onClick={onClose}
             aria-label="Close modal"
-          >✕</button>
+          >âœ•</button>
         </div>
 
-        {/* ── Body ── */}
+        {/* â”€â”€ Body â”€â”€ */}
         <div className={styles.modalBody}>
 
           {/* Spec reference strip */}
@@ -140,7 +140,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
           </div>
 
           {/* Section label */}
-          <div className={styles.sectionLabel}>Measurements X1 – X5</div>
+          <div className={styles.sectionLabel}>Measurements X1 â€“ X5</div>
 
           {/* Value inputs */}
           <div className={styles.valInputs}>
@@ -169,7 +169,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                   />
                   {outSpec && !invalid && (
                     <span className={styles.valWarnText}>
-                      {num > spec.MaxVal ? '▲ USL' : '▼ LSL'}
+                      {num > spec.MaxVal ? 'â–² USL' : 'â–¼ LSL'}
                     </span>
                   )}
                   {invalid && (
@@ -192,7 +192,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                   : avg !== null ? '#1a56db' : 'var(--border-default)',
               } as React.CSSProperties}
             >
-              <span className={styles.previewLabel}>X̄ Mean</span>
+              <span className={styles.previewLabel}>XÌ„ Mean</span>
               <span
                 className={styles.previewValue}
                 style={{
@@ -200,10 +200,10 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                     : avg !== null ? 'var(--accent-700)' : 'var(--text-300)',
                 }}
               >
-                {avg !== null ? avg.toFixed(2) : '—'}
+                {avg !== null ? avg.toFixed(2) : 'â€”'}
               </span>
               <span className={styles.previewSub}>
-                {avgStatus === 'ooc' ? '⚠ Out of spec' : avg !== null ? 'In range' : 'Enter values'}
+                {avgStatus === 'ooc' ? 'âš  Out of spec' : avg !== null ? 'In range' : 'Enter values'}
               </span>
             </div>
 
@@ -218,10 +218,10 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                 className={styles.previewValue}
                 style={{ color: r !== null ? '#059669' : 'var(--text-300)' }}
               >
-                {r !== null ? r.toFixed(2) : '—'}
+                {r !== null ? r.toFixed(2) : 'â€”'}
               </span>
               <span className={styles.previewSub}>
-                {r !== null ? `max − min` : 'Enter values'}
+                {r !== null ? `max âˆ’ min` : 'Enter values'}
               </span>
             </div>
           </div>
@@ -229,14 +229,14 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
           {error && <p className={styles.modalError}>{error}</p>}
         </div>
 
-        {/* ── Footer ── */}
+        {/* â”€â”€ Footer â”€â”€ */}
         <div className={styles.modalFooter}>
           <button
             className={`${topbarStyles.btnDanger} ${confirmDel ? topbarStyles.btnDangerConfirm : ''}`}
             onClick={handleDelete}
             disabled={saving || deleting}
           >
-            {deleting ? 'Deleting…' : confirmDel ? '⚠ Confirm Delete' : 'Delete'}
+            {deleting ? 'Deletingâ€¦' : confirmDel ? 'âš  Confirm Delete' : 'Delete'}
           </button>
           {confirmDel && (
             <button
@@ -262,7 +262,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                 onClick={handleSave}
                 disabled={saving || !allValid}
               >
-                {saving ? 'Saving…' : 'Save Changes'}
+                {saving ? 'Savingâ€¦' : 'Save Changes'}
               </button>
             </>
           )}

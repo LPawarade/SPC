@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { useTheme } from '../context/ThemeContext'
 import { Sun, Moon } from 'lucide-react'
-import styles from './ThemeToggle.module.css'
+import styles from './styles/ThemeToggle.module.css'
 
 // useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 // - subscribe: ไม่มี external store → ส่ง noop function

@@ -1,0 +1,870 @@
+'use client'
+
+// WeightPage.tsx -- SPC System / Offline / Weight Amount
+// Layout matches actual I-MR Control Chart screenshot:
+//   - Spec header: Product, Parameter, Model, MC No, Spec, Chart limits, CPK, Avg I, Avg MR
+//   - Legend: Out of control (yellow), Out of spec (red)
+//   - Table: Date, Time, MR, Lot, Judge, smpl
+//   - 2 charts: I-Chart (top) + MR-Chart (bottom)
+//   - Sampling info displayed
+
+import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useRouter } from 'next/navigation'
+import { Database, Settings, RefreshCw, Plus } from 'lucide-react'
+import {
+  LineChart, Line, YAxis, XAxis, CartesianGrid,
+  Tooltip, ReferenceLine, ResponsiveContainer, Area,
+} from 'recharts'
+import ThemeToggle from '@/app/components/ThemeToggle'
+import { useTheme } from '@/app/context/ThemeContext'
+import FilterSelect from '@/app/components/FilterSelect'
+import SettingPage from '@/app/components/Setting'
+import DateInput from '@/app/components/DateInput'
+import TimeInput from '@/app/components/TimeInput'
+import WeightEditModal from './WeightEditModal'
+import { SkeletonSpecSection, SkeletonChartSection } from '@/app/components/SkeletonDashboard'
+import {
+  MOCK_WEIGHT, filterWeightByMonth, filterWeightByShift,
+  getWeightAvailableMonths, computeWeightCpk,
+  type WeightRecord, type WeightShift,
+} from '@/app/lib/mockWeightData'
+import { useChartColors } from '@/app/lib/helpers'
+import layoutStyles from '../styles/layout.module.css'
+import topbarStyles from '../styles/topbar.module.css'
+import filterStyles from '../styles/filter.module.css'
+import specStyles   from '@/app/components/styles/spec.module.css'
+import chartStyles  from '../styles/chart.module.css'
+import tableStyles  from '../styles/table.module.css'
+import config from '@/config'
+
+// Types
+type SPCStatus = 'ok' | 'warn' | 'ooc'
+
+interface IChartPoint {
+  label:    string
+  value:    number
+  mr:       number
+  status:   SPCStatus
+  mrStatus: SPCStatus
+  rawDate:  string
+  rawTime:  string
+  shift:    WeightShift
+  lot:      string
+  smpl:     string
+  id:       number
+}
+
+interface InsertDraft {
+  date:  string
+  time:  string
+  shift: WeightShift | ''
+  value: string
+  lot:   string
+  smpl:  string
+}
+
+const EMPTY_DRAFT: InsertDraft = { date: '', time: '', shift: '', value: '', lot: '', smpl: '' }
+
+const SHIFT_COLOR: Record<WeightShift, string> = {
+  A: '#0284c7', B: '#7c3aed', C: '#0f766e',
+}
+
+const STATUS_COLOR: Record<SPCStatus, string> = {
+  ok: '#059669', warn: '#d97706', ooc: '#dc2626',
+}
+
+// Helpers
+function clearCookie(name: string) {
+  document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict`
+}
+function getToken(): string {
+  return decodeURIComponent(
+    document.cookie.split('; ').find(c => c.startsWith('spc_token='))?.split('=')[1] ?? ''
+  )
+}
+function formatLabel(date: string, time: string): string {
+  const d = date.split('-'); const t = time.split(':')
+  return `${d[2]}/${d[1]} ${t[0]}:${t[1]}`
+}
+function fmtDate(d: string): string {
+  const [y, m, dd] = d.split('-')
+  return `${dd}/${m}/${y}`
+}
+function fmtTime(t: string): string {
+  return t.slice(0, 5)
+}
+function formatMonthDisplay(ym: string): string {
+  if (!ym) return ''
+  const p = ym.split('-')
+  const names = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+  return `${names[parseInt(p[1])]} ${p[0]}`
+}
+function getIStatus(val: number): SPCStatus {
+  const s = MOCK_WEIGHT.spec
+  if (val > s.drawingMax || val < s.drawingMin) return 'ooc'
+  if (val > s.ucl || val < s.lcl) return 'ooc'
+  const warn = (s.ucl - s.lcl) / 6
+  if (val > s.ucl - warn || val < s.lcl + warn) return 'warn'
+  return 'ok'
+}
+function getMRStatus(mr: number): SPCStatus {
+  const s = MOCK_WEIGHT.spec
+  if (mr > s.mrUcl) return 'ooc'
+  if (mr > s.mrUcl * 0.8) return 'warn'
+  return 'ok'
+}
+
+// Excel export
+async function exportWeightExcel(records: WeightRecord[], cpk: number, avgI: number, avgMR: number, month: string, shift: string) {
+  const spec    = MOCK_WEIGHT.spec
+  const ExcelJS = (await import('exceljs')).default
+  const wb      = new ExcelJS.Workbook()
+  wb.creator = 'SPC System'; wb.created = new Date()
+  const fill = (hex: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: hex } })
+  const fnt  = (hex: string, bold = false, size = 9) => ({ color: { argb: hex }, bold, size })
+  const ws   = wb.addWorksheet('I-MR Report', {
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true },
+    views: [{ state: 'normal', showGridLines: false }],
+  })
+  ws.columns = [{ width:12 },{ width:8 },{ width:10 },{ width:10 },{ width:12 },{ width:10 },{ width:10 },{ width:12 },{ width:10 }]
+  ws.mergeCells('A1:I1')
+  Object.assign(ws.getCell('A1'), { value:'I-MR CONTROL CHART -- WEIGHT AMOUNT', font:fnt('FFFFFFFF',true,14), fill:fill('FF0F172A'), alignment:{ horizontal:'center', vertical:'middle' } })
+  ws.getRow(1).height = 28
+  ;[
+    ['Product', spec.product], ['Parameter', spec.parameter], ['Model', spec.model],
+    ['MC No', spec.mcNo], ['Period', formatMonthDisplay(month)], ['Shift', shift||'All'],
+    ['Sampling', spec.frequency], ['UCL', `${spec.ucl}`], ['CL', `${spec.cl}`],
+    ['LCL', `${spec.lcl}`], ['MR-UCL', `${spec.mrUcl}`], ['MR-CL', `${spec.mrCl}`],
+    ['CPK', cpk.toFixed(2)], ['Avg I', avgI.toFixed(3)], ['Avg MR', avgMR.toFixed(3)],
+  ].forEach(([k,v],i) => {
+    const col = i < 8 ? 1 : 5; const rNum = (i%8)+2
+    const row = ws.getRow(rNum)
+    row.getCell(col).value=k; row.getCell(col).font=fnt('FF64748B',true)
+    row.getCell(col+1).value=v; row.getCell(col+1).font=fnt('FF0F172A')
+    row.height=16
+  })
+  const hRow = ws.getRow(11); hRow.height = 18
+  ;['Date','Shift','Time','MR','Lot','smpl','Value','Judge','Status'].forEach((h,i) => {
+    const cell = ws.getCell(11,i+1)
+    cell.value=h; cell.font=fnt('FFFFFFFF',true); cell.fill=fill('FF1E3A5F')
+    cell.alignment={ horizontal:'center', vertical:'middle' }
+  })
+  records.forEach((rec,idx) => {
+    const st=getIStatus(rec.value); const rNum=idx+12; const row=ws.getRow(rNum); row.height=15
+    const bg=st==='ooc'?'FFFFF1F2':st==='warn'?'FFFFFBEB':idx%2===0?'FFF8FAFC':'FFFFFFFF'
+    ;[rec.date,rec.shift,rec.time,rec.mr,rec.lot,rec.smpl,rec.value,rec.judgement,st.toUpperCase()].forEach((v,i) => {
+      const cell=ws.getCell(rNum,i+1); cell.value=v; cell.fill=fill(bg)
+      cell.font=fnt(i===8?(st==='ooc'?'FFDC2626':st==='warn'?'FFD97706':'FF059669'):'FF0F172A',i===8)
+      cell.alignment={ horizontal:i>=3?'center':'left', vertical:'middle' }
+      if (i===3||i===6) cell.numFmt='0.000'
+    })
+  })
+  const buffer=await wb.xlsx.writeBuffer()
+  const blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
+  const url=URL.createObjectURL(blob); const a=document.createElement('a')
+  a.href=url; a.download=`WeightAmount_${month}_${shift||'ALL'}.xlsx`
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url)
+}
+
+// Tooltip components
+function ITooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: IChartPoint }> }) {
+  if (!active || !payload?.length) return null
+  const d = payload[0].payload; const spec = MOCK_WEIGHT.spec
+  const isOoc=d.status==='ooc'; const isWarn=d.status==='warn'
+  return (
+    <div style={{ background:'var(--surface-0)', border:`1px solid ${isOoc?'#fca5a5':'var(--border-default)'}`, borderRadius:8, padding:'10px 14px', fontSize:12, fontFamily:'var(--font-mono)', boxShadow:'0 8px 24px rgba(0,0,0,.14)', minWidth:180 }}>
+      {(isOoc||isWarn)&&<div style={{ background:isOoc?'#dc2626':'#d97706', color:'#fff', fontSize:9, fontWeight:800, letterSpacing:'.12em', padding:'2px 7px', borderRadius:4, display:'inline-block', marginBottom:7 }}>{isOoc?'OUT OF CONTROL':'WARNING'}</div>}
+      <div style={{ fontWeight:700, fontSize:11, color:'var(--text-700)', marginBottom:2 }}>{d.rawDate} {d.rawTime}</div>
+      <div style={{ fontSize:10, color:'var(--text-400)', marginBottom:8 }}>
+        Shift <span style={{ color:SHIFT_COLOR[d.shift], fontWeight:700 }}>{d.shift}</span>
+        &nbsp;&middot;&nbsp;{d.lot}&nbsp;&middot;&nbsp;{d.smpl}
+      </div>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', borderTop:'1px solid var(--border-default)', paddingTop:6, marginBottom:6 }}>
+        <span style={{ fontSize:11, color:'var(--text-500)', fontWeight:600 }}>Value</span>
+        <span style={{ fontSize:22, fontWeight:800, fontVariantNumeric:'tabular-nums', color:isOoc?'#dc2626':isWarn?'#d97706':'var(--accent-600)' }}>{d.value.toFixed(3)}</span>
+      </div>
+      <div style={{ display:'flex', flexDirection:'column', gap:2, fontSize:10 }}>
+        {([{label:'UCL',val:spec.ucl,color:'#b45309'},{label:'CL',val:spec.cl,color:'#16a34a'},{label:'LCL',val:spec.lcl,color:'#b45309'}] as const).map(r=>(
+          <div key={r.label} style={{ display:'flex', justifyContent:'space-between', gap:16 }}>
+            <span style={{ color:r.color, fontWeight:700 }}>{r.label}</span>
+            <span style={{ color:'var(--text-400)', fontVariantNumeric:'tabular-nums' }}>{r.val.toFixed(3)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function MRTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: IChartPoint }> }) {
+  if (!active || !payload?.length) return null
+  const d = payload[0].payload; const spec = MOCK_WEIGHT.spec
+  const isOoc = d.mrStatus === 'ooc'
+  return (
+    <div style={{ background:'var(--surface-0)', border:`1px solid ${isOoc?'#fca5a5':'var(--border-default)'}`, borderRadius:8, padding:'10px 14px', fontSize:12, fontFamily:'var(--font-mono)', boxShadow:'0 8px 24px rgba(0,0,0,.12)', minWidth:160 }}>
+      {isOoc&&<div style={{ background:'#dc2626', color:'#fff', fontSize:9, fontWeight:800, letterSpacing:'.12em', padding:'2px 7px', borderRadius:4, display:'inline-block', marginBottom:7 }}>OOC</div>}
+      <div style={{ fontWeight:700, fontSize:11, color:'var(--text-700)', marginBottom:8 }}>{d.rawDate} {d.rawTime}</div>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', borderTop:'1px solid var(--border-default)', paddingTop:6 }}>
+        <span style={{ fontSize:11, color:'var(--text-400)' }}>MR</span>
+        <span style={{ color:isOoc?'#dc2626':'#059669', fontWeight:800, fontVariantNumeric:'tabular-nums', fontSize:14 }}>{d.mr.toFixed(3)}</span>
+      </div>
+      <div style={{ color:'var(--text-300)', fontSize:10, marginTop:6 }}>MR-UCL: {spec.mrUcl.toFixed(3)}&nbsp;&nbsp;MR-CL: {spec.mrCl.toFixed(3)}</div>
+    </div>
+  )
+}
+
+function DotRenderer({ cx, cy, payload, valueKey, isAdmin, onDotClick }: {
+  cx?:number; cy?:number; payload?:IChartPoint
+  valueKey:'value'|'mr'; isAdmin?:boolean; onDotClick?:(id:number)=>void
+}) {
+  if (!cx||!cy||!payload) return null
+  const st=valueKey==='value'?payload.status:payload.mrStatus
+  const fill=STATUS_COLOR[st]; const r=st==='ooc'?6:st==='warn'?4.5:4
+  return (
+    <g style={{ cursor:isAdmin?'pointer':'default', outline:'none' }} onClick={()=>isAdmin&&onDotClick?.(payload.id)} tabIndex={-1}>
+      {st==='ooc'&&<circle cx={cx} cy={cy} r={r+5} fill="none" stroke={fill} strokeWidth={1} strokeOpacity={0.35}/>}
+      <circle cx={cx} cy={cy} r={r+3} fill={fill} fillOpacity={0.12}/>
+      <circle cx={cx} cy={cy} r={r} fill={fill} stroke="#fff" strokeWidth={1.5}/>
+    </g>
+  )
+}
+
+// Main component
+export default function WeightPage() {
+  const router = useRouter()
+  const { theme } = useTheme()
+  const colors    = useChartColors(theme)
+
+  const [role,         setRole]         = useState('')
+  const [user,         setUser]         = useState('')
+  const [ready,        setReady]        = useState(false)
+  const [isReal,       setIsReal]       = useState(false)
+  const [realError,    setRealError]    = useState<string|null>(null)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showTable,    setShowTable]    = useState(false)
+  const [editRecord,   setEditRecord]   = useState<WeightRecord|null>(null)
+  const [exporting,    setExporting]    = useState(false)
+  const [showInsert,   setShowInsert]   = useState(false)
+  const [draft,        setDraft]        = useState<InsertDraft>(EMPTY_DRAFT)
+  const [inserting,    setInserting]    = useState(false)
+  const [insertError,  setInsertError]  = useState<string|null>(null)
+  const [confirmDelId, setConfirmDelId] = useState<number|null>(null)
+  const [deletingId,   setDeletingId]   = useState<number|null>(null)
+
+  const [month,     setMonth]     = useState('')
+  const [shift,     setShift]     = useState<WeightShift|''>('')
+  const [parameter, setParameter] = useState<'adhesive'|'oil'>('adhesive')
+  type ParameterKey = 'adhesive'|'oil'
+  const [applied,   setApplied]   = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [records, setRecords] = useState<WeightRecord[]>([])
+
+  const availableMonths = useMemo(() => getWeightAvailableMonths(), [])
+  const spec            = MOCK_WEIGHT.spec
+  const isAdmin         = role === 'admin'
+
+  const draftValueParsed = parseFloat(draft.value)
+  const draftValid       = Boolean(draft.date) && Boolean(draft.time) && Boolean(draft.shift) && Number.isFinite(draftValueParsed) && Boolean(draft.lot.trim()) && Boolean(draft.smpl.trim())
+
+  useEffect(() => {
+    const storedRole = sessionStorage.getItem('spc_role')??''
+    const storedUser = sessionStorage.getItem('spc_user')??''
+    if (!storedRole) { router.replace('/login'); return }
+    setRole(storedRole); setUser(storedUser)
+    if (availableMonths.length>0) setMonth(availableMonths[0])
+    setReady(true)
+  }, [router, availableMonths])
+
+  const handleApply = useCallback(async () => {
+    if (!month) return
+    setLoading(true); setRealError(null)
+    try {
+      if (isReal) throw new Error('Real data connection not available yet.')
+      await new Promise(res => setTimeout(res, 300))
+      const byMonth = filterWeightByMonth(month)
+      setRecords(filterWeightByShift(byMonth, shift||'ALL'))
+      setApplied(true)
+    } catch(e) {
+      if (isReal) { setRealError(e instanceof Error?e.message:'Failed'); setIsReal(false) }
+    } finally { setLoading(false) }
+  }, [month, shift, isReal])
+
+  const handleLogout = useCallback(async () => {
+    try { await fetch(`${config.apiServer}/api/auth/logout`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${getToken()}` } }) }
+    catch { /* ok */ } finally { clearCookie('spc_token'); sessionStorage.clear(); router.replace('/login') }
+  }, [router])
+
+  // CRUD
+  const recalcMR = (recs: WeightRecord[]) =>
+    recs.map((r, i) => ({ ...r, mr: i === 0 ? 0 : Math.abs(r.value - recs[i-1].value) }))
+
+  const handleSaved = useCallback((updated: WeightRecord) => {
+    setRecords(prev => recalcMR(prev.map(r => r.id === updated.id ? updated : r)))
+    setEditRecord(null)
+  }, [])
+
+  const handleDeleteRow = useCallback(async (id: number) => {
+    if (confirmDelId !== id) { setConfirmDelId(id); return }
+    setDeletingId(id); setConfirmDelId(null)
+    try {
+      await new Promise(res => setTimeout(res, 300))
+      setRecords(prev => recalcMR(prev.filter(r => r.id !== id)))
+    } catch(e) { console.error('Delete failed:', e) }
+    finally { setDeletingId(null) }
+  }, [confirmDelId])
+
+  const handleInsert = useCallback(async () => {
+    if (!draftValid) return
+    setInserting(true); setInsertError(null)
+    try {
+      await new Promise(res => setTimeout(res, 300))
+      const newId  = Math.max(0, ...records.map(r => r.id)) + 1
+      const newRec: WeightRecord = {
+        id:        newId,
+        date:      draft.date,
+        shift:     draft.shift as WeightShift,
+        time:      draft.time + ':00',
+        value:     draftValueParsed,
+        mr:        0,
+        lot:       draft.lot.trim().toUpperCase(),
+        smpl:      draft.smpl.trim().toUpperCase(),
+        judgement: draftValueParsed >= spec.drawingMin && draftValueParsed <= spec.drawingMax ? 'OK' : 'NG',
+      }
+      setRecords(prev => {
+        const sorted = [...prev, newRec].sort((a,b) => a.date.localeCompare(b.date)||a.time.localeCompare(b.time))
+        return recalcMR(sorted)
+      })
+      setDraft(EMPTY_DRAFT); setShowInsert(false)
+    } catch(e) {
+      setInsertError(e instanceof Error ? e.message : 'Insert failed')
+    } finally { setInserting(false) }
+  }, [draftValid, draft, draftValueParsed, records, spec])
+
+  const handleDotClick = useCallback((id: number) => {
+    if (!isAdmin||isReal) return
+    const rec = records.find(r => r.id === id)
+    if (rec) setEditRecord(rec)
+  }, [isAdmin, isReal, records])
+
+  // Derived
+  const chartData = useMemo((): IChartPoint[] => records.map(rec => ({
+    label:    formatLabel(rec.date, rec.time),
+    value:    rec.value,
+    mr:       rec.mr,
+    status:   getIStatus(rec.value),
+    mrStatus: getMRStatus(rec.mr),
+    rawDate:  rec.date,
+    rawTime:  rec.time,
+    shift:    rec.shift,
+    lot:      rec.lot,
+    smpl:     rec.smpl,
+    id:       rec.id,
+  })), [records])
+
+  const cpk    = useMemo(() => computeWeightCpk(records), [records])
+  const avgI   = useMemo(() => records.length > 0 ? records.reduce((s,r)=>s+r.value,0)/records.length : 0, [records])
+  const avgMR  = useMemo(() => records.length > 1 ? records.slice(1).reduce((s,r)=>s+r.mr,0)/(records.length-1) : 0, [records])
+
+  const iDomain = useMemo((): [number,number] => {
+    if (chartData.length===0) return [0,1]
+    const vals=[...chartData.map(d=>d.value),spec.drawingMin,spec.lcl]
+    const maxV=Math.max(spec.drawingMax,spec.ucl,...chartData.map(d=>d.value))
+    const pad=(maxV-Math.min(...vals))*0.08||0.005
+    return [Math.min(...vals)-pad, maxV+pad]
+  }, [spec, chartData])
+
+  const mrDomain = useMemo((): [number,number] => {
+    if (chartData.length===0) return [0,1]
+    return [0, Math.max(spec.mrUcl,...chartData.map(d=>d.mr))*1.2||0.01]
+  }, [spec, chartData])
+
+  const tickInterval = chartData.length>20 ? Math.ceil(chartData.length/20)-1 : 0
+  const countOk      = chartData.filter(d=>d.status==='ok').length
+  const countWarn    = chartData.filter(d=>d.status==='warn').length
+  const countOoc     = chartData.filter(d=>d.status==='ooc').length
+  const showSkeleton = loading || !applied
+  const initials     = user ? user.slice(0,2).toUpperCase() : '??'
+
+  const handleExport = useCallback(async () => {
+    if (records.length===0) return
+    setExporting(true)
+    try { await exportWeightExcel(records, cpk, avgI, avgMR, month, shift) }
+    catch(e) { console.error('Export failed:', e) }
+    finally { setExporting(false) }
+  }, [records, cpk, avgI, avgMR, month, shift])
+
+  if (!ready) return null
+
+  return (
+    <div className={layoutStyles.root}>
+      <div className={layoutStyles.bgGrid}/>
+
+      {/* TopBar */}
+      <header className={topbarStyles.topBar}>
+        <div className={topbarStyles.brand}>
+          <button type="button" onClick={()=>router.push('/offline')} style={{ display:'flex',alignItems:'center',justifyContent:'center',width:30,height:30,border:'1px solid var(--border-subtle)',borderRadius:8,background:'transparent',color:'var(--text-400)',cursor:'pointer',flexShrink:0 }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <span className={topbarStyles.brandName}>SPC System</span>
+          <span className={topbarStyles.pageBreadcrumb}>/ Offline / Weight Amount</span>
+        </div>
+        <div className={topbarStyles.topRight}>
+          <ThemeToggle/>
+          {isAdmin&&<button className={`${topbarStyles.dbToggle} ${isReal?topbarStyles.dbToggleReal:''}`} onClick={()=>setIsReal(p=>!p)} title={isReal?'Real':'Fake'}><Database size={13}/></button>}
+          {isAdmin&&<button type="button" className={topbarStyles.iconBtn} aria-label="Settings" onClick={()=>setShowSettings(true)}><Settings size={15}/></button>}
+          <div className={topbarStyles.userBadge}>
+            <div className={topbarStyles.avatar}>{initials}</div>
+            <span className={topbarStyles.userName}>{user}</span>
+            <span className={`${topbarStyles.rolePill} ${isAdmin?topbarStyles.pillAdmin:topbarStyles.pillProd}`}>{role}</span>
+          </div>
+          <button className={topbarStyles.logoutBtn} onClick={handleLogout}>Sign out</button>
+        </div>
+      </header>
+
+      <main className={layoutStyles.main}>
+
+        {/* Filter */}
+        <section className={filterStyles.filterSection}>
+          <div className={filterStyles.filterGrid} style={{ gridTemplateColumns:'repeat(3, minmax(0,1fr))' }}>
+            <div className={filterStyles.filterField}>
+              <label className={filterStyles.filterLabel}>Month</label>
+              <FilterSelect
+                value={month}
+                options={availableMonths.map(m=>({ value:m, label:formatMonthDisplay(m) }))}
+                onChange={v=>setMonth(v)}
+              />
+            </div>
+            <div className={filterStyles.filterField}>
+              <label className={filterStyles.filterLabel}>Shift</label>
+              <FilterSelect
+                value={shift}
+                options={[
+                  { value:'',  label:'All Shifts' },
+                  { value:'A', label:'Shift A' },
+                  { value:'B', label:'Shift B' },
+                  { value:'C', label:'Shift C' },
+                ]}
+                onChange={v=>setShift(v as WeightShift|'')}
+              />
+            </div>
+            <div className={filterStyles.filterField}>
+              <label className={filterStyles.filterLabel}>Parameter</label>
+              <FilterSelect
+                value={parameter}
+                options={[
+                  { value:'adhesive', label:'Adhesive amount' },
+                  { value:'oil',      label:'Oil Amount after Oil fill' },
+                ]}
+                onChange={v=>setParameter(v as ParameterKey)}
+              />
+            </div>
+          </div>
+          <div className={filterStyles.filterActions}>
+            <button className={topbarStyles.btnSecondary} onClick={()=>{ setApplied(false);setRecords([]);setRealError(null) }}>Clear</button>
+            <button className={topbarStyles.btnPrimary} onClick={handleApply} disabled={loading||!month}>
+              {loading?<><RefreshCw size={13} style={{ animation:'spin .8s linear infinite' }}/> Loading...</>:'Apply Filter'}
+            </button>
+          </div>
+          {realError&&<p className={filterStyles.errorMsg}>{realError}</p>}
+        </section>
+
+        {/* Spec + KPI -- skeleton when not applied or loading, same as inline */}
+        {showSkeleton ? <SkeletonSpecSection /> : applied&&(
+          <section className={specStyles.specSection}>
+            {/* Main spec card */}
+            <div className={specStyles.specCard}>
+              <div className={specStyles.specCardHeader}>
+                <span className={specStyles.specCardTitle}>I-MR Control Chart</span>
+                <span className={specStyles.specCardMeta}>{isReal ? 'Real' : 'Fake'}</span>
+              </div>
+              <div className={specStyles.specCardProcess}>
+                <span className={specStyles.specProcessName}>
+                  {parameter === 'adhesive' ? 'Adhesive amount' : 'Oil Amount after Oil fill'}
+                </span>
+                <span className={specStyles.specMachine}>{spec.product} &middot; {spec.mcNo}</span>
+              </div>
+              <div className={specStyles.specLimitsTable}>
+                {[
+                  { label: 'USL',     value: spec.drawingMax, color: '#be123c' },
+                  { label: 'UCL',     value: spec.ucl,        color: '#b45309' },
+                  { label: 'CL',      value: spec.cl,         color: '#059669' },
+                  { label: 'LCL',     value: spec.lcl,        color: '#b45309' },
+                  { label: 'LSL',     value: spec.drawingMin, color: '#be123c' },
+                  { label: 'MR-UCL',  value: spec.mrUcl,      color: '#b45309' },
+                ].map(cell => (
+                  <div key={cell.label} className={specStyles.specCell}>
+                    <span className={specStyles.specCellLabel}>{cell.label}</span>
+                    <span className={specStyles.specCellValue} style={{ color: cell.color }}>
+                      {cell.value.toFixed(3)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className={specStyles.specCardFooter}>
+                <div className={specStyles.specSampling}>
+                  <span className={specStyles.specSamplingLabel}>Sampling:</span>
+                  <span className={specStyles.specSamplingValue}>{spec.frequency}</span>
+                </div>
+                <div className={specStyles.specUnitBadge}>
+                  <span className={specStyles.specUnitLabel}>Unit:</span>
+                  <span className={specStyles.specUnitValue}>{spec.unit}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* KPI side cards -- CPK + OK count */}
+            <div className={specStyles.specCardSide}>
+              <div
+                className={`${specStyles.specCard} ${specStyles.specCardKpi} ${
+                  records.length === 0 ? specStyles.kpiDefault :
+                  cpk >= 1.33 ? specStyles.kpiCapable :
+                  cpk >= 1.00 ? specStyles.kpiMarginal :
+                  specStyles.kpiNotCap
+                }`}
+                style={{ '--kpi-bg':
+                  records.length === 0 ? 'transparent' :
+                  cpk >= 1.33 ? 'rgba(5,150,105,.06)' :
+                  cpk >= 1.00 ? 'rgba(217,119,6,.06)' :
+                  'rgba(220,38,38,.06)'
+                } as React.CSSProperties}
+              >
+                <span className={specStyles.kpiLabel}>CPK</span>
+                <span className={specStyles.kpiValue} style={{ color:
+                  records.length === 0 ? 'var(--text-300)' :
+                  cpk >= 1.33 ? '#059669' :
+                  cpk >= 1.00 ? '#d97706' : '#dc2626'
+                }}>
+                  {records.length > 0 ? cpk.toFixed(2) : '---'}
+                </span>
+                <span className={specStyles.kpiSub} style={{ color:
+                  cpk >= 1.33 ? '#059669' : cpk >= 1.00 ? '#d97706' : '#dc2626'
+                }}>
+                  {records.length === 0 ? 'No data' :
+                   cpk >= 1.33 ? 'Capable' :
+                   cpk >= 1.00 ? 'Marginal' : 'Not capable'}
+                </span>
+              </div>
+
+              <div
+                className={`${specStyles.specCard} ${specStyles.specCardKpi} ${
+                  countOoc > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable
+                }`}
+                style={{ '--kpi-bg':
+                  countOoc > 0 ? 'rgba(220,38,38,.06)' : 'rgba(5,150,105,.06)'
+                } as React.CSSProperties}
+              >
+                <span className={specStyles.kpiLabel}>
+                  {countOoc > 0 ? 'OOC' : 'Status'}
+                </span>
+                <span className={specStyles.kpiValue} style={{ color: countOoc > 0 ? '#dc2626' : '#059669' }}>
+                  {records.length > 0 ? (countOoc > 0 ? countOoc : countOk) : '---'}
+                </span>
+                <span className={specStyles.kpiSub} style={{ color: countOoc > 0 ? '#dc2626' : '#059669' }}>
+                  {records.length === 0 ? 'No data' :
+                   countOoc > 0 ? 'Points OOC' : `${countOk} in control`}
+                </span>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* chartSectionToolbar -- export button above charts */}
+        {showSkeleton ? <SkeletonChartSection /> : applied&&chartData.length>0&&(
+          <>
+            <div className={chartStyles.chartSectionToolbar}>
+              <div className={chartStyles.chartSectionMeta}>
+                <span className={chartStyles.chartSectionTitle}>I-MR Control Chart</span>
+                <span className={chartStyles.chartSectionSub}>
+                  {chartData.length} records &middot; {spec.parameter} &middot; {formatMonthDisplay(month)} {shift?`(Shift ${shift})`:''}
+                </span>
+              </div>
+              <button
+                type="button" onClick={handleExport} disabled={exporting||records.length===0}
+                style={{ position:'relative',display:'inline-flex',alignItems:'center',gap:6,height:28,padding:'0 12px',border:'1px solid var(--border-default)',borderRadius:6,fontFamily:'var(--font-mono)',fontSize:10,fontWeight:700,letterSpacing:'.08em',textTransform:'uppercase',cursor:exporting?'wait':'pointer',background:exporting?'var(--accent-50)':'var(--surface-0)',color:exporting?'var(--accent-700)':'var(--text-500)',opacity:records.length===0?0.38:1,transition:'all 120ms ease-out' }}
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <rect x="1" y="1" width="14" height="14" rx="2" fill="currentColor" fillOpacity=".12"/>
+                  <rect x="1" y="1" width="14" height="14" rx="2" stroke="currentColor" strokeWidth="1.2"/>
+                  <path d="M4 5h8M4 8h8M4 11h8" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeOpacity=".7"/>
+                  <path d="M7 1v14" stroke="currentColor" strokeWidth="1.1" strokeOpacity=".4"/>
+                </svg>
+                <span>{exporting?'Exporting...':'Export to Excel'}</span>
+              </button>
+            </div>
+
+            {/* I-Chart */}
+            <div className={chartStyles.chartCard}>
+              <div className={chartStyles.chartHeader}>
+                <h3 className={chartStyles.chartTitle}>I-Chart (Individual)</h3>
+                <div className={chartStyles.chartLegend}>
+                  {!showTable&&([
+                    {color:colors.error,  label:`USL ${spec.drawingMax} / LSL ${spec.drawingMin} ${spec.unit}`,dashed:true},
+                    {color:colors.warning,label:`UCL ${spec.ucl} / LCL ${spec.lcl} ${spec.unit}`,dashed:true},
+                    {color:colors.cl,     label:`CL ${spec.cl} ${spec.unit}`,dashed:false},
+                  ].map((item,i)=>(
+                    <div key={i} style={{ display:'flex',alignItems:'center',gap:6,flexShrink:0 }}>
+                      <span style={{ display:'inline-block',width:22,height:0,borderTop:`${item.dashed?'2px dashed':'2px solid'} ${item.color}`,opacity:0.9 }}/>
+                      <span style={{ fontSize:10,color:'var(--text-500)',fontFamily:'var(--font-mono)',fontWeight:600,whiteSpace:'nowrap' }}>{item.label}</span>
+                    </div>
+                  )))}
+                  <button className={chartStyles.tableToggleBtn} onClick={()=>{ setShowTable(p=>!p); setConfirmDelId(null) }} aria-pressed={showTable}>
+                    {showTable?'Chart':'Table'}
+                  </button>
+                </div>
+              </div>
+
+              {!showTable ? (
+                <div className={chartStyles.chartWrap}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={chartData} margin={{ top:16,right:56,left:0,bottom:80 }}>
+                      <defs>
+                        <linearGradient id="iGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={colors.accent} stopOpacity={0.15}/>
+                          <stop offset="100%" stopColor={colors.accent} stopOpacity={0}/>
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid stroke={colors.grid} vertical={false}/>
+                      <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize:10,dy:10,dx:14,fill:colors.axis }} tickLine={false} axisLine={{ stroke:colors.axis,strokeOpacity:0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80}/>
+                      <YAxis domain={iDomain} tick={{ fontSize:11,fill:colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v:number)=>v.toFixed(3)} width={58}/>
+                      <Tooltip content={<ITooltip/>} cursor={{ stroke:colors.axis,strokeWidth:1,strokeDasharray:'4 2',opacity:0.5 }}/>
+                      <ReferenceLine y={spec.drawingMax} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85}/>
+                      <ReferenceLine y={spec.drawingMin} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85}/>
+                      <ReferenceLine y={spec.ucl}        stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85}/>
+                      <ReferenceLine y={spec.lcl}        stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85}/>
+                      <ReferenceLine y={spec.cl}         stroke={colors.cl}      strokeWidth={1.5}      strokeOpacity={0.6}/>
+                      <Area type="monotone" dataKey="value" stroke="none" fill="url(#iGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length<200}/>
+                      <Line type="monotone" dataKey="value" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
+                        dot={(p:{cx?:number;cy?:number;payload?:IChartPoint})=>(
+                          <DotRenderer key={`i-${p.payload?.id}`} {...p} valueKey="value" isAdmin={isAdmin&&!isReal} onDotClick={handleDotClick}/>
+                        )}
+                        activeDot={false} isAnimationActive={chartData.length<200}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                /* Table view */
+                <div className={tableStyles.wrap}>
+                  <div className={tableStyles.summary}>
+                    <div style={{ display:'flex',alignItems:'center',gap:8,flex:1,flexWrap:'wrap' }}>
+                      <span className={tableStyles.summaryTotal}>{records.length} records</span>
+                      <span className={tableStyles.summarySep}/>
+                      {countOk>0&&<span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background:'#059669' }}/>{countOk} OK</span>}
+                      {countWarn>0&&<span className={`${tableStyles.summaryItem} ${tableStyles.summaryWarn}`}><span className={tableStyles.summaryDot} style={{ background:'#d97706' }}/>{countWarn} Warn</span>}
+                      {countOoc>0&&<span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background:'#dc2626' }}/>{countOoc} OOC</span>}
+                    </div>
+                    {isAdmin&&(
+                      <div style={{ display:'flex',alignItems:'center',gap:8 }}>
+                        <span className={tableStyles.hintCount}>{records.length} rows</span>
+                        <button className={`${tableStyles.insertBtn} ${showInsert?tableStyles.insertBtnActive:''}`} onClick={()=>{ setShowInsert(p=>!p); setInsertError(null) }} type="button">
+                          <Plus size={11}/>{showInsert?'Cancel':'Insert Row'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className={tableStyles.scroll}>
+                    <table className={tableStyles.table} style={{ tableLayout:'fixed',width:'max-content',minWidth:'100%' }}>
+                      <colgroup>
+                        <col style={{ width:100 }}/>
+                        <col style={{ width:52 }}/>
+                        <col style={{ width:80 }}/>
+                        <col style={{ width:85 }}/>
+                        <col style={{ width:120 }}/>
+                        <col style={{ width:70 }}/>
+                        <col style={{ width:100 }}/>
+                        {isAdmin&&<col style={{ width:190 }}/>}
+                      </colgroup>
+                      <thead>
+                        <tr>
+                          <th className={tableStyles.th}>Date</th>
+                          <th className={tableStyles.th}>Shift</th>
+                          <th className={tableStyles.th}>Time</th>
+                          <th className={`${tableStyles.th} ${tableStyles.thNum}`}>MR</th>
+                          <th className={tableStyles.th}>Lot</th>
+                          <th className={tableStyles.th}>smpl</th>
+                          <th className={tableStyles.th}>Judge</th>
+                          {isAdmin&&<th className={tableStyles.th}>Actions</th>}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {records.map((rec,i)=>{
+                          const st=getIStatus(rec.value)
+                          const isDeleting=deletingId===rec.id
+                          const isConfirm=confirmDelId===rec.id
+                          const rowBg = rec.judgement==='NG' ? tableStyles.rowOoc : st==='warn' ? tableStyles.rowWarn : ''
+                          return (
+                            <tr
+                              key={rec.id}
+                              className={[tableStyles.row,i%2===1?tableStyles.rowEven:'',rowBg].filter(Boolean).join(' ')}
+                              onClick={()=>setConfirmDelId(null)}
+                              onDoubleClick={()=>isAdmin&&!isReal&&setEditRecord(rec)}
+                            >
+                              <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(rec.date)}</td>
+                              <td className={tableStyles.td} style={{ textAlign:'center',fontWeight:700,color:SHIFT_COLOR[rec.shift] }}>{rec.shift}</td>
+                              <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(rec.time)}</td>
+                              <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono}`} style={{ fontSize:'0.8rem', color:getMRStatus(rec.mr)==='ooc'?'#dc2626':'var(--text-500)' }}>{rec.mr.toFixed(3)}</td>
+                              <td className={`${tableStyles.td} ${tableStyles.tdUpper} ${tableStyles.tdMono}`} style={{ fontSize:'0.8rem' }}>{rec.lot}</td>
+                              <td className={`${tableStyles.td} ${tableStyles.tdMono}`} style={{ fontSize:'0.8rem', color:'var(--text-400)' }}>{rec.smpl}</td>
+                              <td className={tableStyles.td}>
+                                <span className={`${tableStyles.statusBadge} ${rec.judgement==='OK'?tableStyles.status_ok:tableStyles.status_ooc}`}>
+                                  <span className={tableStyles.statusDot} style={{ background:rec.judgement==='OK'?'#059669':'#dc2626' }}/>
+                                  {rec.judgement}
+                                </span>
+                              </td>
+                              {isAdmin&&(
+                                <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={e=>e.stopPropagation()}>
+                                  <span className={tableStyles.tdActionsInner}>
+                                    <button className={tableStyles.editBtn} onClick={()=>setEditRecord(rec)} type="button">Edit</button>
+                                    <button
+                                      className={`${tableStyles.deleteBtn} ${isConfirm?tableStyles.deleteBtnConfirm:''}`}
+                                      onClick={()=>handleDeleteRow(rec.id)}
+                                      disabled={isDeleting}
+                                      title={isConfirm?'Click again to confirm':'Delete row'}
+                                      type="button"
+                                    >
+                                      {isDeleting?'...':isConfirm?'Confirm':'Delete'}
+                                    </button>
+                                    {isConfirm&&<button className={tableStyles.cancelBtn} onClick={()=>setConfirmDelId(null)} type="button">Cancel</button>}
+                                  </span>
+                                </td>
+                              )}
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Insert panel */}
+                  {isAdmin&&showInsert&&(
+                    <div className={tableStyles.insertPanel}>
+                      <div className={tableStyles.insertPanelHeader}>
+                        <span className={tableStyles.insertPanelTitle}>+ New Record</span>
+                        {insertError&&<span className={tableStyles.insertPanelError}>{insertError}</span>}
+                      </div>
+                      <div className={tableStyles.insertPanelFields}>
+                        <div className={tableStyles.insertField} style={{ width:148,flex:'none' }}>
+                          <label className={tableStyles.insertLabel}>Date</label>
+                          <DateInput value={draft.date} onChange={v=>setDraft(p=>({...p,date:v}))}/>
+                        </div>
+                        <div className={tableStyles.insertField} style={{ width:112,flex:'none' }}>
+                          <label className={tableStyles.insertLabel}>Time</label>
+                          <TimeInput value={draft.time} onChange={v=>setDraft(p=>({...p,time:v}))}/>
+                        </div>
+                        <div className={tableStyles.insertField} style={{ width:64,flex:'none' }}>
+                          <label className={tableStyles.insertLabel}>Shift</label>
+                          <select className={tableStyles.insertInput} value={draft.shift} onChange={e=>setDraft(p=>({...p,shift:e.target.value as WeightShift|''}))} style={{ fontFamily:'var(--font-sans)',fontWeight:700,color:draft.shift?SHIFT_COLOR[draft.shift as WeightShift]:'var(--text-400)' }}>
+                            <option value="">---</option>
+                            <option value="A">A</option>
+                            <option value="B">B</option>
+                            <option value="C">C</option>
+                          </select>
+                        </div>
+                        <div className={tableStyles.insertField} style={{ width:130,flex:'none' }}>
+                          <label className={tableStyles.insertLabel}>Lot</label>
+                          <input type="text" className={`${tableStyles.insertInput} ${tableStyles.insertInputUpper}`} value={draft.lot} onChange={e=>setDraft(p=>({...p,lot:e.target.value.toUpperCase()}))} placeholder="F2963TA001"/>
+                        </div>
+                        <div className={tableStyles.insertField} style={{ width:80,flex:'none' }}>
+                          <label className={tableStyles.insertLabel}>smpl</label>
+                          <input type="text" className={`${tableStyles.insertInput} ${tableStyles.insertInputUpper}`} value={draft.smpl} onChange={e=>setDraft(p=>({...p,smpl:e.target.value.toUpperCase()}))} placeholder="TJ293"/>
+                        </div>
+                        <div className={tableStyles.insertField} style={{ width:100,flex:'none' }}>
+                          <label className={tableStyles.insertLabel}>Value ({spec.unit})</label>
+                          <input type="number" step="0.001" placeholder="0.000" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={draft.value} onChange={e=>setDraft(p=>({...p,value:e.target.value}))}/>
+                        </div>
+                        <div className={tableStyles.insertField} style={{ width:80,flex:'none' }}>
+                          <label className={tableStyles.insertLabel}>Status</label>
+                          <div className={tableStyles.insertPreview} style={{ color:Number.isFinite(draftValueParsed)?STATUS_COLOR[getIStatus(draftValueParsed)]:'var(--text-300)' }}>
+                            {Number.isFinite(draftValueParsed)?getIStatus(draftValueParsed).toUpperCase():'---'}
+                          </div>
+                        </div>
+                        <div className={tableStyles.insertField} style={{ flex:'1 1 auto',minWidth:120,justifyContent:'flex-end' }}>
+                          <label className={tableStyles.insertLabel}>&nbsp;</label>
+                          <div style={{ display:'flex',gap:6 }}>
+                            <button className={tableStyles.clearInsertBtn} onClick={()=>{ setDraft(EMPTY_DRAFT); setInsertError(null) }} disabled={inserting} type="button">Clear</button>
+                            <button className={tableStyles.saveInsertBtn} onClick={handleInsert} disabled={inserting||!draftValid} type="button">{inserting?'Saving...':'Save'}</button>
+                          </div>
+                        </div>
+                      </div>
+                      <div className={tableStyles.shiftLegend}>
+                        <span style={{ color:SHIFT_COLOR.A }}>● A 07:00-15:09</span>
+                        <span style={{ color:SHIFT_COLOR.B }}>● B 15:10-22:59</span>
+                        <span style={{ color:SHIFT_COLOR.C }}>● C 23:00-06:59</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* MR-Chart -- only in chart view */}
+            {!showTable&&(
+              <div className={chartStyles.chartCard}>
+                <div className={chartStyles.chartHeader}>
+                  <h3 className={chartStyles.chartTitle}>MR-Chart (Moving Range)</h3>
+                  <div className={chartStyles.chartLegend}>
+                    <div style={{ display:'flex',alignItems:'center',gap:6,flexShrink:0 }}>
+                      <span style={{ display:'inline-block',width:22,height:0,borderTop:`2px dashed ${colors.warning}`,opacity:0.9 }}/>
+                      <span style={{ fontSize:10,color:'var(--text-500)',fontFamily:'var(--font-mono)',fontWeight:600 }}>UCL {spec.mrUcl}</span>
+                    </div>
+                    <div style={{ display:'flex',alignItems:'center',gap:6,flexShrink:0 }}>
+                      <span style={{ display:'inline-block',width:22,height:0,borderTop:`2px solid ${'#16a34a'}`,opacity:0.9 }}/>
+                      <span style={{ fontSize:10,color:'var(--text-500)',fontFamily:'var(--font-mono)',fontWeight:600 }}>CL {spec.mrCl}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className={chartStyles.chartWrap}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={chartData} margin={{ top:16,right:56,left:0,bottom:80 }}>
+                      <defs>
+                        <linearGradient id="mrGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={'#0891b2'} stopOpacity={0.12}/>
+                          <stop offset="100%" stopColor={'#0891b2'} stopOpacity={0}/>
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid stroke={colors.grid} vertical={false}/>
+                      <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize:10,dy:10,dx:14,fill:colors.axis }} tickLine={false} axisLine={{ stroke:colors.axis,strokeOpacity:0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80}/>
+                      <YAxis domain={mrDomain} tick={{ fontSize:11,fill:colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v:number)=>v.toFixed(3)} width={58}/>
+                      <Tooltip content={<MRTooltip/>} cursor={{ stroke:colors.axis,strokeWidth:1,strokeDasharray:'4 2',opacity:0.5 }}/>
+                      <ReferenceLine y={spec.mrUcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85}/>
+                      <ReferenceLine y={spec.mrCl}  stroke={'#16a34a'}     strokeWidth={1.5}      strokeOpacity={0.55}/>
+                      <ReferenceLine y={0}          stroke={colors.axis}    strokeDasharray="2 2"  strokeWidth={1}      strokeOpacity={0.3}/>
+                      <Area type="monotone" dataKey="mr" stroke="none" fill="url(#mrGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length<200}/>
+                      <Line type="monotone" dataKey="mr" stroke={'#0891b2'} strokeWidth={2.5} strokeOpacity={0.95}
+                        dot={(p:{cx?:number;cy?:number;payload?:IChartPoint})=>(
+                          <DotRenderer key={`mr-${p.payload?.id}`} {...p} valueKey="mr" isAdmin={isAdmin&&!isReal} onDotClick={handleDotClick}/>
+                        )}
+                        activeDot={false} isAnimationActive={chartData.length<200}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {applied&&chartData.length===0&&!loading&&(
+          <div className={layoutStyles.emptyState}>
+            <p>No records found for {formatMonthDisplay(month)} {shift?`Shift ${shift}`:''}</p>
+          </div>
+        )}
+
+      </main>
+
+      {editRecord&&(
+        <WeightEditModal
+          record={editRecord} spec={spec}
+          onClose={()=>setEditRecord(null)}
+          onSaved={handleSaved}
+          onDelete={(id)=>{ setRecords(prev=>recalcMR(prev.filter(r=>r.id!==id))); setEditRecord(null) }}
+        />
+      )}
+
+      {showSettings&&(
+        <div style={{ position:'fixed',inset:0,zIndex:9999,background:'var(--surface-0)' }}>
+          <SettingPage onBack={()=>setShowSettings(false)}/>
+        </div>
+      )}
+    </div>
+  )
+}

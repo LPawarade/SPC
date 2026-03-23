@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -22,7 +22,7 @@ const MENU_ITEMS = [
       </svg>
     ),
     variant: 'inline' as const,
-    disabled: false, // เพิ่ม field disabled
+    disabled: false, // à¹€à¸žà¸´à¹ˆà¸¡ field disabled
   },
   {
     id: 'offline' as MenuType,
@@ -33,8 +33,8 @@ const MENU_ITEMS = [
       </svg>
     ),
     variant: 'offline' as const,
-    // disabled: false, // เดิม
-    disabled: true, // ปิดการใช้งาน offline ชั่วคราว (Coming Soon)
+    // disabled: false, // à¹€à¸”à¸´à¸¡
+    disabled: false,
   },
 ]
 
@@ -119,14 +119,14 @@ export default function MenuPage() {
 
   const initials = user ? user.slice(0, 2).toUpperCase() : '??'
 
-  // ── handleSelect: เพิ่ม guard ป้องกัน disabled item ──
+  // â”€â”€ handleSelect: à¹€à¸žà¸´à¹ˆà¸¡ guard à¸›à¹‰à¸­à¸‡à¸à¸±à¸™ disabled item â”€â”€
   const handleSelect = (type: MenuType) => {
-    // เดิม:
+    // à¹€à¸”à¸´à¸¡:
     // sessionStorage.setItem('spc_menu_type', type)
     // router.push(`/${type}`)
 
     const item = MENU_ITEMS.find((m) => m.id === type)
-    if (item?.disabled) return // double protection กัน disabled item
+    if (item?.disabled) return // double protection à¸à¸±à¸™ disabled item
     sessionStorage.setItem('spc_menu_type', type)
     router.push(`/${type}`)
   }
@@ -181,8 +181,7 @@ export default function MenuPage() {
            className={`${styles.card} ${styles[`card_${item.variant}`]} ${item.disabled ? styles.cardDisabled : ''}`}
            style={{ animationDelay: `${i * 0.08}s` }}
            onClick={() => handleSelect(item.id)}
-           // เดิม: disabled={item.disabled}
-           aria-disabled={item.disabled}  // ใช้ aria-disabled แทน — CSS จัดการ opacity เอง
+           aria-disabled={item.disabled}  
            aria-label={`Select ${item.title}`}
          >
               <div className={`${styles.iconWrap} ${styles[`icon_${item.variant}`]}`}>
