@@ -375,6 +375,67 @@ router.get('/spec', async (req, res) => {
     handleServerError(res, err, 'GET /spec')
   }
 })
+// GET /api/inline/specs?typeId=1
+// ดึง spec ทั้งหมดของ typeId นั้น โดย join recordsets[2] + recordsets[3]
+router.get('/specs', async (req, res) => {
+  const typeId = sanitizeNumber(req.query.typeId, 1, 99999)
+  if (!typeId) return res.status(400).json({ success: false, message: 'typeId required' })
+
+  try {
+    logAudit(req, 'GET_SPECS_BY_TYPE', `typeId: ${typeId}`)
+    const recordsets = await getSpecRecordsets()
+
+    // recordsets[0] = types       → { ID, Type }
+    // recordsets[1] = models      → { ModelTypeID, ModelCoreID, FullModelName }
+    // recordsets[2] = processes   → { ID, ModelCoreID, ProcessName, Parameter, Machine }
+    // recordsets[3] = specs       → { ID, Max, Avg, Min, UCL, CL, LCL, R-UCL, R-CL, R-LCL, Unit, Frequency }
+
+    const type = recordsets[0].find(r => r.ID === typeId)
+    if (!type) return res.status(404).json({ success: false, message: 'Type not found' })
+
+    // หา modelCoreID ทั้งหมดที่ตรงกับ typeId
+    const modelIds = new Set(
+      recordsets[1]
+        .filter(r => r.ModelTypeID === typeId)
+        .map(r => r.ModelCoreID)
+    )
+
+    // join process rows กับ spec rows โดยใช้ index (process[i] → spec[i])
+    const data = recordsets[2]
+      .map((proc, i) => {
+        const spec = recordsets[3][i]
+        if (!spec) return null
+        if (!modelIds.has(proc.ModelCoreID)) return null
+
+        const model = recordsets[1].find(m => m.ModelCoreID === proc.ModelCoreID)
+
+        return {
+          SpecInlineID: spec.ID,
+          TypeName:    type.Type,
+          ModelName:   model?.FullModelName ?? '',
+          ProcessName: proc.ProcessName,
+          Parameter:   proc.Parameter,
+          Machine:     proc.Machine,
+          MaxVal:      spec.Max,
+          AvgVal:      spec.Avg,
+          MinVal:      spec.Min,
+          UCL:         spec.UCL,
+          CL:          spec.CL,
+          LCL:         spec.LCL,
+          R_UCL:       spec['R-UCL'],
+          R_CL:        spec['R-CL'],
+          R_LCL:       spec['R-LCL'],
+          Unit:        spec.Unit,
+          Frequency:   spec.Frequency,
+        }
+      })
+      .filter(Boolean)
+
+    res.json({ success: true, data })
+  } catch (err) {
+    handleServerError(res, err, 'GET /specs')
+  }
+})
 
 // SECTION 3: DATA
 router.get('/data', async (req, res) => {

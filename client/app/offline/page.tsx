@@ -136,10 +136,10 @@ function OfflineContent() {
 
   // ── เลือกแบบเมนู ──────────────────────────────────────────────────────────
   // ค่าเริ่มต้น = 2 เมนู, เพิ่ม ?v=3 ใน URL เพื่อได้ 3 เมนู
-  const items = searchParams.get('v') === '3' ? MENU_ITEMS_3 : MENU_ITEMS_2
+  //const items = searchParams.get('v') === '3' ? MENU_ITEMS_3 : MENU_ITEMS_2
   // หรือถ้าอยากล็อคตายตัว ให้ comment บรรทัดบน แล้ว uncomment บรรทัดที่ต้องการ:
   // const items = MENU_ITEMS_2   // ล็อค 2 เมนูเสมอ
-  // const items = MENU_ITEMS_3   // ล็อค 3 เมนูเสมอ
+   const items = MENU_ITEMS_3   // ล็อค 3 เมนูเสมอ
 
   const handleLogout = async () => {
     try {

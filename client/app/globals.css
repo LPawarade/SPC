@@ -1,6 +1,6 @@
 ﻿
 /* ============================================================
-   DESIGN TOKENS â€” Single source of truth
+   DESIGN TOKENS — Single source of truth
    Next.js App Router: loaded once in layout.tsx, cascades to
    all Server & Client Components automatically.
    ============================================================ */
@@ -9,7 +9,7 @@
 
 @layer base {
 
-  /* â”€â”€ Semantic scale â€” component-agnostic â”€â”€ */
+  /* ── Semantic scale — component-agnostic ── */
   :root {
     /* Surface hierarchy */
     --surface-page:    #f4f6f9;
@@ -24,7 +24,7 @@
     --border-strong:   #b0b7c3;
     --border-focus:    #1a56db;
 
-    /* Accent â€” corporate navy */
+    /* Accent — corporate navy */
     --accent-50:   #eff4ff;
     --accent-100:  #dbe8fe;
     --accent-200:  #bfcffe;
@@ -34,7 +34,7 @@
     --accent-800:  #1e3a8a;
     --accent-900:  #1e2f6b;
 
-    /* Status â€” WCAG AA on white */
+    /* Status — WCAG AA on white */
     --ok-50:    #f0fdf4;
     --ok-600:   #16a34a;
     --ok-700:   #15803d;
@@ -69,7 +69,7 @@
     --r-lg:  10px;
     --r-xl:  14px;
 
-    /* Elevation â€” paper-like, no colour cast */
+    /* Elevation — paper-like, no colour cast */
     --e-0: none;
     --e-1: 0 1px 2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.06);
     --e-2: 0 2px 6px rgba(15,23,42,.06), 0 4px 10px rgba(15,23,42,.06);
@@ -85,7 +85,7 @@
 
     /* Typography */
 
-    /* Spacing â€” 4pt grid */
+    /* Spacing — 4pt grid */
     --sp-1:  4px;
     --sp-2:  8px;
     --sp-3:  12px;
@@ -96,7 +96,7 @@
     --sp-10: 40px;
     --sp-12: 48px;
 
-    /* Legacy aliases â€” existing components keep working */
+    /* Legacy aliases — existing components keep working */
     --bg-primary:       var(--surface-page);
     --bg-secondary:     var(--surface-1);
     --bg-tertiary:      var(--surface-2);
@@ -174,7 +174,7 @@
     --transition-slow:  var(--dur-slow) var(--ease-inout);
   }
 
-  /* â”€â”€ Dark Mode â”€â”€ */
+  /* ── Dark Mode ── */
   [data-theme='dark'] {
     --surface-page:   #09090b;
     --surface-0:      #18181b;
@@ -261,7 +261,7 @@
     overflow-x: hidden;
   }
 
-  /* â”€â”€ Structural grid â€” light: neutral, dark: dark â”€â”€ */
+  /* ── Structural grid — light: neutral, dark: dark ── */
   body::before {
     content: '';
     position: fixed;
@@ -287,11 +287,11 @@
 }
 
 /* ============================================================
-   Component primitives â€” used across module CSS files
+   Component primitives — used across module CSS files
    ============================================================ */
 @layer components {
 
-  /* Data value â€” mono tabular */
+  /* Data value — mono tabular */
   .val {
     font-family: var(--font-mono);
     font-feature-settings: 'tnum' 1, 'zero' 1;
@@ -317,7 +317,7 @@
   .chip-warn { color: var(--warn-700); background: var(--warn-50); border-color: var(--warn-border); }
   .chip-crit { color: var(--crit-700); background: var(--crit-50); border-color: var(--crit-border); }
 
-  /* Focus ring â€” applied globally */
+  /* Focus ring — applied globally */
   :focus-visible {
     outline: 2px solid var(--border-focus);
     outline-offset: 2px;
@@ -340,7 +340,7 @@
   }
 }
 
-/* â”€â”€ Remove number input spinners globally â”€â”€ */
+/* ── Remove number input spinners globally ── */
 input[type='number'] {
   -moz-appearance: textfield;
   appearance: textfield;

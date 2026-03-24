@@ -3,7 +3,7 @@
 .wrap    { position: relative; width: 100%; }
 .disabled { opacity: .38; pointer-events: none; }
 
-/* â”€â”€ Trigger â”€â”€ */
+/* ── Trigger ── */
 .trigger {
   width: 100%;
   height: 28px;
@@ -46,7 +46,7 @@
 .triggerPlaceholder { color: var(--text-300); flex: 1; font-size: 0.875rem; }
 .calIcon            { color: var(--text-400); flex-shrink: 0; }
 
-/* â”€â”€ Calendar panel â”€â”€ */
+/* ── Calendar panel ── */
 .calendar {
   background: var(--surface-0);
   border: 1px solid var(--border-default);
@@ -61,7 +61,7 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
-/* â”€â”€ Header â”€â”€ */
+/* ── Header ── */
 .calHeader {
   display: flex;
   align-items: center;
@@ -96,7 +96,7 @@
   background: var(--surface-2);
 }
 
-/* â”€â”€ Grid â”€â”€ */
+/* ── Grid ── */
 .calGrid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -153,7 +153,7 @@
   font-weight: 700;
 }
 
-/* â”€â”€ Footer â”€â”€ */
+/* ── Footer ── */
 .calFooter {
   display: flex;
   align-items: center;

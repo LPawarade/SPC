@@ -1,7 +1,7 @@
 ﻿/* ============================================
-   LOGIN MODULE â€” SPC System
-   à¹ƒà¸Šà¹‰ CSS variables à¸ˆà¸²à¸ globals.css à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”
-   à¹„à¸¡à¹ˆà¸¡à¸µ .dark class à¹à¸¥à¸°à¹„à¸¡à¹ˆà¸¡à¸µ hardcoded color
+   LOGIN MODULE — SPC System
+   ใช้ CSS variables จาก globals.css ทั้งหมด
+   ไม่มี .dark class และไม่มี hardcoded color
    ============================================ */
 
    .root {
@@ -59,7 +59,7 @@
     z-index: 100;
   }
   
-  /* â”€â”€ Card â”€â”€ */
+  /* ── Card ── */
   .card {
     width: 100%;
     max-width: 400px;
@@ -79,7 +79,7 @@
     to   { opacity: 1; transform: translateY(0); }
   }
   
-  /* â”€â”€ Brand â”€â”€ */
+  /* ── Brand ── */
   .brand {
     display: flex;
     align-items: center;
@@ -96,7 +96,7 @@
     transition: color 0.35s;
   }
   
-  /* â”€â”€ Form header â”€â”€ */
+  /* ── Form header ── */
   .formHeader {
     margin-bottom: 28px;
   }
@@ -130,7 +130,7 @@
     transition: color 0.35s;
   }
   
-  /* â”€â”€ Fields â”€â”€ */
+  /* ── Fields ── */
   .fieldGroup {
     display: flex;
     flex-direction: column;
@@ -195,7 +195,7 @@
     box-shadow: 0 0 0 3px var(--accent-glow);
   }
   
-  /* à¸‹à¹ˆà¸­à¸™ browser built-in password icon */
+  /* ซ่อน browser built-in password icon */
   .input::-ms-reveal,
   .input::-ms-clear { display: none; }
   .input::-webkit-credentials-auto-fill-button { visibility: hidden; }
@@ -219,7 +219,7 @@
     color: var(--text-secondary);
   }
   
-  /* â”€â”€ Error â”€â”€ */
+  /* ── Error ── */
   .error {
     background: var(--error-bg);
     border: 1px solid var(--error-border);
@@ -234,7 +234,7 @@
     transition: all 0.3s;
   }
   
-  /* â”€â”€ Submit â”€â”€ */
+  /* ── Submit ── */
   .submitBtn {
     width: 100%;
     padding: 12px;
@@ -277,7 +277,7 @@
     transform: translateX(3px);
   }
   
-  /* â”€â”€ Footer â”€â”€ */
+  /* ── Footer ── */
   .footer {
     margin-top: 28px;
     padding-top: 18px;
@@ -304,7 +304,7 @@
     transition: all 0.35s;
   }
   
-  /* â”€â”€ Spinner â”€â”€ */
+  /* ── Spinner ── */
   .spinner {
     width: 15px;
     height: 15px;
@@ -318,7 +318,7 @@
     to { transform: rotate(360deg); }
   }
   
-  /* â”€â”€ Responsive â”€â”€ */
+  /* ── Responsive ── */
   @media (max-width: 480px) {
     .card {
       margin: 16px;

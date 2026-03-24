@@ -1,6 +1,6 @@
 ﻿/* EditModal.module.css */
 
-/* â”€â”€ Backdrop â”€â”€ */
+/* ── Backdrop ── */
 .modalBackdrop {
   position: fixed;
   inset: 0;
@@ -16,7 +16,7 @@
 }
 @keyframes backdropIn { from { opacity: 0; } to { opacity: 1; } }
 
-/* â”€â”€ Modal shell â”€â”€ */
+/* ── Modal shell ── */
 .modal {
   width: 100%;
   max-width: 500px;
@@ -36,7 +36,7 @@
   position: relative;
 }
 
-/* Accent stripe â€” top */
+/* Accent stripe — top */
 .modal::before {
   content: '';
   position: absolute;
@@ -52,7 +52,7 @@
   to   { opacity: 1; transform: translateY(0)   scale(1);    }
 }
 
-/* â”€â”€ Header â”€â”€ */
+/* ── Header ── */
 .modalHeader {
   display: flex;
   align-items: flex-start;
@@ -103,7 +103,7 @@
 }
 .closeBtn:hover { background: var(--surface-2); color: var(--text-700); border-color: var(--border-default); }
 
-/* â”€â”€ Body â”€â”€ */
+/* ── Body ── */
 .modalBody {
   padding: var(--sp-5);
   display: flex;
@@ -111,7 +111,7 @@
   gap: var(--sp-4);
 }
 
-/* â”€â”€ Spec reference strip â”€â”€ */
+/* ── Spec reference strip ── */
 .specStrip {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -153,7 +153,7 @@
 .specStripUcl { color: #b45309; }
 .specStripLcl { color: #b45309; }
 
-/* â”€â”€ Divider with label â”€â”€ */
+/* ── Divider with label ── */
 .sectionLabel {
   display: flex;
   align-items: center;
@@ -173,7 +173,7 @@
   background: var(--border-subtle);
 }
 
-/* â”€â”€ Value inputs â”€â”€ */
+/* ── Value inputs ── */
 .valInputs { display: grid; grid-template-columns: repeat(5,1fr); gap: var(--sp-2); }
 
 .valField { display: flex; flex-direction: column; gap: 4px; }
@@ -240,7 +240,7 @@
   letter-spacing: .04em;
 }
 
-/* â”€â”€ Live preview cards â”€â”€ */
+/* ── Live preview cards ── */
 .previewStats {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -296,7 +296,7 @@
   letter-spacing: .04em;
 }
 
-/* â”€â”€ Error banner â”€â”€ */
+/* ── Error banner ── */
 .modalError {
   display: flex;
   align-items: center;
@@ -314,7 +314,7 @@
   font-weight: 500;
 }
 
-/* â”€â”€ Footer â”€â”€ */
+/* ── Footer ── */
 .modalFooter {
   display: flex;
   align-items: center;

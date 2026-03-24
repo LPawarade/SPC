@@ -44,7 +44,7 @@
 
 .topRight { display: flex; align-items: center; gap: var(--sp-2); }
 
-/* DB toggle â€” icon only, color changes by state */
+/* DB toggle — icon only, color changes by state */
 .dbToggle {
   width: 32px;
   height: 32px;
@@ -157,7 +157,7 @@
   background: var(--crit-50);
 }
 
-/* â”€â”€ Shared buttons â”€â”€ */
+/* ── Shared buttons ── */
 .btnPrimary {
   display: inline-flex;
   align-items: center;

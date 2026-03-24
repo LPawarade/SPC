@@ -22,7 +22,7 @@ const MENU_ITEMS = [
       </svg>
     ),
     variant: 'inline' as const,
-    disabled: false, // à¹€à¸žà¸´à¹ˆà¸¡ field disabled
+    disabled: false, // เพิ่ม field disabled
   },
   {
     id: 'offline' as MenuType,
@@ -33,7 +33,7 @@ const MENU_ITEMS = [
       </svg>
     ),
     variant: 'offline' as const,
-    // disabled: false, // à¹€à¸”à¸´à¸¡
+    // disabled: false, // เดิม
     disabled: false,
   },
 ]
@@ -119,14 +119,14 @@ export default function MenuPage() {
 
   const initials = user ? user.slice(0, 2).toUpperCase() : '??'
 
-  // â”€â”€ handleSelect: à¹€à¸žà¸´à¹ˆà¸¡ guard à¸›à¹‰à¸­à¸‡à¸à¸±à¸™ disabled item â”€â”€
+  // ── handleSelect: เพิ่ม guard ป้องกัน disabled item ──
   const handleSelect = (type: MenuType) => {
-    // à¹€à¸”à¸´à¸¡:
+    // เดิม:
     // sessionStorage.setItem('spc_menu_type', type)
     // router.push(`/${type}`)
 
     const item = MENU_ITEMS.find((m) => m.id === type)
-    if (item?.disabled) return // double protection à¸à¸±à¸™ disabled item
+    if (item?.disabled) return // double protection กัน disabled item
     sessionStorage.setItem('spc_menu_type', type)
     router.push(`/${type}`)
   }
