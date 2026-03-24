@@ -437,6 +437,94 @@ router.get('/specs', async (req, res) => {
   }
 })
 
+
+// ────────────────────────────────────────────────────────────
+// เพิ่มใน server/src/routes/inline.js
+// วางหลัง router.get('/specs', ...) และก่อน SECTION 3: DATA
+// ────────────────────────────────────────────────────────────
+
+// SECTION 2b: SPEC UPDATE (via sp_SPC_Inline_Config_Update)
+// PUT /api/inline/spec/:id
+router.put('/spec/:id', requireAdmin, async (req, res) => {
+
+  // ── 1. Validate spec ID ───────────────────────────────────
+  const specId = sanitizeNumber(req.params.id, 1, 99999)
+  if (!specId)
+    return res.status(400).json({ success: false, message: 'Invalid spec ID' })
+
+  // ── 2. Validate body (Zod) ────────────────────────────────
+  const specUpdateSchema = z.object({
+    MaxVal:     z.number({ invalid_type_error: 'MaxVal must be a number' }),
+    MinVal:     z.number({ invalid_type_error: 'MinVal must be a number' }),
+    UCL:        z.number({ invalid_type_error: 'UCL must be a number' }),
+    CL:         z.number({ invalid_type_error: 'CL must be a number' }),
+    LCL:        z.number({ invalid_type_error: 'LCL must be a number' }),
+    R_UCL:      z.number({ invalid_type_error: 'R_UCL must be a number' }),
+    R_CL:       z.number({ invalid_type_error: 'R_CL must be a number' }),
+    R_LCL:      z.number({ invalid_type_error: 'R_LCL must be a number' }),
+    Unit:       z.string().max(3).optional(),
+    Frequency:  z.string().max(50).optional(),
+    Reason:     z.string().max(2000).optional(),
+  })
+
+  const parsed = specUpdateSchema.safeParse(req.body)
+  if (!parsed.success) {
+    const message = parsed.error.errors.map(e => e.message).join(', ')
+    return res.status(400).json({ success: false, message })
+  }
+
+  const body     = parsed.data
+  const userId   = getUserId(req)   // ดึงจาก JWT (int หรือ null)
+
+  // ── 3. Business rule validation ───────────────────────────
+  if (body.MinVal >= body.MaxVal)
+    return res.status(422).json({ success: false, message: 'MinVal must be less than MaxVal' })
+
+  if (!(body.LCL < body.CL && body.CL < body.UCL))
+    return res.status(422).json({ success: false, message: 'Control limits must be ordered: LCL < CL < UCL' })
+
+  if (body.R_UCL <= 0)
+    return res.status(422).json({ success: false, message: 'R_UCL must be greater than 0' })
+
+  try {
+    logAudit(req, 'PUT_SPEC_CONFIG', `specId: ${specId}, reason: ${body.Reason ?? '—'}`)
+
+    // ── 4. Execute stored procedure ───────────────────────────
+    const result = await masterPool.request()
+      .input('SpecInlineID',  sql.Int,            specId)
+      .input('NewMax',        sql.Decimal(5, 2),  body.MaxVal)
+      .input('NewMin',        sql.Decimal(5, 2),  body.MinVal)
+      .input('NewUCL',        sql.Decimal(5, 2),  body.UCL)
+      .input('NewCL',         sql.Decimal(5, 2),  body.CL)
+      .input('NewLCL',        sql.Decimal(5, 2),  body.LCL)
+      .input('NewR_UCL',      sql.Decimal(5, 2),  body.R_UCL)
+      .input('NewR_CL',       sql.Decimal(5, 2),  body.R_CL)
+      .input('NewR_LCL',      sql.Decimal(5, 2),  body.R_LCL)
+      .input('NewUnit',       sql.NVarChar(3),    body.Unit       ?? null)
+      .input('NewFrequency',  sql.NVarChar(50),   body.Frequency  ?? null)
+      .input('Reason',        sql.NVarChar(sql.MAX), body.Reason  ?? null)
+      .input('UpdatedBy',     sql.Int,            userId)
+      .execute('dbo.sp_SPC_Inline_Config_Update')
+
+    // ── 5. Clear spec cache (ให้ frontend ดึงข้อมูลใหม่) ──────
+    specCache.delete('sp_Spec_SPC_Inline')
+
+    // ── 6. Return updated row ─────────────────────────────────
+    const row = result.recordset?.[0]
+    if (!row)
+      return res.status(404).json({ success: false, message: 'Spec not found or update failed' })
+
+    return res.json({ success: true, data: row })
+
+  } catch (err) {
+    // จับ RAISERROR จาก SP (เช่น SpecInlineID not found)
+    if (err?.number === 50000 || err?.message?.includes('not found')) {
+      return res.status(404).json({ success: false, message: err.message })
+    }
+    handleServerError(res, err, `PUT /spec/${specId}`)
+  }
+})
+
 // SECTION 3: DATA
 router.get('/data', async (req, res) => {
   const validation = dateRangeSchema.safeParse(req.query)
