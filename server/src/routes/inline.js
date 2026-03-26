@@ -70,8 +70,9 @@ function getUserId(req) {
 }
 
 function requireAdmin(req, res, next) {
-  if (getRole(req) !== 'admin')
-    return res.status(403).json({ success: false, message: 'Admin access required.' })
+  const role = getRole(req)
+  if (role !== 'admin' && role !== 'supervisor')
+    return res.status(403).json({ success: false, message: 'Permission denied.' })
   next()
 }
 
@@ -464,7 +465,7 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
     R_LCL:      z.number({ invalid_type_error: 'R_LCL must be a number' }),
     Unit:       z.string().max(3).optional(),
     Frequency:  z.string().max(50).optional(),
-    Reason:     z.string().max(2000).optional(),
+    Reason:     z.string().min(1, 'Reason for change is required').max(2000), 
   })
 
   const parsed = specUpdateSchema.safeParse(req.body)
@@ -473,8 +474,8 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
     return res.status(400).json({ success: false, message })
   }
 
-  const body     = parsed.data
-  const userId   = getUserId(req)   // ดึงจาก JWT (int หรือ null)
+  const body   = parsed.data
+  const userId = getUserId(req)
 
   // ── 3. Business rule validation ───────────────────────────
   if (body.MinVal >= body.MaxVal)
@@ -490,23 +491,26 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
     logAudit(req, 'PUT_SPEC_CONFIG', `specId: ${specId}, reason: ${body.Reason ?? '—'}`)
 
     // ── 4. Execute stored procedure ───────────────────────────
-    const result = await masterPool.request()
-      .input('SpecInlineID',  sql.Int,            specId)
-      .input('NewMax',        sql.Decimal(5, 2),  body.MaxVal)
-      .input('NewMin',        sql.Decimal(5, 2),  body.MinVal)
-      .input('NewUCL',        sql.Decimal(5, 2),  body.UCL)
-      .input('NewCL',         sql.Decimal(5, 2),  body.CL)
-      .input('NewLCL',        sql.Decimal(5, 2),  body.LCL)
-      .input('NewR_UCL',      sql.Decimal(5, 2),  body.R_UCL)
-      .input('NewR_CL',       sql.Decimal(5, 2),  body.R_CL)
-      .input('NewR_LCL',      sql.Decimal(5, 2),  body.R_LCL)
-      .input('NewUnit',       sql.NVarChar(3),    body.Unit       ?? null)
-      .input('NewFrequency',  sql.NVarChar(50),   body.Frequency  ?? null)
-      .input('Reason',        sql.NVarChar(sql.MAX), body.Reason  ?? null)
-      .input('UpdatedBy',     sql.Int,            userId)
-      .execute('dbo.sp_SPC_Inline_Config_Update')
+    const date = new Date()  // ✅ แก้ไข: เพิ่ม ()
 
-    // ── 5. Clear spec cache (ให้ frontend ดึงข้อมูลใหม่) ──────
+    const result = await masterPool.request()
+      .input('SpecInlineID',  sql.Int,             specId)
+      .input('NewMax',        sql.Decimal(10, 4),  body.MaxVal)   // ✅ แก้ไข: 5,2 → 10,4
+      .input('NewMin',        sql.Decimal(10, 4),  body.MinVal)   // ✅ แก้ไข: 5,2 → 10,4
+      .input('NewUCL',        sql.Decimal(10, 4),  body.UCL)      // ✅ แก้ไข: 5,2 → 10,4
+      .input('NewCL',         sql.Decimal(10, 4),  body.CL)       // ✅ แก้ไข: 5,2 → 10,4
+      .input('NewLCL',        sql.Decimal(10, 4),  body.LCL)      // ✅ แก้ไข: 5,2 → 10,4
+      .input('NewR_UCL',      sql.Decimal(10, 4),  body.R_UCL)    // ✅ แก้ไข: 5,2 → 10,4
+      .input('NewR_CL',       sql.Decimal(10, 4),  body.R_CL)     // ✅ แก้ไข: 5,2 → 10,4
+      .input('NewR_LCL',      sql.Decimal(10, 4),  body.R_LCL)    // ✅ แก้ไข: 5,2 → 10,4
+      .input('NewUnit',       sql.NVarChar(3),     body.Unit      ?? null)
+      .input('NewFrequency',  sql.NVarChar(50),    body.Frequency ?? null)
+      .input('Reason',        sql.NVarChar(4000),  body.Reason    ?? null)  // ✅ แก้ไข: sql.MAX → 4000
+      .input('UpdateDate',    sql.DateTime2(0),    date)
+      .input('UpdateBy',      sql.Int,             userId)
+      .execute('dbo.sp_Spec_SPC_Inline_Config_Update')
+
+    // ── 5. Clear spec cache ───────────────────────────────────
     specCache.delete('sp_Spec_SPC_Inline')
 
     // ── 6. Return updated row ─────────────────────────────────
@@ -517,7 +521,6 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
     return res.json({ success: true, data: row })
 
   } catch (err) {
-    // จับ RAISERROR จาก SP (เช่น SpecInlineID not found)
     if (err?.number === 50000 || err?.message?.includes('not found')) {
       return res.status(404).json({ success: false, message: err.message })
     }
@@ -541,8 +544,8 @@ router.get('/data', async (req, res) => {
     return res.status(400).json({ success: false, message: 'Invalid date format. Use YYYY-MM-DD' })
   }
 
-  if (useReal && getRole(req) !== 'admin') {
-    return res.status(403).json({ success: false, message: 'Admin access required for real data.' })
+  if (useReal && !['admin', 'supervisor'].includes(getRole(req))) {
+    return res.status(403).json({ success: false, message: 'Permission denied for real data.' })
   }
 
   const page = sanitizeNumber(req.query.page, 1, 99999) || 1

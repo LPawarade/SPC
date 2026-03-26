@@ -108,7 +108,7 @@ function ResizeHandle({ colKey, onResizeStart, className }: ResizeHandleProps) {
 // ─── SPC status helpers ───────────────────────────────────────────────────────
 function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
   if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
-  if (avg > spec.UCL    || avg < spec.LCL)   return 'ooc'
+  if (avg > spec.UCL    || avg < spec.LCL)   return 'warn'  // ← แก้ตรงนี้
   const warn = (spec.UCL - spec.LCL) / 6
   if (avg > spec.UCL - warn || avg < spec.LCL + warn) return 'warn'
   return 'ok'

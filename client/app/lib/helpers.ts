@@ -73,10 +73,10 @@ export function computeCpk(data: ChartDataPoint[], spec: InlineSpec): number {
 }
 
 export function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
-  if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
-  if (avg > spec.UCL || avg < spec.LCL) return 'ooc'
-  const warn = (spec.UCL - spec.LCL) / 6
-  if (avg > spec.UCL - warn || avg < spec.LCL + warn) return 'warn'
+  if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'  // เกิน spec จริง → แดง
+  if (avg > spec.UCL || avg < spec.LCL) return 'warn'       // เกิน control limit → ส้ม
+  const range = (spec.UCL - spec.LCL) / 3
+  if (avg > spec.UCL - range || avg < spec.LCL + range) return 'warn'
   return 'ok'
 }
 
@@ -166,4 +166,9 @@ export function paramsToFilters(p: URLSearchParams): InlineFilters {
 /** อ่าน isReal จาก URL (ใช้ตอน init state ใน InlinePage) */
 export function parseIsReal(p: URLSearchParams): boolean {
   return p.get('useReal') === 'true'
+}
+
+/** admin และ supervisor มีสิทธิ์เท่ากันทุกอย่าง */
+export function isPrivileged(role: string): boolean {
+  return role === 'admin' || role === 'supervisor'
 }

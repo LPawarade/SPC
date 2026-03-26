@@ -130,7 +130,9 @@
 /* ── Chart canvas area ── */
 .chartWrap {
   height: 360px;
+  min-height: 360px;   /* ← เพิ่มบรรทัดนี้ */
   width: 100%;
+  min-width: 0;        /* ← เพิ่มบรรทัดนี้ */
   padding: var(--sp-3) var(--sp-4) var(--sp-2) var(--sp-2);
   box-sizing: border-box;
   position: relative;

@@ -1,231 +1,133 @@
-// routes/auth.js — Auth Route (ENV-based Login)
+// บรรทัดที่ 1-6 — แก้ import
 const express = require('express')
 const router = express.Router()
 const jwt = require('jsonwebtoken')
-const rateLimit = require('express-rate-limit')
 const { z } = require('zod')
+const { masterPool, sql } = require('../db')           // เพิ่ม
+const { jwt: jwtConfig } = require('../../../config')  // เอา db ออก
 
-//ป้องกัน Brute Force Attack (disabled)
-// const loginLimiter = rateLimit({
-//   windowMs: 5 * 60 * 1000,
-//   max: 5,
-//   message: { 
-//     success: false, 
-//     message: 'Too many login attempts. Please try again after 5 minutes.' 
-//   },
-//   standardHeaders: true,
-//   legacyHeaders: false,
-//   validate: false,  
-// })
-
-
-// INPUT VALIDATION SCHEMA (Zod)
 const loginSchema = z.object({
-  username: z
-    .string()
-    .min(3, 'Username must be at least 3 characters')
-    .max(50, 'Username must not exceed 50 characters')
-    .regex(/^[a-zA-Z0-9_]+$/, 'Username can only contain letters, numbers, and underscores'),
-  password: z
-    .string()
-    .min(4, 'Password must be at least 4 characters')
-    .max(128, 'Password must not exceed 128 characters'),
+  username: z.string().min(3).max(50).regex(/^[a-zA-Z0-9_]+$/),
+  password: z.string().min(1).max(128),
 })
 
-// อ่าน config ส่วน auth จาก config.json
-const { jwt: jwtConfig, users, timezone } = require('../../../config')
-
-// JWT CONFIGURATION
 const JWT_CONFIG = {
-  secret: jwtConfig.secret,
+  secret:   jwtConfig.secret,
   expiresIn: jwtConfig.expiresIn || '8h',
-  issuer: 'spc-system',
+  issuer:   'spc-system',
   audience: 'spc-client',
 }
 
-// USER CREDENTIALS (จาก config / users)
-const ADMIN_USERNAME = users?.admin?.username || 'admin'
-const ADMIN_PASSWORD = users?.admin?.password || 'admin'
-const ADMIN_ROLE = users?.admin?.role || 'admin'
-const ADMIN_DISPLAY_NAME = users?.admin?.displayName || 'Administrator'
+function mapRightsToRole(rights) {
+  const r = (rights || '').toLowerCase()
+  if (r === 'admin')      return 'admin'
+  if (r === 'supervisor') return 'supervisor'
+  return 'viewer'   // ใช้แค่ภายใน สำหรับเช็ค permission
+}
 
-const PROD_USERNAME = users?.prod?.username || 'prod'
-const PROD_PASSWORD = users?.prod?.password || 'prod'
-const PROD_ROLE = users?.prod?.role || 'prod'
-const PROD_DISPLAY_NAME = users?.prod?.displayName || 'Production User 1'
+async function validateCredentials(username, password) {
+  const result = await masterPool.request()
+    .input('Username', sql.NVarChar, username)
+    .input('Password', sql.NVarChar, password)
+    .execute('dbo.sp_User_Login_Check')
 
+  const row = result.recordset?.[0]
+  if (!row || row.LoginStatus !== 1) return null
 
-// HELPER FUNCTIONS
+  return {
+    id:         row.ID,
+    username:   row.Username,
+    fullname:   row.Fullname,
+    rights:     row.Rights,              // "Member" / "Supervisor" / "Admin" — แสดงตาม SQL
+    role:       mapRightsToRole(row.Rights), // "viewer" / "supervisor" / "admin" — เช็ค permission
+    section:    row.Section,
+    subsection: row.Subsection,
+  }
+}
+
 function generateToken(user) {
   return jwt.sign(
-    {
-      userId: user.id,
-      username: user.username,
-      role: user.role
-    },
+    { userId: user.id, username: user.username, role: user.role },
     JWT_CONFIG.secret,
-    {
-      expiresIn: JWT_CONFIG.expiresIn,
-      issuer: JWT_CONFIG.issuer,
-      audience: JWT_CONFIG.audience,
-    }
+    { expiresIn: JWT_CONFIG.expiresIn, issuer: JWT_CONFIG.issuer, audience: JWT_CONFIG.audience }
   )
 }
 
-//  ตรวจสอบ credentials จาก ENV
-function validateCredentials(username, password) {
-  // เช็ค Admin
-  if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
-    return {
-      id: 1,
-      username: ADMIN_USERNAME,
-      role: ADMIN_ROLE,
-      displayName: ADMIN_DISPLAY_NAME,
-    }
-  }
-
-  // เช็ค Production User
-  if (username === PROD_USERNAME && password === PROD_PASSWORD) {
-    return {
-      id: 2,
-      username: PROD_USERNAME,
-      role: PROD_ROLE,
-      displayName: PROD_DISPLAY_NAME,
-    }
-  }
-
-  return null
-}
-
-
-// ROUTES
-
-/**
- * POST /api/auth/login
- */
+// POST /api/auth/login
 router.post('/login', async (req, res) => {
-  // ── Step 1: Validate Input ──
   const validation = loginSchema.safeParse(req.body)
   if (!validation.success) {
-    const message = validation.error.errors.map(e => e.message).join(', ')
-    return res.status(400).json({ success: false, message })
+    return res.status(400).json({ success: false, message: validation.error.errors.map(e => e.message).join(', ') })
   }
 
   const { username, password } = validation.data
 
   try {
-    // ── Step 2: Validate Credentials from ENV ──
-    const user = validateCredentials(username, password)
-
-    // ── Step 3: Check if user exists ──
+    const user = await validateCredentials(username, password)
     if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid username or password.',
-      })
+      return res.status(401).json({ success: false, message: 'Invalid username or password.' })
     }
 
-    // ── Step 4: Generate JWT Token ──
     const token = generateToken(user)
 
-    // ── Step 5: Set httpOnly Cookie ──
     res.cookie('spc_token', token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure:   process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 8 * 60 * 60 * 1000,
-      path: '/',
+      maxAge:   8 * 60 * 60 * 1000,
+      path:     '/',
     })
 
-    // ── Step 6: Return Response ──
     return res.json({
       success: true,
       message: 'Login successful.',
       user: {
-        id: user.id,
-        username: user.username,
-        role: user.role,
-        displayName: user.displayName,
+        id:         user.id,
+        username:   user.username,
+        fullname:   user.fullname,
+        role:       user.role,
+        rights:     user.rights,
+        section:    user.section,
+        subsection: user.subsection,
       },
       token: process.env.NODE_ENV !== 'production' ? token : undefined,
     })
-
   } catch (err) {
     console.error('[AUTH LOGIN ERROR]', err.message)
-    return res.status(500).json({
-      success: false,
-      message: 'An internal server error occurred. Please try again later.',
-    })
+    return res.status(500).json({ success: false, message: 'Internal server error.' })
   }
 })
 
-/**
- * POST /api/auth/logout
- */
+// POST /api/auth/logout
 router.post('/logout', (req, res) => {
   res.clearCookie('spc_token', {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure:   process.env.NODE_ENV === 'production',
     sameSite: 'strict',
-    path: '/',
+    path:     '/',
   })
-
-  return res.json({
-    success: true,
-    message: 'Logged out successfully.'
-  })
+  return res.json({ success: true, message: 'Logged out successfully.' })
 })
 
-/**
- * GET /api/auth/me
- */
+// GET /api/auth/me
 router.get('/me', async (req, res) => {
   try {
-    const tokenFromCookie = req.cookies?.spc_token
-    const tokenFromHeader = req.headers.authorization?.replace('Bearer ', '')
-    const token = tokenFromCookie || tokenFromHeader
-
-    if (!token) {
-      return res.status(401).json({
-        success: false,
-        message: 'Authentication required.',
-      })
-    }
+    const token = req.cookies?.spc_token || req.headers.authorization?.replace('Bearer ', '')
+    if (!token) return res.status(401).json({ success: false, message: 'Authentication required.' })
 
     const decoded = jwt.verify(token, JWT_CONFIG.secret, {
-      issuer: JWT_CONFIG.issuer,
+      issuer:   JWT_CONFIG.issuer,
       audience: JWT_CONFIG.audience,
     })
 
-    //  ไม่ต้อง query DB — ใช้ข้อมูลจาก token เลย
     return res.json({
       success: true,
-      user: {
-        id: decoded.userId,
-        username: decoded.username,
-        role: decoded.role,
-        displayName: decoded.username,
-      },
+      user: { id: decoded.userId, username: decoded.username, role: decoded.role },
     })
-
   } catch (err) {
-    if (err.name === 'TokenExpiredError') {
-      return res.status(401).json({
-        success: false,
-        message: 'Token has expired. Please login again.',
-      })
-    }
-    if (err.name === 'JsonWebTokenError') {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid token.',
-      })
-    }
-    console.error('[AUTH ME ERROR]', err.message)
-    return res.status(500).json({
-      success: false,
-      message: 'An internal server error occurred.',
-    })
+    if (err.name === 'TokenExpiredError')
+      return res.status(401).json({ success: false, message: 'Token expired.' })
+    return res.status(401).json({ success: false, message: 'Invalid token.' })
   }
 })
 

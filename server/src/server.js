@@ -1,6 +1,4 @@
-//node src\server.js
 // server/src/server.js
-// อ่าน port จาก config.json
 const config = require('../../config')
 const { backendPort } = config
 

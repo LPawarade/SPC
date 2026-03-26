@@ -19,19 +19,20 @@ import { fetchTypes } from '@/app/lib/api'
 import config from '@/config'
 import ThemeToggle from './ThemeToggle'
 import layoutStyles from '@/app/inline/styles/layout.module.css'
+import React from 'react'
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 interface SpecTableRow {
   SpecInlineID: number
-  TypeName:    string
-  ModelName:   string
+  TypeName: string
+  ModelName: string
   ProcessName: string
-  Parameter:   string
-  Machine:     string
-  MaxVal:  number; AvgVal: number; MinVal: number
-  UCL:     number; CL:     number; LCL:    number
-  R_UCL:   number; R_CL:   number; R_LCL:  number
-  Unit:      string
+  Parameter: string
+  Machine: string
+  MaxVal: number; AvgVal: number; MinVal: number
+  UCL: number; CL: number; LCL: number
+  R_UCL: number; R_CL: number; R_LCL: number
+  Unit: string
   Frequency: string
 }
 
@@ -44,12 +45,12 @@ interface EditForm {
 }
 
 interface ValidationResult {
-  rule:   string
+  rule: string
   status: 'ok' | 'warn' | 'error'
   detail: string
 }
 
-// ─── API helpers ──────────────────────────────────────────────────────────────
+// API helpers
 function getToken(): string {
   if (typeof document === 'undefined') return ''
   const match = document.cookie.match(/(?:^|; )spc_token=([^;]*)/)
@@ -57,7 +58,7 @@ function getToken(): string {
 }
 
 async function fetchSpecsByType(typeId: number, signal?: AbortSignal): Promise<SpecTableRow[]> {
-  const qs  = new URLSearchParams({ typeId: String(typeId) })
+  const qs = new URLSearchParams({ typeId: String(typeId) })
   const res = await fetch(`${config.apiServer}/api/inline/specs?${qs}`, {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
     signal,
@@ -67,58 +68,58 @@ async function fetchSpecsByType(typeId: number, signal?: AbortSignal): Promise<S
   return data.data as SpecTableRow[]
 }
 
-async function updateSpecConfig(specId: number, form: EditForm): Promise<SpecTableRow> {
+async function updateSpecConfig(specId: number, form: EditForm): Promise<void> {
+  const maxVal = parseFloat(form.MaxVal)
+  const minVal = parseFloat(form.MinVal)
+  const avgVal = (maxVal + minVal) / 2
+
   const res = await fetch(`${config.apiServer}/api/inline/spec/${specId}`, {
-    method:  'PUT',
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
     body: JSON.stringify({
-      MaxVal:    parseFloat(form.MaxVal),
-      MinVal:    parseFloat(form.MinVal),
-      UCL:       parseFloat(form.UCL),
-      CL:        parseFloat(form.CL),
-      LCL:       parseFloat(form.LCL),
-      R_UCL:     parseFloat(form.R_UCL),
-      R_CL:      parseFloat(form.R_CL),
-      R_LCL:     parseFloat(form.R_LCL),
-      Unit:      form.Unit,
+      MaxVal: maxVal,
+      MinVal: minVal,
+      AvgVal: avgVal,
+      UCL: parseFloat(form.UCL),
+      CL: parseFloat(form.CL),
+      LCL: parseFloat(form.LCL),
+      R_UCL: parseFloat(form.R_UCL),
+      R_CL: parseFloat(form.R_CL),
+      R_LCL: parseFloat(form.R_LCL),
+      Unit: form.Unit,
       Frequency: form.Frequency,
-      Reason:    form.Reason.trim() || null,
+      Reason: form.Reason.trim() || null,
     }),
   })
   const data = await res.json()
   if (!res.ok || !data.success) throw new Error(data.message ?? `Request failed: ${res.status}`)
-  return data.data as SpecTableRow
 }
 
-// ─── Validation (ลบ Cpk rule ออก) ────────────────────────────────────────────
+// Validation
 function validateForm(form: Omit<EditForm, 'Reason'>): ValidationResult[] {
   const n = (k: keyof Omit<EditForm, 'Reason'>) => parseFloat(form[k])
-  const [min, max]          = [n('MinVal'), n('MaxVal')]
-  const [lcl, cl, ucl]     = [n('LCL'),   n('CL'),    n('UCL')]
-  const [, , rUcl]          = [n('R_LCL'), n('R_CL'),  n('R_UCL')]
+  const [min, max] = [n('MinVal'), n('MaxVal')]
+  const [lcl, cl, ucl] = [n('LCL'), n('CL'), n('UCL')]
+  const [, , rUcl] = [n('R_LCL'), n('R_CL'), n('R_UCL')]
 
   const results: ValidationResult[] = []
 
   results.push(min < max
-    ? { rule: 'Min < Max',        status: 'ok',    detail: `${min} < ${max}` }
-    : { rule: 'Min < Max',        status: 'error', detail: 'Min must be less than Max' })
+    ? { rule: 'Min < Max', status: 'ok', detail: `${min} < ${max}` }
+    : { rule: 'Min < Max', status: 'error', detail: 'Min must be less than Max' })
 
   results.push(lcl < cl && cl < ucl
-    ? { rule: 'LCL < CL < UCL',  status: 'ok',    detail: `${lcl} < ${cl} < ${ucl}` }
-    : { rule: 'LCL < CL < UCL',  status: 'error', detail: 'Control limits must be ordered correctly' })
-
-  results.push(lcl >= min && ucl <= max
-    ? { rule: 'Limits inside spec', status: 'ok',   detail: `${lcl} ≥ ${min} and ${ucl} ≤ ${max}` }
-    : { rule: 'Limits inside spec', status: 'warn', detail: 'Control limits exceed drawing spec range' })
+    ? { rule: 'LCL < CL < UCL', status: 'ok', detail: `${lcl} < ${cl} < ${ucl}` }
+    : { rule: 'LCL < CL < UCL', status: 'error', detail: 'Control limits must be ordered correctly' })
 
   results.push(rUcl > 0
-    ? { rule: 'R-UCL > 0',       status: 'ok',    detail: `R-UCL = ${rUcl}` }
-    : { rule: 'R-UCL > 0',       status: 'error', detail: 'R-UCL must be greater than 0' })
+    ? { rule: 'R-UCL > 0', status: 'ok', detail: `R-UCL = ${rUcl}` }
+    : { rule: 'R-UCL > 0', status: 'error', detail: 'R-UCL must be greater than 0' })
 
   return results
 }
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
+// Sub-components
 function MachineBadge({ name }: { name: string }) {
   return (
     <span style={{
@@ -161,10 +162,10 @@ function TypeSelect({ value, options, onChange, disabled }: {
           opacity: disabled ? 0.4 : 1, minWidth: 220,
           boxShadow: '0 1px 3px rgba(0,0,0,.06)',
         }}
-        onFocus={e  => { e.currentTarget.style.borderColor = 'var(--accent-400)' }}
-        onBlur={e   => { e.currentTarget.style.borderColor = 'var(--border-default)' }}
+        onFocus={e => { e.currentTarget.style.borderColor = 'var(--accent-400)' }}
+        onBlur={e => { e.currentTarget.style.borderColor = 'var(--border-default)' }}
       >
-        <option value="">— Select product type —</option>
+        <option value="">-- Select product type --</option>
         {options.map(opt => (
           <option key={opt.TypeID} value={String(opt.TypeID)}>{opt.Type}</option>
         ))}
@@ -174,7 +175,7 @@ function TypeSelect({ value, options, onChange, disabled }: {
   )
 }
 
-// ─── ResizeHandle ─────────────────────────────────────────────────────────────
+// ResizeHandle
 const RESIZE_HANDLE_STYLE: React.CSSProperties = {
   position: 'absolute', right: 0, top: 0, bottom: 0, width: 5,
   cursor: 'col-resize', userSelect: 'none', zIndex: 1,
@@ -192,7 +193,7 @@ function ResizeHandle({ colKey, onResizeStart }: {
   )
 }
 
-// ─── Column resize hook ───────────────────────────────────────────────────────
+// Column resize hook
 const DEFAULT_COL_WIDTHS: Record<string, number> = {
   model: 150, process: 120, parameter: 110, machine: 80,
   max: 70, avg: 70, min: 70,
@@ -207,21 +208,19 @@ function useColResize(initial: Record<string, number>) {
   const [widths, setWidths] = useState(initial)
   const onResizeStart = useCallback((colKey: string, e: React.MouseEvent) => {
     e.preventDefault(); e.stopPropagation()
-    const th     = (e.currentTarget as HTMLElement).closest('th') as HTMLTableCellElement | null
+    const th = (e.currentTarget as HTMLElement).closest('th') as HTMLTableCellElement | null
     const startX = e.clientX
     const startW = th ? th.getBoundingClientRect().width : (initial[colKey] ?? MIN_COL)
     const onMove = (ev: MouseEvent) =>
       setWidths(p => ({ ...p, [colKey]: Math.max(MIN_COL, startW + ev.clientX - startX) }))
-    const onUp   = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
+    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
     window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup',   onUp)
+    window.addEventListener('mouseup', onUp)
   }, [initial])
   return { widths, onResizeStart }
 }
 
-// ─── Input field components ที่ stable (ไม่ re-render ทำให้ cursor หาย) ──────
-// ต้องนิยาม outside ของ SpecEditModal เพื่อไม่ให้ React สร้าง component ใหม่ทุก render
-
+// Input field components
 const labelStyle: React.CSSProperties = {
   fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.10em',
   textTransform: 'uppercase', color: 'var(--text-400)',
@@ -229,19 +228,13 @@ const labelStyle: React.CSSProperties = {
 }
 
 function ModalNumInput({ label, value, onChange, accent = '#1a56db', disabled }: {
-  label: string
-  value: string
-  onChange: (val: string) => void
-  accent?: string
-  disabled?: boolean
+  label: string; value: string; onChange: (val: string) => void; accent?: string; disabled?: boolean
 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <span style={labelStyle}>{label}</span>
       <input
-        type="number"
-        step="any"
-        value={value}
+        type="text" inputMode="decimal" value={value}
         onChange={e => onChange(e.target.value)}
         disabled={disabled}
         style={{
@@ -250,32 +243,21 @@ function ModalNumInput({ label, value, onChange, accent = '#1a56db', disabled }:
           borderRadius: 6, color: 'var(--text-700)', fontSize: '0.82rem',
           fontFamily: 'var(--font-mono)', outline: 'none',
         }}
-        onFocus={e => {
-          e.currentTarget.style.borderColor = accent
-          e.currentTarget.style.boxShadow = `0 0 0 2px ${accent}22`
-        }}
-        onBlur={e => {
-          e.currentTarget.style.borderColor = `${accent}66`
-          e.currentTarget.style.boxShadow = 'none'
-        }}
+        onFocus={e => { e.currentTarget.style.borderColor = accent; e.currentTarget.style.boxShadow = `0 0 0 2px ${accent}22` }}
+        onBlur={e => { e.currentTarget.style.borderColor = `${accent}66`; e.currentTarget.style.boxShadow = 'none' }}
       />
     </div>
   )
 }
 
 function ModalTextInput({ label, value, onChange, accent = '#6366f1', disabled }: {
-  label: string
-  value: string
-  onChange: (val: string) => void
-  accent?: string
-  disabled?: boolean
+  label: string; value: string; onChange: (val: string) => void; accent?: string; disabled?: boolean
 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <span style={labelStyle}>{label}</span>
       <input
-        type="text"
-        value={value}
+        type="text" value={value}
         onChange={e => onChange(e.target.value)}
         disabled={disabled}
         style={{
@@ -284,22 +266,16 @@ function ModalTextInput({ label, value, onChange, accent = '#6366f1', disabled }
           borderRadius: 6, color: 'var(--text-700)', fontSize: '0.82rem',
           fontFamily: 'var(--font-sans)', outline: 'none',
         }}
-        onFocus={e => {
-          e.currentTarget.style.borderColor = accent
-          e.currentTarget.style.boxShadow = `0 0 0 2px ${accent}22`
-        }}
-        onBlur={e => {
-          e.currentTarget.style.borderColor = `${accent}66`
-          e.currentTarget.style.boxShadow = 'none'
-        }}
+        onFocus={e => { e.currentTarget.style.borderColor = accent; e.currentTarget.style.boxShadow = `0 0 0 2px ${accent}22` }}
+        onBlur={e => { e.currentTarget.style.borderColor = `${accent}66`; e.currentTarget.style.boxShadow = 'none' }}
       />
     </div>
   )
 }
 
-// ─── SpecEditModal ─────────────────────────────────────────────────────────────
+// SpecEditModal
 interface SpecEditModalProps {
-  row:     SpecTableRow
+  row: SpecTableRow
   onClose: () => void
   onSaved: (updated: SpecTableRow) => void
 }
@@ -312,8 +288,10 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
     Unit: row.Unit, Frequency: row.Frequency,
     Reason: '',
   })
-  const [saving,  setSaving]  = useState(false)
-  const [error,   setError]   = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveResult, setSaveResult] = useState<{ type: 'success' | 'error'; message?: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const optimisticRef = useRef<SpecTableRow | null>(null)
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -323,40 +301,69 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
     return () => { window.removeEventListener('keydown', handler); document.body.style.overflow = prev }
   }, [onClose])
 
-  // Stable setters ด้วย useCallback แยกต่อ field เพื่อไม่ให้ reference เปลี่ยนทุก render
-  const setMaxVal    = useCallback((v: string) => setForm(p => ({ ...p, MaxVal:    v })), [])
-  const setMinVal    = useCallback((v: string) => setForm(p => ({ ...p, MinVal:    v })), [])
-  const setUCL       = useCallback((v: string) => setForm(p => ({ ...p, UCL:       v })), [])
-  const setCL        = useCallback((v: string) => setForm(p => ({ ...p, CL:        v })), [])
-  const setLCL       = useCallback((v: string) => setForm(p => ({ ...p, LCL:       v })), [])
-  const setR_UCL     = useCallback((v: string) => setForm(p => ({ ...p, R_UCL:     v })), [])
-  const setR_CL      = useCallback((v: string) => setForm(p => ({ ...p, R_CL:      v })), [])
-  const setR_LCL     = useCallback((v: string) => setForm(p => ({ ...p, R_LCL:     v })), [])
-  const setUnit      = useCallback((v: string) => setForm(p => ({ ...p, Unit:      v })), [])
+  // Stable setters
+  const setMaxVal = useCallback((v: string) => setForm(p => ({ ...p, MaxVal: v })), [])
+  const setMinVal = useCallback((v: string) => setForm(p => ({ ...p, MinVal: v })), [])
+  const setUCL = useCallback((v: string) => setForm(p => ({ ...p, UCL: v })), [])
+  const setCL = useCallback((v: string) => setForm(p => ({ ...p, CL: v })), [])
+  const setLCL = useCallback((v: string) => setForm(p => ({ ...p, LCL: v })), [])
+  const setR_UCL = useCallback((v: string) => setForm(p => ({ ...p, R_UCL: v })), [])
+  const setR_CL = useCallback((v: string) => setForm(p => ({ ...p, R_CL: v })), [])
+  const setR_LCL = useCallback((v: string) => setForm(p => ({ ...p, R_LCL: v })), [])
+  const setUnit = useCallback((v: string) => setForm(p => ({ ...p, Unit: v })), [])
   const setFrequency = useCallback((v: string) => setForm(p => ({ ...p, Frequency: v })), [])
-  const setReason    = useCallback((v: string) => setForm(p => ({ ...p, Reason:    v })), [])
+  const setReason = useCallback((v: string) => setForm(p => ({ ...p, Reason: v })), [])
+
+  // คำนวณ AvgVal อัตโนมัติ real-time
+  const computedAvg = useMemo(() => {
+    const max = parseFloat(form.MaxVal)
+    const min = parseFloat(form.MinVal)
+    if (isNaN(max) || isNaN(min)) return null
+    return (max + min) / 2
+  }, [form.MaxVal, form.MinVal])
 
   const formWithoutReason: Omit<EditForm, 'Reason'> = useMemo(() => {
     const { Reason: _, ...rest } = form; return rest
   }, [form])
 
   const validation = useMemo(() => validateForm(formWithoutReason), [formWithoutReason])
-  const hasError   = validation.some(r => r.status === 'error')
+
+  // ✅ แก้ไข: เพิ่ม !form.Reason.trim() เข้าไปด้วย
+  const hasError = validation.some(r => r.status === 'error') || !form.Reason.trim()
 
   const handleSave = async () => {
     if (hasError) return
+    if (!form.Reason.trim()) {
+      setError('Reason for change is required')
+      return
+    }
+  
     setSaving(true); setError(null)
+  
+    optimisticRef.current = {
+      ...row,
+      MaxVal: parseFloat(form.MaxVal),
+      MinVal: parseFloat(form.MinVal),
+      AvgVal: computedAvg ?? row.AvgVal,
+      UCL: parseFloat(form.UCL),
+      CL: parseFloat(form.CL),
+      LCL: parseFloat(form.LCL),
+      R_UCL: parseFloat(form.R_UCL),
+      R_CL: parseFloat(form.R_CL),
+      R_LCL: parseFloat(form.R_LCL),
+      Unit: form.Unit,
+      Frequency: form.Frequency,
+    }
+  
     try {
-      const updated = await updateSpecConfig(row.SpecInlineID, form)
-      onSaved({ ...row, ...updated })
+      await updateSpecConfig(row.SpecInlineID, form)
+      setSaveResult({ type: 'success' })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Save failed')
+      setSaveResult({ type: 'error', message: e instanceof Error ? e.message : 'Save failed' })
     } finally {
       setSaving(false)
     }
   }
-
-  // ── Read-only value strip (ค่าเดิม) ──
   const OldCell = ({ label, value, color }: { label: string; value: number; color: string }) => (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
       <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'var(--text-300)', letterSpacing: '.1em', textTransform: 'uppercase' }}>{label}</span>
@@ -386,12 +393,10 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
     <div style={backdrop} onClick={onClose} role="presentation">
       <div style={modal} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
 
-        {/* ── Header ── */}
+        {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)' }}>
           <div>
-            <div style={{ fontFamily: 'var(--font-sans)', fontSize: '1rem', fontWeight: 700, color: 'var(--text-700)' }}>
-              Edit Spec
-            </div>
+            <div style={{ fontFamily: 'var(--font-sans)', fontSize: '1rem', fontWeight: 700, color: 'var(--text-700)' }}>Edit Spec</div>
             <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
               {[row.ModelName, row.ProcessName, row.Parameter].map((v, i) => (
                 <span key={i} style={{ fontSize: '0.78rem', color: 'var(--text-400)', fontFamily: 'var(--font-sans)' }}>
@@ -399,9 +404,7 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
                   {v}
                 </span>
               ))}
-              <span style={{ marginLeft: 4 }}>
-                <MachineBadge name={row.Machine} />
-              </span>
+              <span style={{ marginLeft: 4 }}><MachineBadge name={row.Machine} /></span>
             </div>
           </div>
           <button onClick={onClose} aria-label="Close" style={{ width: 32, height: 32, borderRadius: 8, border: '1px solid var(--border-default)', background: 'var(--surface-1)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-400)', flexShrink: 0 }}>
@@ -409,110 +412,123 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
           </button>
         </div>
 
-        {/* ── Body ── */}
+        {/* Body */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '20px 20px 0' }}>
 
-          {/* ── ค่าเดิม (read-only strip) ── */}
+          {/* Current Values */}
           <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--text-300)', marginBottom: 8, fontFamily: 'var(--font-sans)' }}>
             Current Values
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border-subtle)', marginBottom: 20 }}>
-            <div style={{ gridColumn: '1 / -1', padding: '6px 14px', background: 'rgba(190,18,60,.05)', borderBottom: '1px solid var(--border-subtle)', fontSize: '0.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#be123c' }}>Drawing Spec</div>
+          <div style={{
+            display: 'grid', gridTemplateColumns: 'repeat(9, 1fr)',
+            gap: 1, borderRadius: 10, overflow: 'hidden',
+            border: '1px solid var(--border-subtle)', marginBottom: 20,
+          }}>
             {[
-              { label: 'MAX',  value: row.MaxVal, color: '#be123c' },
-              { label: 'AVG',  value: row.AvgVal, color: 'var(--accent-700)' },
-              { label: 'MIN',  value: row.MinVal, color: '#be123c' },
-            ].map(c => (
-              <div key={c.label} style={{ padding: '10px 14px', background: 'var(--surface-1)', display: 'flex', justifyContent: 'center' }}>
-                <OldCell {...c} />
-              </div>
-            ))}
-            <div style={{ gridColumn: '1 / -1', padding: '6px 14px', background: 'rgba(29,78,216,.05)', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)', fontSize: '0.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#1d4ed8' }}>X-Bar Control Limits</div>
-            {[
+              { label: 'MAX', value: row.MaxVal, color: '#be123c' },
+              { label: 'AVG', value: row.AvgVal, color: 'var(--accent-700)' },
+              { label: 'MIN', value: row.MinVal, color: '#be123c' },
               { label: 'UCL', value: row.UCL, color: '#b45309' },
-              { label: 'CL',  value: row.CL,  color: 'var(--accent-700)' },
+              { label: 'CL', value: row.CL, color: 'var(--accent-700)' },
               { label: 'LCL', value: row.LCL, color: '#b45309' },
-            ].map(c => (
-              <div key={c.label} style={{ padding: '10px 14px', background: 'var(--surface-1)', display: 'flex', justifyContent: 'center' }}>
-                <OldCell {...c} />
-              </div>
-            ))}
-            <div style={{ gridColumn: '1 / -1', padding: '6px 14px', background: 'rgba(5,150,105,.05)', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)', fontSize: '0.65rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: '#059669' }}>R-Chart Control Limits</div>
-            {[
               { label: 'R-UCL', value: row.R_UCL, color: '#059669' },
-              { label: 'R-CL',  value: row.R_CL,  color: '#059669' },
+              { label: 'R-CL', value: row.R_CL, color: '#059669' },
               { label: 'R-LCL', value: row.R_LCL, color: '#059669' },
-            ].map(c => (
-              <div key={c.label} style={{ padding: '10px 14px', background: 'var(--surface-1)', display: 'flex', justifyContent: 'center' }}>
-                <OldCell {...c} />
+            ].map((c, i) => (
+              <div key={c.label} style={{
+                padding: '10px 8px',
+                background: 'var(--surface-1)',
+                display: 'flex', justifyContent: 'center',
+                borderLeft: i === 3 || i === 6
+                  ? '2px solid var(--border-default)'
+                  : i > 0
+                    ? '1px solid var(--border-subtle)'
+                    : 'none',
+              }}>
+                <OldCell label={c.label} value={c.value} color={c.color} />
               </div>
             ))}
           </div>
 
-          {/* ── ค่าใหม่ (inputs) ── */}
+          {/* New Values */}
           <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--text-300)', marginBottom: 12, fontFamily: 'var(--font-sans)' }}>
             New Values
           </div>
 
-          {/* Drawing Spec */}
-          {sectionLabel('#be123c', 'Drawing Spec')}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 14 }}>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr 1fr 4px 1fr 1fr 1fr 4px 1fr 1fr 1fr',
+            gap: 10, alignItems: 'end', marginBottom: 14,
+          }}>
             <ModalNumInput label="MAX" value={form.MaxVal} onChange={setMaxVal} accent="#be123c" disabled={saving} />
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={labelStyle}>AVG (read-only)</span>
-              <div style={{ height: 32, padding: '0 8px', display: 'flex', alignItems: 'center', background: 'var(--surface-1)', borderRadius: 6, border: '1px solid var(--border-subtle)', fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: 'var(--text-400)' }}>
-                {row.AvgVal.toFixed(2)}
+              <span style={labelStyle}>
+                AVG <span style={{ fontSize: '0.6rem', fontWeight: 400, letterSpacing: 0, textTransform: 'none', color: 'var(--text-200)' }}>(auto)</span>
+              </span>
+              <div style={{
+                height: 32, padding: '0 8px', display: 'flex', alignItems: 'center',
+                background: 'var(--surface-1)', borderRadius: 6, border: '1px solid var(--border-subtle)',
+                fontFamily: 'var(--font-mono)', fontSize: '0.82rem',
+                color: computedAvg !== null ? 'var(--accent-700)' : 'var(--text-300)',
+                fontWeight: computedAvg !== null ? 700 : 400,
+                transition: 'color 120ms ease',
+              }}>
+                {computedAvg !== null ? computedAvg.toFixed(2) : '--'}
               </div>
             </div>
             <ModalNumInput label="MIN" value={form.MinVal} onChange={setMinVal} accent="#be123c" disabled={saving} />
-          </div>
 
-          {/* X-Bar */}
-          {sectionLabel('#1d4ed8', 'X-Bar Control Limits')}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 14 }}>
-            <ModalNumInput label="UCL" value={form.UCL}   onChange={setUCL}   accent="#b45309" disabled={saving} />
-            <ModalNumInput label="CL"  value={form.CL}    onChange={setCL}    accent="#1a56db" disabled={saving} />
-            <ModalNumInput label="LCL" value={form.LCL}   onChange={setLCL}   accent="#b45309" disabled={saving} />
-          </div>
+            {/* divider */}
+            <div style={{ height: 32, alignSelf: 'flex-end', background: 'var(--border-subtle)', borderRadius: 1 }} />
 
-          {/* R-Chart */}
-          {sectionLabel('#059669', 'R-Chart Control Limits')}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 14 }}>
+            <ModalNumInput label="UCL" value={form.UCL} onChange={setUCL} accent="#b45309" disabled={saving} />
+            <ModalNumInput label="CL" value={form.CL} onChange={setCL} accent="#1a56db" disabled={saving} />
+            <ModalNumInput label="LCL" value={form.LCL} onChange={setLCL} accent="#b45309" disabled={saving} />
+
+            {/* divider */}
+            <div style={{ height: 32, alignSelf: 'flex-end', background: 'var(--border-subtle)', borderRadius: 1 }} />
+
             <ModalNumInput label="R-UCL" value={form.R_UCL} onChange={setR_UCL} accent="#059669" disabled={saving} />
-            <ModalNumInput label="R-CL"  value={form.R_CL}  onChange={setR_CL}  accent="#059669" disabled={saving} />
+            <ModalNumInput label="R-CL" value={form.R_CL} onChange={setR_CL} accent="#059669" disabled={saving} />
             <ModalNumInput label="R-LCL" value={form.R_LCL} onChange={setR_LCL} accent="#059669" disabled={saving} />
           </div>
 
-          {/* Unit & Frequency */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 14 }}>
-            <ModalTextInput label="Unit"      value={form.Unit}      onChange={setUnit}      disabled={saving} />
+            <ModalTextInput label="Unit" value={form.Unit} onChange={setUnit} disabled={saving} />
             <ModalTextInput label="Frequency" value={form.Frequency} onChange={setFrequency} disabled={saving} />
           </div>
 
-          {/* Reason */}
+          {/* Reason*/}
           <div style={{ marginBottom: 16 }}>
-            <span style={labelStyle}>Reason for change <span style={{ color: 'var(--text-300)', textTransform: 'none', letterSpacing: 0 }}>(optional)</span></span>
+            <span style={labelStyle}>
+              Reason for change{' '}
+              <span style={{ color: '#b91c1c', textTransform: 'none', letterSpacing: 0 }}>*</span>
+            </span>
             <textarea
               rows={2}
-              placeholder="e.g. Process improvement, new calibration data…"
+              placeholder="e.g. Process improvement, new calibration data..."
               value={form.Reason}
               onChange={e => setReason(e.target.value)}
               disabled={saving}
               style={{
-                width: '100%', boxSizing: 'border-box',
-                padding: '8px 10px', borderRadius: 8,
-                border: '1px solid var(--border-default)',
-                background: 'var(--surface-0)', color: 'var(--text-700)',
-                fontSize: '0.83rem', fontFamily: 'var(--font-sans)',
-                resize: 'vertical', outline: 'none',
-                transition: 'border-color 120ms ease',
+                width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8,
+                border: `1px solid ${!form.Reason.trim() ? 'rgba(185,28,28,.35)' : 'var(--border-default)'}`,
+                background: 'var(--surface-0)',
+                color: 'var(--text-700)', fontSize: '0.83rem', fontFamily: 'var(--font-sans)',
+                resize: 'vertical', outline: 'none', transition: 'border-color 120ms ease',
               }}
-              onFocus={e => { e.currentTarget.style.borderColor = 'var(--accent-400)' }}
-              onBlur={e  => { e.currentTarget.style.borderColor = 'var(--border-default)' }}
+              onFocus={e => { e.currentTarget.style.borderColor = !form.Reason.trim() ? '#b91c1c' : 'var(--accent-400)' }}
+              onBlur={e => { e.currentTarget.style.borderColor = !form.Reason.trim() ? 'rgba(185,28,28,.35)' : 'var(--border-default)' }}
             />
+            {/* ✅ hint ใต้ textarea ถ้ายังไม่ได้ใส่ */}
+            {!form.Reason.trim() && (
+              <span style={{ fontSize: '0.72rem', color: '#b91c1c', marginTop: 4, display: 'block', fontFamily: 'var(--font-sans)' }}>
+                Please provide a reason for this change
+              </span>
+            )}
           </div>
 
-          {/* Validation panel — แสดงเฉพาะ warn/error, ไม่มี Cpk */}
+          {/* Validation panel — warn/error เท่านั้น */}
           {validation.some(r => r.status !== 'ok') && (
             <div style={{ marginBottom: 14, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
               {validation.filter(r => r.status !== 'ok').map((r, i) => (
@@ -524,7 +540,7 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
                 }}>
                   {r.status === 'warn'
                     ? <AlertTriangle size={12} color="#b45309" />
-                    : <XCircle      size={12} color="#b91c1c" />}
+                    : <XCircle size={12} color="#b91c1c" />}
                   <span style={{ fontWeight: 600, color: r.status === 'warn' ? '#b45309' : '#b91c1c', minWidth: 160 }}>{r.rule}</span>
                   <span style={{ color: 'var(--text-500)' }}>{r.detail}</span>
                 </div>
@@ -539,7 +555,20 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
           )}
         </div>
 
-        {/* ── Footer ── */}
+        {saveResult && (
+  <SaveResultModal
+    type={saveResult.type}
+    message={saveResult.message}
+    onClose={() => {
+      if (saveResult.type === 'success' && optimisticRef.current) {
+        onSaved(optimisticRef.current)
+      }
+      setSaveResult(null)
+    }}
+  />
+)}
+
+        {/* Footer */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '14px 20px', borderTop: '1px solid var(--border-subtle)', background: 'var(--surface-1)' }}>
           <button
             onClick={onClose} disabled={saving}
@@ -558,34 +587,172 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
               fontFamily: 'var(--font-sans)',
             }}
           >
-            <Save size={13} />{saving ? 'Saving…' : 'Save Changes'}
+            <Save size={13} />{saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
-
       </div>
     </div>
   )
 }
 
-// ─── Virtual table constants ───────────────────────────────────────────────────
-const ROW_H   = 40
+// SaveResultModal
+interface SaveResultModalProps {
+  type: 'success' | 'error'
+  message?: string
+  onClose: () => void
+}
+
+function SaveResultModal({ type, message, onClose }: SaveResultModalProps) {
+  const isSuccess = type === 'success'
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [onClose])
+
+  const backdropRef = React.useRef<HTMLDivElement>(null)
+  const cardRef = React.useRef<HTMLDivElement>(null)
+
+  const handleClose = () => {
+    if (cardRef.current) cardRef.current.style.animation = 'cardOut .2s ease forwards'
+    if (backdropRef.current) backdropRef.current.style.animation = 'backdropOut .2s ease forwards'
+    setTimeout(onClose, 200)
+  }
+
+  const backdrop: React.CSSProperties = {
+    position: 'fixed', inset: 0, zIndex: 600,
+    background: 'rgba(0,0,0,.45)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    animation: 'backdropIn .2s ease forwards',
+  }
+  const card: React.CSSProperties = {
+    background: 'var(--surface-0)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: 20,
+    width: 320,
+    padding: '36px 28px 28px',
+    display: 'flex', flexDirection: 'column', alignItems: 'center',
+    textAlign: 'center', position: 'relative',
+    animation: 'cardIn .32s cubic-bezier(.34,1.42,.64,1) forwards',
+  }
+
+  const iconBg  = isSuccess ? '#dcfce7' : '#fee2e2'
+  const iconClr = isSuccess ? '#16a34a' : '#dc2626'
+  const circleFill = isSuccess ? '#bbf7d0' : '#fecaca'
+
+  return (
+    <div ref={backdropRef} style={backdrop} onClick={handleClose} role="presentation">
+      <div ref={cardRef} style={card} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+
+        {/* Close button */}
+        <button
+          onClick={handleClose}
+          aria-label="Close"
+          style={{
+            position: 'absolute', top: 14, right: 14,
+            width: 28, height: 28, borderRadius: 8,
+            border: '1px solid var(--border-default)',
+            background: 'var(--surface-1)', cursor: 'pointer',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            color: 'var(--text-400)', fontSize: 16,
+          }}
+        >
+          <X size={13} />
+        </button>
+
+        {/* Icon */}
+        <div style={{
+          width: 80, height: 80, borderRadius: '50%',
+          background: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          position: 'relative', marginBottom: 20,
+        }}>
+          {/* Pulse ring */}
+          <div style={{
+            position: 'absolute', inset: 0, borderRadius: '50%',
+            background: iconClr,
+            animation: 'pulseRing 1.4s ease-out .15s infinite',
+          }} />
+          {/* SVG icon */}
+          <svg width="44" height="44" viewBox="0 0 44 44" fill="none" style={{ position: 'relative', zIndex: 1 }}>
+            <circle
+              cx="22" cy="22" r="20"
+              fill={circleFill} stroke={iconClr} strokeWidth="1.5"
+              style={{ transformOrigin: 'center', animation: 'iconPop .4s cubic-bezier(.34,1.5,.64,1) .05s both' }}
+            />
+            {isSuccess ? (
+              <path
+                d="M13 22.5L19.5 29L31 15"
+                stroke={iconClr} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+                style={{ strokeDasharray: 56, strokeDashoffset: 56, animation: 'checkDraw .4s ease .3s both' }}
+              />
+            ) : (
+              <path
+                d="M14 14L30 30M30 14L14 30"
+                stroke={iconClr} strokeWidth="3" strokeLinecap="round"
+                style={{ strokeDasharray: 40, strokeDashoffset: 40, animation: 'xDraw .35s ease .3s both' }}
+              />
+            )}
+          </svg>
+        </div>
+
+        {/* Title */}
+        <p style={{
+          fontFamily: 'var(--font-sans)', fontSize: '1.1rem', fontWeight: 700,
+          color: 'var(--text-700)', margin: '0 0 8px',
+          animation: 'slideUp .3s ease .25s both',
+        }}>
+          {isSuccess ? 'Saved successfully' : 'Save failed'}
+        </p>
+
+        {/* Subtitle */}
+        <p style={{
+          fontFamily: 'var(--font-sans)', fontSize: '0.82rem',
+          color: 'var(--text-400)', margin: '0 0 28px', lineHeight: 1.55,
+          animation: 'slideUp .3s ease .32s both',
+        }}>
+          {isSuccess
+            ? 'Spec configuration has been updated.\nChanges will take effect immediately.'
+            : (message ?? 'Could not update spec configuration.\nPlease check your values and try again.')}
+        </p>
+
+        {/* Button */}
+        <button
+          onClick={handleClose}
+          style={{
+            width: '100%', height: 40, border: 'none', borderRadius: 10,
+            background: iconClr, color: '#fff',
+            fontSize: '0.875rem', fontWeight: 700,
+            cursor: 'pointer', fontFamily: 'var(--font-sans)',
+            animation: 'slideUp .3s ease .4s both',
+          }}
+        >
+          {isSuccess ? 'Done' : 'Try again'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// Virtual table constants
+const ROW_H = 40
 const OVERSCAN = 5
 
-// ─── SettingPage ──────────────────────────────────────────────────────────────
+// SettingPage
 interface SettingPageProps { onBack?: () => void }
 
 export default function SettingPage({ onBack }: SettingPageProps) {
   const tableId = useId()
 
-  const [types,        setTypes]        = useState<TypeOption[]>([])
-  const [typeId,       setTypeId]       = useState('')
-  const [specs,        setSpecs]        = useState<SpecTableRow[]>([])
+  const [types, setTypes] = useState<TypeOption[]>([])
+  const [typeId, setTypeId] = useState('')
+  const [specs, setSpecs] = useState<SpecTableRow[]>([])
   const [loadingTypes, setLoadingTypes] = useState(false)
   const [loadingSpecs, setLoadingSpecs] = useState(false)
-  const [specError,    setSpecError]    = useState<string | null>(null)
-  const [editingRow,   setEditingRow]   = useState<SpecTableRow | null>(null)
+  const [specError, setSpecError] = useState<string | null>(null)
+  const [editingRow, setEditingRow] = useState<SpecTableRow | null>(null)
 
-  const abortRef  = useRef<AbortController | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const { widths, onResizeStart } = useColResize(DEFAULT_COL_WIDTHS)
@@ -617,23 +784,23 @@ export default function SettingPage({ onBack }: SettingPageProps) {
   }, [loadSpecs])
 
   const handleSaved = useCallback((updated: SpecTableRow) => {
-    setSpecs(prev => prev.map(s => s.SpecInlineID === updated.SpecInlineID ? { ...s, ...updated } : s))
+    setSpecs(prev =>
+      prev.map(s => s.SpecInlineID === updated.SpecInlineID ? updated : s)
+    )
     setEditingRow(null)
   }, [])
 
-  // ── Virtualizer ──
   const virtualizer = useVirtualizer({
-    count:            specs.length,
+    count: specs.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize:     () => ROW_H,
-    overscan:         OVERSCAN,
+    estimateSize: () => ROW_H,
+    overscan: OVERSCAN,
   })
   const virtualRows = virtualizer.getVirtualItems()
   const totalHeight = virtualizer.getTotalSize()
 
   const selectedTypeName = types.find(t => String(t.TypeID) === typeId)?.Type ?? ''
 
-  // ── TH helper ──
   const TH = ({ children, colKey, align = 'right' }: { children: React.ReactNode; colKey: string; align?: string }) => (
     <th style={{
       position: 'relative', padding: '8px 10px', width: widths[colKey],
@@ -652,7 +819,7 @@ export default function SettingPage({ onBack }: SettingPageProps) {
   return (
     <div className={layoutStyles.root} style={{ display: 'flex', flexDirection: 'column' }}>
 
-      {/* ── Header ── */}
+      {/* Header */}
       <header style={{
         display: 'flex', alignItems: 'center', gap: 12,
         padding: '0 24px', height: 56,
@@ -671,7 +838,7 @@ export default function SettingPage({ onBack }: SettingPageProps) {
         <div style={{ marginLeft: 'auto' }}><ThemeToggle /></div>
       </header>
 
-      {/* ── Body ── */}
+      {/* Body */}
       <main style={{ flex: 1, padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 1700, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
 
         {/* Filter bar */}
@@ -687,7 +854,7 @@ export default function SettingPage({ onBack }: SettingPageProps) {
             {loadingSpecs && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 20, color: 'var(--text-400)' }}>
                 <RefreshCw size={13} style={{ animation: 'spin .8s linear infinite' }} />
-                <span style={{ fontSize: '0.8125rem' }}>Loading…</span>
+                <span style={{ fontSize: '0.8125rem' }}>Loading...</span>
               </div>
             )}
             {!loadingSpecs && specs.length > 0 && (
@@ -718,10 +885,9 @@ export default function SettingPage({ onBack }: SettingPageProps) {
           </div>
         )}
 
-        {/* ── Virtualized spec table ── */}
+        {/* Virtualized spec table */}
         {specs.length > 0 && (
           <section style={{ background: 'var(--surface-0)', border: '1px solid var(--border-subtle)', borderRadius: 10, boxShadow: '0 1px 4px rgba(0,0,0,.06)', overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: 'var(--surface-1)', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0 }}>
               <span style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--accent-600)' }}>
                 Spec List <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-300)', textTransform: 'none', letterSpacing: 0 }}>{selectedTypeName}</span>
@@ -734,16 +900,16 @@ export default function SettingPage({ onBack }: SettingPageProps) {
             <div ref={scrollRef} style={{ overflowX: 'auto', overflowY: 'auto', flex: 1, maxHeight: 'calc(100vh - 340px)' }}>
               <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: 'max-content', minWidth: '100%' }} role="grid" aria-rowcount={specs.length}>
                 <colgroup>
-                  {['model','process','parameter','machine','max','avg','min','ucl','cl','lcl','rucl','rcl','rlcl','unit','frequency','action'].map(k => (
+                  {['model', 'process', 'parameter', 'machine', 'max', 'avg', 'min', 'ucl', 'cl', 'lcl', 'rucl', 'rcl', 'rlcl', 'unit', 'frequency', 'action'].map(k => (
                     <col key={k} style={{ width: widths[k] }} />
                   ))}
                 </colgroup>
                 <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
                   <tr>
-                    <TH colKey="model"     align="left">Model</TH>
-                    <TH colKey="process"   align="left">Process</TH>
+                    <TH colKey="model" align="left">Model</TH>
+                    <TH colKey="process" align="left">Process</TH>
                     <TH colKey="parameter" align="left">Parameter</TH>
-                    <TH colKey="machine"   align="left">Machine</TH>
+                    <TH colKey="machine" align="left">Machine</TH>
                     <TH colKey="max">MAX</TH>
                     <TH colKey="avg">AVG</TH>
                     <TH colKey="min">MIN</TH>
@@ -753,30 +919,26 @@ export default function SettingPage({ onBack }: SettingPageProps) {
                     <TH colKey="rucl">R-UCL</TH>
                     <TH colKey="rcl">R-CL</TH>
                     <TH colKey="rlcl">R-LCL</TH>
-                    <TH colKey="unit"      align="center">Unit</TH>
+                    <TH colKey="unit" align="center">Unit</TH>
                     <TH colKey="frequency" align="left">Frequency</TH>
-                    <TH colKey="action"    align="center">Action</TH>
+                    <TH colKey="action" align="center">Action</TH>
                   </tr>
                 </thead>
 
                 <tbody role="rowgroup" style={{ outline: 'none' }}>
-                  {/* top spacer */}
                   {virtualRows.length > 0 && (
                     <tr aria-hidden="true" style={{ height: virtualRows[0].start, padding: 0, border: 'none' }} />
                   )}
 
                   {virtualRows.map(vRow => {
-                    const row    = specs[vRow.index]
+                    const row = specs[vRow.index]
                     const isEven = vRow.index % 2 === 1
-
                     const td: React.CSSProperties = {
                       padding: '0 10px', height: ROW_H,
                       borderBottom: '1px solid var(--border-subtle)',
                       background: isEven ? 'var(--surface-1)' : 'var(--surface-0)',
-                      whiteSpace: 'nowrap',
-                      verticalAlign: 'middle',
+                      whiteSpace: 'nowrap', verticalAlign: 'middle',
                     }
-
                     return (
                       <tr
                         key={vRow.key}
@@ -802,10 +964,10 @@ export default function SettingPage({ onBack }: SettingPageProps) {
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.AvgVal} color="var(--accent-700)" /></td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MinVal} color="#be123c" /></td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.UCL} color="#b45309" /></td>
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.CL}  color="var(--accent-700)" /></td>
+                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.CL} color="var(--accent-700)" /></td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.LCL} color="#b45309" /></td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_UCL} color="#059669" /></td>
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_CL}  color="#059669" /></td>
+                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_CL} color="#059669" /></td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_LCL} color="#059669" /></td>
                         <td style={{ ...td, textAlign: 'center' }}>
                           <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-700)', background: 'rgba(26,86,219,.06)', padding: '1px 6px', borderRadius: 4 }}>{row.Unit}</span>
@@ -826,7 +988,6 @@ export default function SettingPage({ onBack }: SettingPageProps) {
                     )
                   })}
 
-                  {/* bottom spacer */}
                   {virtualRows.length > 0 && (
                     <tr aria-hidden="true" style={{ height: totalHeight - virtualRows[virtualRows.length - 1].end, padding: 0, border: 'none' }} />
                   )}
@@ -837,7 +998,6 @@ export default function SettingPage({ onBack }: SettingPageProps) {
         )}
       </main>
 
-      {/* ── Popup Modal ── */}
       {editingRow && (
         <SpecEditModal
           row={editingRow}
@@ -846,7 +1006,18 @@ export default function SettingPage({ onBack }: SettingPageProps) {
         />
       )}
 
-      <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+<style>{`
+  @keyframes spin        { to { transform: rotate(360deg) } }
+  @keyframes backdropIn  { from{opacity:0} to{opacity:1} }
+  @keyframes backdropOut { from{opacity:1} to{opacity:0} }
+  @keyframes cardIn      { from{opacity:0;transform:scale(.82) translateY(24px)} to{opacity:1;transform:scale(1) translateY(0)} }
+  @keyframes cardOut     { from{opacity:1;transform:scale(1) translateY(0)} to{opacity:0;transform:scale(.88) translateY(16px)} }
+  @keyframes iconPop     { 0%{transform:scale(0);opacity:0} 55%{transform:scale(1.18)} 80%{transform:scale(.95)} 100%{transform:scale(1);opacity:1} }
+  @keyframes checkDraw   { from{stroke-dashoffset:56} to{stroke-dashoffset:0} }
+  @keyframes xDraw       { from{stroke-dashoffset:40} to{stroke-dashoffset:0} }
+  @keyframes pulseRing   { 0%{transform:scale(1);opacity:.35} 70%{transform:scale(1.6);opacity:0} 100%{transform:scale(1.6);opacity:0} }
+  @keyframes slideUp     { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+`}</style>
     </div>
   )
 }

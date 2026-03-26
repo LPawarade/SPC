@@ -31,7 +31,7 @@ export default function LoginPage() {
         if (!tokenMatch) { setChecking(false); return }
 
         const res = await fetch(
-         `${config.apiServer}/api/auth/me`,
+          `${config.apiServer}/api/auth/me`,
           {
             headers: {
               'Content-Type': 'application/json',
@@ -76,6 +76,8 @@ export default function LoginPage() {
       setCookie('spc_token', data.token, 8)
       sessionStorage.setItem('spc_role', data.user.role)
       sessionStorage.setItem('spc_user', data.user.username)
+      sessionStorage.setItem('spc_fullname', data.user.fullname ?? '')
+      sessionStorage.setItem('spc_rights', data.user.rights ?? '')
 
       router.replace('/menu')
     } catch {

@@ -32,23 +32,24 @@ export async function middleware(request: NextRequest) {
   if (token) {
     try {
       //  Verify Token ว่าของแท้และยังไม่หมดอายุใช่ไหม?
-      await jwtVerify(token, SECRET_KEY)
-
-      // ถ้าบัตรแท้ และพยายามเข้าหน้า /login หรือ / ให้เด้งไป /menu เลย
+      const { payload } = await jwtVerify(token, SECRET_KEY)
       if (isPublic || isRoot) {
         return NextResponse.redirect(new URL('/menu', request.url))
       }
-
-      // สำหรับ protected pages — เพิ่ม no-cache headers ป้องกัน browser cache หน้าเก่า
       const response = NextResponse.next()
-      response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+      response.headers.set('x-user-role', String(payload.role ?? ''))
+      response.headers.set('x-user-id', String(payload.userId ?? ''))
+      response.headers.set('x-username', String(payload.username ?? ''))
+      response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate')
       response.headers.set('Pragma', 'no-cache')
       response.headers.set('Expires', '0')
       return response
+
+
     } catch (error) {
       //  บัตรปลอม, ถูกดัดแปลง หรือ หมดอายุ!
       console.error('[Middleware] Invalid or expired token')
-      
+
       // ลบคุกกี้ทิ้ง แล้วเตะกลับไป Login
       if (isProtected || isRoot) {
         const loginUrl = new URL('/login', request.url)

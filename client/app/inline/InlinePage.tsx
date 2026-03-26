@@ -20,7 +20,9 @@ import FilterSelect from '@/app/components/FilterSelect'
 import DateInput from '@/app/components/DateInput'
 import { SkeletonSpecSection, SkeletonChartSection } from '@/app/components/SkeletonDashboard'
 import {
-  clearCookie, getToken, toChartPoint, computeCpk, getXBarStatus, getRStatus, useChartColors, paramsToFilters, parseIsReal,
+  clearCookie, getToken, toChartPoint, computeCpk,
+  getXBarStatus, getRStatus, useChartColors,
+  paramsToFilters, parseIsReal, isPrivileged,   // ← เพิ่มตรงนี้
 } from '@/app/lib/helpers'
 import layoutStyles from './styles/layout.module.css'
 import topbarStyles from './styles/topbar.module.css'
@@ -151,6 +153,7 @@ export default function InlinePage() {
 
   const [role, setRole] = useState('')
   const [user, setUser] = useState('')
+  const [rights, setRights] = useState('')
   const [ready, setReady] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
 
@@ -173,6 +176,7 @@ export default function InlinePage() {
   const [editPoint, setEditPoint] = useState<ChartDataPoint | null>(null)
   const [showXBarTable, setShowXBarTable] = useState(false)
   const [showRTable, setShowRTable] = useState(false)
+  const [refetching, setRefetching] = useState(false)
 
   const abortRef = useRef<AbortController | null>(null)
   const didAutoApply = useRef(false)
@@ -192,8 +196,9 @@ export default function InlinePage() {
   useEffect(() => {
     const storedRole = sessionStorage.getItem('spc_role') ?? ''
     const storedUser = sessionStorage.getItem('spc_user') ?? ''
+    const storedRights = sessionStorage.getItem('spc_rights') ?? ''
     if (!storedRole) { router.replace('/login'); return }
-    setRole(storedRole); setUser(storedUser); setReady(true)
+    setRole(storedRole); setUser(storedUser); setRights(storedRights); setReady(true)
     // Allow URL sync after first render so the initial read doesn't
     // immediately overwrite itself.
     setTimeout(() => { skipUrlSync.current = false }, 0)
@@ -265,6 +270,7 @@ export default function InlinePage() {
     const { specId, startDate, endDate } = filters
     if (!specId || !startDate || !endDate) return
     try {
+      setRefetching(true)
       const dataResult = await fetchInlineData({
         specId, startDate, endDate,
         shift: filters.shift || undefined,
@@ -274,6 +280,8 @@ export default function InlinePage() {
     } catch (e) {
       if ((e as Error).name === 'AbortError') return
       console.error('refetchData failed:', e)
+    } finally {
+      setRefetching(false)
     }
   }, [filters, isReal])
 
@@ -403,7 +411,7 @@ export default function InlinePage() {
   const handleDeleteRow = useCallback(() => { setEditPoint(null); refetchData() }, [refetchData])
   const handleInsertedRow = useCallback(() => refetchData(), [refetchData])
   const handleDotClick = useCallback((point: ChartDataPoint) => {
-    if (role !== 'admin' || isReal) return
+    if (!isPrivileged(role) || isReal) return
     setEditPoint(point)
   }, [role, isReal])
 
@@ -425,7 +433,7 @@ export default function InlinePage() {
   }, [spec, chartData])
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0
   const initials = user ? user.slice(0, 2).toUpperCase() : '??'
-  const showSkeleton = !applied || loading
+  const showSkeleton = !applied || loading || refetching
 
   if (!ready) return null
 
@@ -440,13 +448,13 @@ export default function InlinePage() {
         </div>
         <div className={topbarStyles.topRight}>
           <ThemeToggle />
-          {role === 'admin' && (
+          {isPrivileged(role) && (
             <button className={`${topbarStyles.dbToggle} ${isReal ? topbarStyles.dbToggleReal : ''}`} onClick={handleToggleReal}>
               <Database size={13} />
             </button>
           )}
           {/*{ role === 'admin' && <button className={topbarStyles.iconBtn} aria-label="Settings"><Settings size={15} /></button>} */}
-          {role === 'admin' && (
+          {isPrivileged(role) && (
             <button
               type="button"
               className={topbarStyles.iconBtn}
@@ -459,7 +467,9 @@ export default function InlinePage() {
           <div className={topbarStyles.userBadge}>
             <div className={topbarStyles.avatar}>{initials}</div>
             <span className={topbarStyles.userName}>{user}</span>
-            <span className={`${topbarStyles.rolePill} ${role === 'admin' ? topbarStyles.pillAdmin : topbarStyles.pillProd}`}>{role}</span>
+            <span className={`${topbarStyles.rolePill} ${role === 'admin' ? topbarStyles.pillAdmin : topbarStyles.pillProd}`}>
+              {rights || role}
+            </span>
           </div>
           <button className={topbarStyles.logoutBtn} onClick={handleLogout}>Sign out</button>
         </div>
@@ -613,8 +623,8 @@ export default function InlinePage() {
               </div>
               {showXBarTable ? (
                 <SPCDataTable data={chartData} spec={spec} specId={filters.specId!} mode="xbar"
-                  isAdmin={role === 'admin' && !isReal}
-                  onEdit={role === 'admin' && !isReal ? handleDotClick : undefined}
+                  isAdmin={isPrivileged(role) && !isReal}
+                  onEdit={isPrivileged(role) && !isReal ? handleDotClick : undefined}
                   onDeleted={handleDeleteRow} onInserted={handleInsertedRow} />
               ) : (
                 <div className={chartStyles.chartWrap}>
@@ -637,7 +647,14 @@ export default function InlinePage() {
                       <ReferenceLine y={spec.CL} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.55} />
                       <Area type="monotone" dataKey="Avg" stroke="none" fill="url(#xbarGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
                       <Line type="monotone" dataKey="Avg" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
-                        dot={(p: DotRendererProps) => <DotRenderer key={`xb-${p.payload?.ID}`} {...p} spec={spec} valueKey="avg" isAdmin={role === 'admin' && !isReal} onClick={handleDotClick} />}
+                        dot={(p: DotRendererProps) => (
+                          <DotRenderer
+                            key={`xb-${p.payload?.ID}-${p.payload?.Avg}`}
+                            {...p} spec={spec} valueKey="avg"
+                            isAdmin={isPrivileged(role) && !isReal}
+                            onClick={handleDotClick}
+                          />
+                        )}
                         activeDot={false} isAnimationActive={chartData.length < 200} />
                     </LineChart>
                   </ResponsiveContainer>
@@ -651,7 +668,7 @@ export default function InlinePage() {
                 <div className={chartStyles.chartLegend}>
                   <LegendGroup items={[
                     { color: colors.warning, label: `R-UCL ${spec.R_UCL.toFixed(2)}`, dashed: true },
-                    { color: colors.rCl, label: `R-CL ${spec.R_CL.toFixed(2)}`, solid: true },  // เดิม: colors.cl
+                    { color: colors.rCl, label: `R-CL ${spec.R_CL.toFixed(2)}`, solid: true },
                   ]} />
                   <button className={chartStyles.tableToggleBtn} onClick={() => setShowRTable(p => !p)} aria-pressed={showRTable}>
                     {showRTable ? 'Chart' : 'Table'}
@@ -660,8 +677,8 @@ export default function InlinePage() {
               </div>
               {showRTable ? (
                 <SPCDataTable data={chartData} spec={spec} specId={filters.specId!} mode="r"
-                  isAdmin={role === 'admin' && !isReal}
-                  onEdit={role === 'admin' && !isReal ? handleDotClick : undefined}
+                  isAdmin={isPrivileged(role) && !isReal}
+                  onEdit={isPrivileged(role) && !isReal ? handleDotClick : undefined}
                   onDeleted={handleDeleteRow} onInserted={handleInsertedRow} />
               ) : (
                 <div className={chartStyles.chartWrap}>
@@ -678,12 +695,18 @@ export default function InlinePage() {
                       <YAxis domain={rDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(2)} width={62} />
                       <Tooltip content={<RTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                       <ReferenceLine y={spec.R_UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />
-                      {/* เดิม: stroke={colors.cl} */}
                       <ReferenceLine y={spec.R_CL} stroke={colors.rCl} strokeWidth={1.5} strokeOpacity={0.55} />
                       <ReferenceLine y={0} stroke={colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
                       <Area type="monotone" dataKey="r" stroke="none" fill="url(#rGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
                       <Line type="monotone" dataKey="r" stroke={colors.success} strokeWidth={2.5} strokeOpacity={0.95}
-                        dot={(p: DotRendererProps) => <DotRenderer key={`r-${p.payload?.ID}`} {...p} spec={spec} valueKey="r" isAdmin={role === 'admin' && !isReal} onClick={handleDotClick} />}
+                        dot={(p: DotRendererProps) => (
+                          <DotRenderer
+                            key={`r-${p.payload?.ID}-${p.payload?.r}`}
+                            {...p} spec={spec} valueKey="r"
+                            isAdmin={isPrivileged(role) && !isReal}
+                            onClick={handleDotClick}
+                          />
+                        )}
                         activeDot={false} isAnimationActive={chartData.length < 200} />
                     </LineChart>
                   </ResponsiveContainer>
@@ -708,7 +731,7 @@ export default function InlinePage() {
           inset: 0,
           zIndex: 9999,
           background: 'var(--surface-0)',
-          overflowY: 'auto',  
+          overflowY: 'auto',
         }}>
           <SettingPage onBack={() => setShowSettings(false)} />
         </div>

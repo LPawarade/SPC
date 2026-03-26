@@ -42,6 +42,7 @@ export default function MenuPage() {
   const router = useRouter()
   const [role, setRole] = useState<string>('')
   const [user, setUser] = useState<string>('')
+  const [rights, setRights] = useState<string>('')  // เพิ่ม
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -55,7 +56,7 @@ export default function MenuPage() {
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${decodeURIComponent(
-                document.cookie.match(/(?:^|; )spc_token=([^;]*)/)?.[ 1] ?? ''
+                document.cookie.match(/(?:^|; )spc_token=([^;]*)/)?.[1] ?? ''
               )}`,
             },
           }
@@ -83,6 +84,7 @@ export default function MenuPage() {
         if (!cancelled) {
           setRole(data.user.role ?? '')
           setUser(data.user.username ?? '')
+          setRights(sessionStorage.getItem('spc_rights') ?? data.user.role ?? '')  // เพิ่ม
           sessionStorage.setItem('spc_role', data.user.role ?? '')
           sessionStorage.setItem('spc_user', data.user.username ?? '')
           setReady(true)
@@ -134,7 +136,7 @@ export default function MenuPage() {
   const handleLogout = async () => {
     try {
       await fetch(
-       `${config.apiServer}/api/auth/logout`,
+        `${config.apiServer}/api/auth/logout`,
         {
           method: 'POST',
           headers: {
@@ -165,7 +167,7 @@ export default function MenuPage() {
             <div className={styles.avatar}>{initials}</div>
             <span className={styles.userName}>{user}</span>
             <span className={`${styles.rolePill} ${role === 'admin' ? styles.pillAdmin : styles.pillProd}`}>
-              {role}
+              {rights || role}
             </span>
           </div>
           <ThemeToggle />
@@ -176,14 +178,14 @@ export default function MenuPage() {
       <main className={styles.main}>
         <div className={styles.cardGrid}>
           {MENU_ITEMS.map((item, i) => (
-           <button
-           key={item.id}
-           className={`${styles.card} ${styles[`card_${item.variant}`]} ${item.disabled ? styles.cardDisabled : ''}`}
-           style={{ animationDelay: `${i * 0.08}s` }}
-           onClick={() => handleSelect(item.id)}
-           aria-disabled={item.disabled}  
-           aria-label={`Select ${item.title}`}
-         >
+            <button
+              key={item.id}
+              className={`${styles.card} ${styles[`card_${item.variant}`]} ${item.disabled ? styles.cardDisabled : ''}`}
+              style={{ animationDelay: `${i * 0.08}s` }}
+              onClick={() => handleSelect(item.id)}
+              aria-disabled={item.disabled}
+              aria-label={`Select ${item.title}`}
+            >
               <div className={`${styles.iconWrap} ${styles[`icon_${item.variant}`]}`}>
                 {item.icon}
               </div>
