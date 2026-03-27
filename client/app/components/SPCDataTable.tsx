@@ -6,6 +6,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Plus } from 'lucide-react'
 import type { ChartDataPoint, InlineSpec, SPCStatus } from '@/app/lib/spcTypes'
 import { deleteInlineRow, insertInlineRow } from '@/app/lib/api'
+import { getXBarStatus, getRStatus } from '@/app/lib/helpers'
 import styles from './styles/SPCDataTable.module.css'
 import DateInput from './DateInput'
 import TimeInput from './TimeInput'
@@ -105,20 +106,20 @@ function ResizeHandle({ colKey, onResizeStart, className }: ResizeHandleProps) {
   )
 }
 
-// ─── SPC status helpers ───────────────────────────────────────────────────────
-function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
-  if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
-  if (avg > spec.UCL    || avg < spec.LCL)   return 'warn'  // ← แก้ตรงนี้
-  const warn = (spec.UCL - spec.LCL) / 6
-  if (avg > spec.UCL - warn || avg < spec.LCL + warn) return 'warn'
-  return 'ok'
-}
+// // ─── SPC status helpers ───────────────────────────────────────────────────────
+// function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
+//   if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
+//   if (avg > spec.UCL    || avg < spec.LCL)   return 'warn'  // ← แก้ตรงนี้
+//   const warn = (spec.UCL - spec.LCL) / 6
+//   if (avg > spec.UCL - warn || avg < spec.LCL + warn) return 'warn'
+//   return 'ok'
+// }
 
-function getRStatus(r: number, spec: InlineSpec): SPCStatus {
-  if (r > spec.R_UCL)        return 'ooc'
-  if (r > spec.R_UCL * 0.8) return 'warn'
-  return 'ok'
-}
+// function getRStatus(r: number, spec: InlineSpec): SPCStatus {
+//   if (r > spec.R_UCL)        return 'ooc'
+//   if (r > spec.R_UCL * 0.8) return 'warn'
+//   return 'ok'
+// }
 
 const STATUS_META = {
   ok:   { label: 'In Control',     dotColor: '#059669' },

@@ -73,10 +73,8 @@ export function computeCpk(data: ChartDataPoint[], spec: InlineSpec): number {
 }
 
 export function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
-  if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'  // เกิน spec จริง → แดง
-  if (avg > spec.UCL || avg < spec.LCL) return 'warn'       // เกิน control limit → ส้ม
-  const range = (spec.UCL - spec.LCL) / 3
-  if (avg > spec.UCL - range || avg < spec.LCL + range) return 'warn'
+  if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
+  if (avg > spec.UCL || avg < spec.LCL) return 'warn'
   return 'ok'
 }
 

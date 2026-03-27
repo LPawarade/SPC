@@ -97,7 +97,15 @@ function XBarTooltip({ active, payload, spec }: TooltipProps) {
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--border-default)', paddingTop: 6, marginBottom: warningMsg ? 6 : 0 }}>
         <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>X̄ Avg</span>
-        <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: isOOC ? '#dc2626' : isWarn ? '#d97706' : 'var(--accent-600)', letterSpacing: '-.01em' }}>{d.Avg.toFixed(2)}</span>
+        <span style={{
+          fontSize: 22,
+          fontWeight: 800,
+          fontVariantNumeric: 'tabular-nums',
+          color: isOOC ? '#dc2626' : isWarn ? '#d97706' : '#059669', // ← เปลี่ยนจาก accent-600 เป็น #059669
+          letterSpacing: '-.01em',
+        }}>
+          {d.Avg.toFixed(2)}
+        </span>
       </div>
       {warningMsg && <div style={{ fontSize: 10, color: isOOC ? '#dc2626' : '#d97706', fontWeight: 700 }}>{warningMsg}</div>}
     </div>
@@ -415,22 +423,60 @@ export default function InlinePage() {
     setEditPoint(point)
   }, [role, isReal])
 
+  const handleSettingsBack = useCallback(async () => {
+    setShowSettings(false)
+    // refetch spec ใหม่ถ้ามี specId อยู่
+    if (filters.specId) {
+      try {
+        const specData = await fetchSpec(filters.specId)
+        setSpec(specData)
+      } catch (e) {
+        console.error('refetch spec failed:', e)
+      }
+    }
+    // refetch chart data ใหม่ด้วย
+    if (applied) {
+      refetchData()
+    }
+  }, [filters.specId, applied, refetchData])
+
   const chartData = useMemo(() => rawData.map(toChartPoint), [rawData])
   const cpk = useMemo(() => spec ? computeCpk(chartData, spec) : null, [chartData, spec])
   const avgValue = useMemo(() => chartData.length > 0 ? chartData.reduce((s, d) => s + d.Avg, 0) / chartData.length : null, [chartData])
+
+  const xBarTicks = useMemo(() => {
+    if (!spec) return undefined
+    return [spec.MinVal, spec.LCL, spec.CL, spec.UCL, spec.MaxVal].sort((a, b) => a - b)
+  }, [spec])
+
+  const rTicks = useMemo(() => {
+    if (!spec) return undefined
+    return [0, spec.R_CL, spec.R_UCL].sort((a, b) => a - b)
+  }, [spec])
+
   const xBarDomain = useMemo((): [number, number] => {
     if (!spec || chartData.length === 0) return [0, 1]
     const allY = chartData.map(d => d.Avg)
     const minY = Math.min(spec.MinVal, spec.LCL, ...allY)
     const maxY = Math.max(spec.MaxVal, spec.UCL, ...allY)
-    const pad = (maxY - minY) * 0.04 || 0.5
-    return [minY - pad, maxY + pad]
+    const range = maxY - minY || 1
+    const pad = range * 0.15  // เพิ่มจาก 0.10 → 0.15 เพื่อให้ tick บนสุดไม่ชิดขอบ
+    return [
+      Math.floor((minY - pad) * 100) / 100,
+      Math.ceil((maxY + pad) * 100) / 100,
+    ]
   }, [spec, chartData])
+
   const rDomain = useMemo((): [number, number] => {
     if (!spec || chartData.length === 0) return [0, 1]
     const maxR = Math.max(spec.R_UCL, ...chartData.map(d => d.r))
-    return [0, maxR * 1.15 || 1]
+    const pad = maxR * 0.10
+    return [
+      0,
+      Math.ceil((maxR + pad) * 100) / 100,
+    ]
   }, [spec, chartData])
+
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0
   const initials = user ? user.slice(0, 2).toUpperCase() : '??'
   const showSkeleton = !applied || loading || refetching
@@ -638,7 +684,16 @@ export default function InlinePage() {
                       </defs>
                       <CartesianGrid stroke={colors.grid} vertical={false} strokeDasharray="0" />
                       <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80} tickFormatter={(val: string) => formatThaiDateTime(val)} />
-                      <YAxis domain={xBarDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(2)} width={48} />
+                      <YAxis
+                        domain={xBarDomain}
+                        ticks={xBarTicks}
+                        interval={0}          // ← บังคับแสดงทุก tick ไม่ให้ Recharts ตัดเอง
+                        tick={{ fontSize: 10, fill: colors.axis }}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(v: number) => v.toFixed(2)}
+                        width={52}
+                      />
                       <Tooltip content={<XBarTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                       <ReferenceLine y={spec.MaxVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                       <ReferenceLine y={spec.MinVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
@@ -692,7 +747,15 @@ export default function InlinePage() {
                       </defs>
                       <CartesianGrid stroke={colors.grid} vertical={false} strokeDasharray="0" />
                       <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80} tickFormatter={(val: string) => formatThaiDateTime(val)} />
-                      <YAxis domain={rDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(2)} width={62} />
+                      <YAxis
+                        domain={rDomain}
+                        ticks={rTicks}
+                        tick={{ fontSize: 11, fill: colors.axis }}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(v: number) => v.toFixed(2)}
+                        width={62}
+                      />
                       <Tooltip content={<RTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                       <ReferenceLine y={spec.R_UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />
                       <ReferenceLine y={spec.R_CL} stroke={colors.rCl} strokeWidth={1.5} strokeOpacity={0.55} />
@@ -726,14 +789,8 @@ export default function InlinePage() {
       )}
       {/* Settings overlay */}
       {showSettings && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 9999,
-          background: 'var(--surface-0)',
-          overflowY: 'auto',
-        }}>
-          <SettingPage onBack={() => setShowSettings(false)} />
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)', overflowY: 'auto' }}>
+          <SettingPage onBack={handleSettingsBack} />
         </div>
       )}
     </div>

@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { updateInlineRow, deleteInlineRow } from '@/app/lib/api'
 import type { ChartDataPoint, InlineSpec } from '@/app/lib/spcTypes'
+import { getXBarStatus, getRStatus } from '@/app/lib/helpers'  // ← เพิ่ม import
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles       from './styles/EditModal.module.css'
 
@@ -18,7 +19,6 @@ export interface EditModalProps {
   onDelete: () => void
 }
 
-// ── Format date/time Thai style ───────────────────────────────────────────
 function formatThaiDateTime(raw: string | undefined): string {
   if (!raw) return ''
   const d = new Date(raw)
@@ -45,11 +45,11 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
   const avg      = allValid ? parsed.reduce((a, b) => a + b, 0) / 5 : null
   const r        = allValid ? Math.max(...parsed) - Math.min(...parsed) : null
 
-  const avgStatus = avg !== null
-    ? avg > spec.MaxVal || avg < spec.MinVal ? 'ooc'
-    : avg > spec.UCL    || avg < spec.LCL   ? 'ooc'
-    : 'ok'
-    : null
+  // ← แก้: ใช้ getXBarStatus จาก helpers แทน inline logic
+  const avgStatus = avg !== null ? getXBarStatus(avg, spec) : null
+
+  // ← เพิ่ม: rStatus
+  const rStatus = r !== null ? getRStatus(r, spec) : null
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -103,7 +103,6 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
               Edit Subgroup
             </h3>
             <div className={styles.modalMeta}>
-              {/* แสดงวันที่แบบไทย แทน raw label */}
               <span>{formatThaiDateTime(point.label)}</span>
               <span className={styles.modalMetaDot} />
               <span>{point.LotMO}</span>
@@ -139,7 +138,6 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
             ))}
           </div>
 
-          {/* Section label */}
           <div className={styles.sectionLabel}>Measurements X1 – X5</div>
 
           {/* Value inputs */}
@@ -157,8 +155,8 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                     placeholder="0.00"
                     className={[
                       styles.valInput,
-                      invalid  ? styles.valInputError : '',
-                      outSpec  ? styles.valInputWarn  : '',
+                      invalid ? styles.valInputError : '',
+                      outSpec ? styles.valInputWarn  : '',
                     ].join(' ')}
                     value={v}
                     onChange={e =>
@@ -180,50 +178,76 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
             })}
           </div>
 
-          {/* Section label */}
           <div className={styles.sectionLabel}>Live Preview</div>
 
           {/* Preview stats */}
           <div className={styles.previewStats}>
+
+            {/* ── X̄ Mean ── */}
             <div
               className={styles.previewStat}
               style={{
-                '--stat-color': avgStatus === 'ooc' ? '#dc2626'
-                  : avg !== null ? '#1a56db' : 'var(--border-default)',
+                '--stat-color': avgStatus === 'ooc'  ? '#dc2626'
+                              : avgStatus === 'warn' ? '#d97706'
+                              : avg !== null         ? '#059669'
+                              : 'var(--border-default)',
               } as React.CSSProperties}
             >
               <span className={styles.previewLabel}>X̄ Mean</span>
               <span
                 className={styles.previewValue}
                 style={{
-                  color: avgStatus === 'ooc' ? '#be123c'
-                    : avg !== null ? 'var(--accent-700)' : 'var(--text-300)',
+                  // ← แก้: สีตาม status ทั้ง 3 ระดับ
+                  color: avgStatus === 'ooc'  ? '#dc2626'
+                       : avgStatus === 'warn' ? '#d97706'
+                       : avg !== null         ? '#059669'
+                       : 'var(--text-300)',
                 }}
               >
                 {avg !== null ? avg.toFixed(2) : '—'}
               </span>
               <span className={styles.previewSub}>
-                {avgStatus === 'ooc' ? '⚠ Out of spec' : avg !== null ? 'In range' : 'Enter values'}
+                {/* ← แก้: text ตาม status */}
+                {avgStatus === 'ooc'  ? '⚠ Out of spec'
+               : avgStatus === 'warn' ? '⚠ Near limit'
+               : avg !== null         ? 'In range'
+               : 'Enter values'}
               </span>
             </div>
 
+            {/* ── R Range ── */}
             <div
               className={styles.previewStat}
               style={{
-                '--stat-color': r !== null ? '#059669' : 'var(--border-default)',
+                // ← แก้: สีตาม rStatus
+                '--stat-color': rStatus === 'ooc'  ? '#dc2626'
+                              : rStatus === 'warn' ? '#d97706'
+                              : r !== null         ? '#059669'
+                              : 'var(--border-default)',
               } as React.CSSProperties}
             >
               <span className={styles.previewLabel}>R Range</span>
               <span
                 className={styles.previewValue}
-                style={{ color: r !== null ? '#059669' : 'var(--text-300)' }}
+                style={{
+                  // ← แก้: สีตาม rStatus
+                  color: rStatus === 'ooc'  ? '#dc2626'
+                       : rStatus === 'warn' ? '#d97706'
+                       : r !== null         ? '#059669'
+                       : 'var(--text-300)',
+                }}
               >
                 {r !== null ? r.toFixed(2) : '—'}
               </span>
               <span className={styles.previewSub}>
-                {r !== null ? `max − min` : 'Enter values'}
+                {/* ← แก้: text ตาม rStatus */}
+                {rStatus === 'ooc'  ? '⚠ Exceeds R-UCL'
+               : rStatus === 'warn' ? '⚠ Near R-UCL'
+               : r !== null         ? 'max − min'
+               : 'Enter values'}
               </span>
             </div>
+
           </div>
 
           {error && <p className={styles.modalError}>{error}</p>}
