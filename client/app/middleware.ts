@@ -37,9 +37,6 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(new URL('/menu', request.url))
       }
       const response = NextResponse.next()
-      response.headers.set('x-user-role', String(payload.role ?? ''))
-      response.headers.set('x-user-id', String(payload.userId ?? ''))
-      response.headers.set('x-username', String(payload.username ?? ''))
       response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate')
       response.headers.set('Pragma', 'no-cache')
       response.headers.set('Expires', '0')

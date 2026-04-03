@@ -5,31 +5,24 @@ const { z } = require('zod')
 const jwt = require('jsonwebtoken')
 const { masterPool, qcPool, sql } = require('../db')
 
-// อ่าน JWT Secret จาก config.json
 const config = require('../../../config')
 const JWT_SECRET = config.jwt.secret
 
-// SERVER SETUP & TIMEZONE
-// ทำไมต้องดักตั้งค่า TZ ที่นี่?
-// เหตุผล: mssql driver จะแปลง DateTime จาก DB โดยอิงตาม local time ของเครื่อง Server
-// ถ้าระบบไม่ได้ตั้งค่า TZ ไว้ (เช่น รันบน Docker ที่เป็น UTC) เวลาที่ดึงออกมาจะเพี้ยนทันที 7 ชั่วโมง
+// ─── SERVER SETUP & TIMEZONE ──────────────────────────────────────────────────
+// WHY: mssql driver แปลง DateTime จาก DB โดยอิง local time ของเครื่อง Server
+// ถ้ารันบน Docker ที่เป็น UTC เวลาที่ดึงออกมาจะเพี้ยน 7 ชั่วโมงทันที
 if (!process.env.TZ) {
   process.env.TZ = config.timezone || 'Asia/Bangkok'
 }
-//process.env.TZ = config.timezone || 'Asia/Bangkok'
 
-// อ่าน TZ Offset จาก config
 const TZ_OFFSET = '+07:00'
 
-
-// CONSTANTS & CONFIGURATION
-const CACHE_TTL_MS = 5 * 60 * 1000
-const MAX_QUERY_ROWS = 1000
+// ─── CONSTANTS ────────────────────────────────────────────────────────────────
+const CACHE_TTL_MS      = 5 * 60 * 1000
 const DEFAULT_PAGE_SIZE = 100
-const MAX_PAGE_SIZE = 500
+const MAX_PAGE_SIZE      = 500
 
-
-// ERROR HANDLING
+// ─── ERROR HANDLING ───────────────────────────────────────────────────────────
 function handleServerError(res, err, context) {
   console.error(`[inline] ${context}:`, err?.message || err, err?.stack || '')
   const message = process.env.NODE_ENV === 'production'
@@ -38,36 +31,50 @@ function handleServerError(res, err, context) {
   return res.status(500).json({ success: false, message })
 }
 
-// AUTH HELPERS
-function getRole(req) {
-  try {
-    const token = (req.headers.authorization ?? '').replace('Bearer ', '')
-    if (!token) return null
+// ─── AUTH HELPERS ─────────────────────────────────────────────────────────────
 
+// WHY: อ่าน token จาก cookie ก่อน แล้วค่อย fallback ไป Authorization header
+//
+// ปัญหาของโค้ดเดิม:
+//   const token = (req.headers.authorization ?? '').replace('Bearer ', '')
+//   อ่านได้แค่ Authorization header เท่านั้น แต่ api.ts ส่ง token ผ่าน httpOnly cookie
+//   ด้วย credentials: 'include' ไม่ได้ส่ง Authorization header มาเลย
+//   ผลคือ token เป็น '' ทุก request → jwt.verify('') throw → role = null เสมอ
+//
+// WHY: fallback ไป Authorization header ไว้เผื่อ:
+//   - เรียกผ่าน Postman หรือ server-to-server ที่ไม่มี cookie
+//   - script หรือ integration ที่ใช้ Bearer token โดยตรง
+//   ทั้งสองกรณีนี้ไม่ได้เกิดจาก browser จึงไม่มี cookie
+function decodeToken(req) {
+  try {
+    // WHY: ลำดับ priority: cookie ก่อน, header ทีหลัง
+    // cookie มาจาก browser ที่ผ่าน CORS + credentials: 'include' → น่าเชื่อถือกว่า
+    // header มาจาก non-browser client → fallback เท่านั้น
+    const cookieToken = req.cookies?.spc_token ?? ''
+    const headerToken = (req.headers?.authorization ?? '').replace('Bearer ', '')
+    const token = cookieToken || headerToken
+
+    if (!token) return null
     if (!JWT_SECRET) {
       console.error('[AUTH ERROR] JWT_SECRET is not configured!')
       return null
     }
 
     const decoded = jwt.verify(token, JWT_SECRET)
-    return decoded.role ?? null
+    return {
+      role:   decoded.role   ?? null,
+      userId: decoded.userId ?? null,
+    }
   } catch {
     return null
   }
 }
 
-function getUserId(req) {
-  try {
-    const token = (req.headers.authorization ?? '').replace('Bearer ', '')
-    if (!token) return null
-    if (!JWT_SECRET) return null
-
-    const decoded = jwt.verify(token, JWT_SECRET)
-    return decoded.userId ?? null
-  } catch {
-    return null
-  }
-}
+// WHY: getRole และ getUserId ยังมีไว้ใช้ใน route handler ที่ต้องการค่าเดียว
+// แต่ถ้าต้องการทั้ง role และ userId ให้ใช้ decodeToken() ครั้งเดียวแทน
+// เพื่อลด jwt.verify() ที่ทำ cryptographic check จาก 2 ครั้งเป็น 1 ครั้ง
+function getRole(req)   { return decodeToken(req)?.role   ?? null }
+function getUserId(req) { return decodeToken(req)?.userId ?? null }
 
 function requireAdmin(req, res, next) {
   const role = getRole(req)
@@ -76,25 +83,26 @@ function requireAdmin(req, res, next) {
   next()
 }
 
-// AUDIT LOGGING
+// ─── AUDIT LOGGING ────────────────────────────────────────────────────────────
 function logAudit(req, action, detail) {
-  const userId = getUserId(req)
-  const role = getRole(req)
+  // WHY: decode token ครั้งเดียวตรงนี้แทนการเรียก getUserId + getRole แยก
+  // ลด jwt.verify() จาก 2 ครั้งเป็น 1 ครั้งต่อการ log แต่ละครั้ง
+  const decoded = decodeToken(req)
   const timestamp = new Date().toISOString()
-  console.log(`[AUDIT] ${timestamp} | User: ${userId} | Role: ${role} | Action: ${action} | ${detail}`)
+  console.log(`[AUDIT] ${timestamp} | User: ${decoded?.userId} | Role: ${decoded?.role} | Action: ${action} | ${detail}`)
 }
 
-// TIMEZONE HELPERS
+// ─── TIMEZONE HELPERS ─────────────────────────────────────────────────────────
 function serializeRow(row) {
   const out = {}
   for (const [key, val] of Object.entries(row)) {
     if (val instanceof Date) {
       const YYYY = val.getUTCFullYear()
-      const MM = String(val.getUTCMonth() + 1).padStart(2, '0')
-      const DD = String(val.getUTCDate()).padStart(2, '0')
-      const hh = String(val.getUTCHours()).padStart(2, '0')
-      const mm = String(val.getUTCMinutes()).padStart(2, '0')
-      const ss = String(val.getUTCSeconds()).padStart(2, '0')
+      const MM   = String(val.getUTCMonth() + 1).padStart(2, '0')
+      const DD   = String(val.getUTCDate()).padStart(2, '0')
+      const hh   = String(val.getUTCHours()).padStart(2, '0')
+      const mm   = String(val.getUTCMinutes()).padStart(2, '0')
+      const ss   = String(val.getUTCSeconds()).padStart(2, '0')
       out[key] = `${YYYY}-${MM}-${DD}T${hh}:${mm}:${ss}${TZ_OFFSET}`
     } else {
       out[key] = val
@@ -103,8 +111,7 @@ function serializeRow(row) {
   return out
 }
 
-
-// DATE VALIDATION
+// ─── DATE VALIDATION ──────────────────────────────────────────────────────────
 function isValidDate(dateString) {
   if (!dateString || typeof dateString !== 'string') return false
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return false
@@ -112,8 +119,7 @@ function isValidDate(dateString) {
   return !isNaN(date.getTime())
 }
 
-
-// INPUT SANITIZATION
+// ─── INPUT SANITIZATION ───────────────────────────────────────────────────────
 function sanitizeString(str, maxLength = 100) {
   if (!str || typeof str !== 'string') return ''
   return str.trim().substring(0, maxLength)
@@ -127,7 +133,7 @@ function sanitizeNumber(num, min = null, max = null) {
   return parsed
 }
 
-// DEDUPLICATE HELPER
+// ─── DEDUPLICATE HELPER ───────────────────────────────────────────────────────
 function deduplicateByKey(rows, keyField, outputMapper) {
   if (!Array.isArray(rows)) return []
   const seen = new Set()
@@ -137,7 +143,7 @@ function deduplicateByKey(rows, keyField, outputMapper) {
     .map(outputMapper)
 }
 
-// IN-MEMORY CACHE
+// ─── IN-MEMORY CACHE ──────────────────────────────────────────────────────────
 const specCache = {
   _store: new Map(),
   get(key) {
@@ -173,7 +179,8 @@ async function getSpecRecordsets() {
   return recordsets
 }
 
-// VALIDATION SCHEMAS (Zod)
+// ─── VALIDATION SCHEMAS (Zod) ─────────────────────────────────────────────────
+
 const measurementFields = {
   x1: z.number({ invalid_type_error: 'x1 must be a number' }),
   x2: z.number({ invalid_type_error: 'x2 must be a number' }),
@@ -183,10 +190,10 @@ const measurementFields = {
 }
 
 const postDataSchema = z.object({
-  specId: z.number({ invalid_type_error: 'specId must be a number' }).int().positive(),
+  specId:   z.number({ invalid_type_error: 'specId must be a number' }).int().positive(),
   dateTime: z.string().min(1, 'dateTime is required'),
-  lotMO: z.string().min(1, 'lotMO is required'),
-  shift: z.string().length(1, 'shift must be a single character'),
+  lotMO:    z.string().min(1, 'lotMO is required'),
+  shift:    z.string().length(1, 'shift must be a single character'),
   ...measurementFields,
 })
 
@@ -194,7 +201,23 @@ const putDataSchema = z.object(measurementFields)
 
 const dateRangeSchema = z.object({
   startDate: z.string().min(1, 'startDate is required'),
-  endDate: z.string().min(1, 'endDate is required'),
+  endDate:   z.string().min(1, 'endDate is required'),
+})
+
+// WHY: hoist specUpdateSchema ออกมา define ระดับ module แทนที่จะสร้างใหม่ทุก request
+// Zod schema เป็น immutable object ที่ไม่มีสถานะ ไม่มีเหตุผลต้องสร้างซ้ำทุก request
+const specUpdateSchema = z.object({
+  MaxVal:    z.number({ invalid_type_error: 'MaxVal must be a number' }),
+  MinVal:    z.number({ invalid_type_error: 'MinVal must be a number' }),
+  UCL:       z.number({ invalid_type_error: 'UCL must be a number' }),
+  CL:        z.number({ invalid_type_error: 'CL must be a number' }),
+  LCL:       z.number({ invalid_type_error: 'LCL must be a number' }),
+  R_UCL:     z.number({ invalid_type_error: 'R_UCL must be a number' }),
+  R_CL:      z.number({ invalid_type_error: 'R_CL must be a number' }),
+  R_LCL:     z.number({ invalid_type_error: 'R_LCL must be a number' }),
+  Unit:      z.string().max(3).optional(),
+  Frequency: z.string().max(50).optional(),
+  Reason:    z.string().min(1, 'Reason for change is required').max(2000),
 })
 
 function validate(schema, body) {
@@ -206,14 +229,15 @@ function validate(schema, body) {
   return { data: result.data }
 }
 
-// SECTION 1: FILTER DROPDOWNS
+// ─── SECTION 1: FILTER DROPDOWNS ─────────────────────────────────────────────
+
 router.get('/filters/types', async (_req, res) => {
   try {
     logAudit(_req, 'GET_FILTERS_TYPES', 'Fetching type filters')
     const recordsets = await getSpecRecordsets()
     const data = deduplicateByKey(recordsets[0], 'ID', r => ({
       TypeID: r.ID,
-      Type: r.Type,
+      Type:   r.Type,
     }))
     res.json({ success: true, data })
   } catch (err) {
@@ -223,18 +247,15 @@ router.get('/filters/types', async (_req, res) => {
 
 router.get('/filters/models', async (req, res) => {
   const typeId = sanitizeNumber(req.query.typeId, 1, 99999)
-
   try {
     logAudit(req, 'GET_FILTERS_MODELS', `typeId: ${typeId || 'all'}`)
     const recordsets = await getSpecRecordsets()
     let rows = recordsets[1]
     if (typeId) rows = rows.filter(r => r.ModelTypeID === typeId)
-
     const data = deduplicateByKey(rows, 'FullModelName', r => ({
-      FullModelID: r.ModelCoreID,
+      FullModelID:   r.ModelCoreID,
       FullModelName: r.FullModelName,
     }))
-
     res.json({ success: true, data })
   } catch (err) {
     handleServerError(res, err, 'GET /filters/models')
@@ -253,7 +274,6 @@ router.get('/filters/processes', async (req, res) => {
       'ProcessName',
       r => ({ ProcessName: r.ProcessName })
     )
-
     res.json({ success: true, data })
   } catch (err) {
     handleServerError(res, err, 'GET /filters/processes')
@@ -275,7 +295,6 @@ router.get('/filters/parameters', async (req, res) => {
       'Parameter',
       r => ({ Parameter: r.Parameter })
     )
-
     res.json({ success: true, data })
   } catch (err) {
     handleServerError(res, err, 'GET /filters/parameters')
@@ -283,8 +302,8 @@ router.get('/filters/parameters', async (req, res) => {
 })
 
 router.get('/filters/machines', async (req, res) => {
-  const modelId = sanitizeNumber(req.query.modelId, 1, 99999)
-  const process = sanitizeString(req.query.process, 100)
+  const modelId   = sanitizeNumber(req.query.modelId, 1, 99999)
+  const process   = sanitizeString(req.query.process, 100)
   const parameter = sanitizeString(req.query.parameter, 100)
 
   if (!modelId || !process || !parameter)
@@ -293,16 +312,22 @@ router.get('/filters/machines', async (req, res) => {
   try {
     logAudit(req, 'GET_FILTERS_MACHINES', `modelId: ${modelId}, process: ${process}, parameter: ${parameter}`)
     const recordsets = await getSpecRecordsets()
+
+    // ⚠️ FRAGILE JOIN WARNING:
+    // การ join recordsets[2] กับ recordsets[3] ใช้ array index (proc[i] → spec[i])
+    // สมมติว่า SP คืน row ในลำดับที่ตรงกันเสมอ ซึ่งไม่มีการรับประกันจาก SQL Server
+    // การแก้ที่ถูกต้องคือให้ SP คืน shared key (เช่น ProcessID) ใน recordset[3]
+    // แล้ว join ด้วย key แทน index
     const data = recordsets[2]
       .map((p, i) => ({ ...p, SpecInlineID: recordsets[3][i]?.ID ?? null }))
       .filter(r =>
         r.ModelCoreID === modelId &&
         r.ProcessName === process &&
-        r.Parameter === parameter
+        r.Parameter   === parameter
       )
       .map(r => ({
-        ProcessID: r.ID,
-        Machine: r.Machine,
+        ProcessID:    r.ID,
+        Machine:      r.Machine,
         SpecInlineID: r.SpecInlineID,
       }))
 
@@ -328,9 +353,9 @@ router.get('/filters/shifts', async (req, res) => {
   try {
     logAudit(req, 'GET_FILTERS_SHIFTS', `specId: ${specId}, startDate: ${startDate}, endDate: ${endDate}`)
     const result = await qcPool.request()
-      .input('SpecInlineID', sql.Int, specId)
-      .input('StartDate', sql.Date, new Date(startDate))
-      .input('EndDate', sql.Date, new Date(endDate))
+      .input('SpecInlineID', sql.Int,  specId)
+      .input('StartDate',    sql.Date, new Date(startDate))
+      .input('EndDate',      sql.Date, new Date(endDate))
       .execute('dbo.sp_SPC_Inline_Data_F_Get')
 
     const shifts = [...new Set(
@@ -345,7 +370,8 @@ router.get('/filters/shifts', async (req, res) => {
   }
 })
 
-// SECTION 2: SPEC
+// ─── SECTION 2: SPEC ──────────────────────────────────────────────────────────
+
 router.get('/spec', async (req, res) => {
   const specId = sanitizeNumber(req.query.specId, 1, 99999)
   if (!specId) return res.status(400).json({ success: false, message: 'specId required (must be a valid number)' })
@@ -356,28 +382,28 @@ router.get('/spec', async (req, res) => {
     const raw = recordsets[3].find(r => r.ID === specId)
     if (!raw) return res.status(404).json({ success: false, message: 'Spec not found' })
 
-    const spec = {
-      SpecInlineID: raw.ID,
-      MaxVal: raw.Max,
-      AvgVal: raw.Avg,
-      MinVal: raw.Min,
-      UCL: raw.UCL,
-      CL: raw.CL,
-      LCL: raw.LCL,
-      R_UCL: raw['R-UCL'],
-      R_CL: raw['R-CL'],
-      R_LCL: raw['R-LCL'],
-      Unit: raw.Unit,
-      Frequency: raw.Frequency,
-    }
-
-    res.json({ success: true, data: spec })
+    res.json({
+      success: true,
+      data: {
+        SpecInlineID: raw.ID,
+        MaxVal:       raw.Max,
+        AvgVal:       raw.Avg,
+        MinVal:       raw.Min,
+        UCL:          raw.UCL,
+        CL:           raw.CL,
+        LCL:          raw.LCL,
+        R_UCL:        raw['R-UCL'],
+        R_CL:         raw['R-CL'],
+        R_LCL:        raw['R-LCL'],
+        Unit:         raw.Unit,
+        Frequency:    raw.Frequency,
+      },
+    })
   } catch (err) {
     handleServerError(res, err, 'GET /spec')
   }
 })
-// GET /api/inline/specs?typeId=1
-// ดึง spec ทั้งหมดของ typeId นั้น โดย join recordsets[2] + recordsets[3]
+
 router.get('/specs', async (req, res) => {
   const typeId = sanitizeNumber(req.query.typeId, 1, 99999)
   if (!typeId) return res.status(400).json({ success: false, message: 'typeId required' })
@@ -386,22 +412,16 @@ router.get('/specs', async (req, res) => {
     logAudit(req, 'GET_SPECS_BY_TYPE', `typeId: ${typeId}`)
     const recordsets = await getSpecRecordsets()
 
-    // recordsets[0] = types       → { ID, Type }
-    // recordsets[1] = models      → { ModelTypeID, ModelCoreID, FullModelName }
-    // recordsets[2] = processes   → { ID, ModelCoreID, ProcessName, Parameter, Machine }
-    // recordsets[3] = specs       → { ID, Max, Avg, Min, UCL, CL, LCL, R-UCL, R-CL, R-LCL, Unit, Frequency }
-
     const type = recordsets[0].find(r => r.ID === typeId)
     if (!type) return res.status(404).json({ success: false, message: 'Type not found' })
 
-    // หา modelCoreID ทั้งหมดที่ตรงกับ typeId
     const modelIds = new Set(
       recordsets[1]
         .filter(r => r.ModelTypeID === typeId)
         .map(r => r.ModelCoreID)
     )
 
-    // join process rows กับ spec rows โดยใช้ index (process[i] → spec[i])
+    // ⚠️ FRAGILE JOIN WARNING: ดู comment ใน /filters/machines
     const data = recordsets[2]
       .map((proc, i) => {
         const spec = recordsets[3][i]
@@ -412,22 +432,22 @@ router.get('/specs', async (req, res) => {
 
         return {
           SpecInlineID: spec.ID,
-          TypeName:    type.Type,
-          ModelName:   model?.FullModelName ?? '',
-          ProcessName: proc.ProcessName,
-          Parameter:   proc.Parameter,
-          Machine:     proc.Machine,
-          MaxVal:      spec.Max,
-          AvgVal:      spec.Avg,
-          MinVal:      spec.Min,
-          UCL:         spec.UCL,
-          CL:          spec.CL,
-          LCL:         spec.LCL,
-          R_UCL:       spec['R-UCL'],
-          R_CL:        spec['R-CL'],
-          R_LCL:       spec['R-LCL'],
-          Unit:        spec.Unit,
-          Frequency:   spec.Frequency,
+          TypeName:     type.Type,
+          ModelName:    model?.FullModelName ?? '',
+          ProcessName:  proc.ProcessName,
+          Parameter:    proc.Parameter,
+          Machine:      proc.Machine,
+          MaxVal:       spec.Max,
+          AvgVal:       spec.Avg,
+          MinVal:       spec.Min,
+          UCL:          spec.UCL,
+          CL:           spec.CL,
+          LCL:          spec.LCL,
+          R_UCL:        spec['R-UCL'],
+          R_CL:         spec['R-CL'],
+          R_LCL:        spec['R-LCL'],
+          Unit:         spec.Unit,
+          Frequency:    spec.Frequency,
         }
       })
       .filter(Boolean)
@@ -438,35 +458,12 @@ router.get('/specs', async (req, res) => {
   }
 })
 
+// ─── SECTION 2b: SPEC UPDATE ──────────────────────────────────────────────────
 
-// ────────────────────────────────────────────────────────────
-// เพิ่มใน server/src/routes/inline.js
-// วางหลัง router.get('/specs', ...) และก่อน SECTION 3: DATA
-// ────────────────────────────────────────────────────────────
-
-// SECTION 2b: SPEC UPDATE (via sp_SPC_Inline_Config_Update)
-// PUT /api/inline/spec/:id
 router.put('/spec/:id', requireAdmin, async (req, res) => {
-
-  // ── 1. Validate spec ID ───────────────────────────────────
   const specId = sanitizeNumber(req.params.id, 1, 99999)
   if (!specId)
     return res.status(400).json({ success: false, message: 'Invalid spec ID' })
-
-  // ── 2. Validate body (Zod) ────────────────────────────────
-  const specUpdateSchema = z.object({
-    MaxVal:     z.number({ invalid_type_error: 'MaxVal must be a number' }),
-    MinVal:     z.number({ invalid_type_error: 'MinVal must be a number' }),
-    UCL:        z.number({ invalid_type_error: 'UCL must be a number' }),
-    CL:         z.number({ invalid_type_error: 'CL must be a number' }),
-    LCL:        z.number({ invalid_type_error: 'LCL must be a number' }),
-    R_UCL:      z.number({ invalid_type_error: 'R_UCL must be a number' }),
-    R_CL:       z.number({ invalid_type_error: 'R_CL must be a number' }),
-    R_LCL:      z.number({ invalid_type_error: 'R_LCL must be a number' }),
-    Unit:       z.string().max(3).optional(),
-    Frequency:  z.string().max(50).optional(),
-    Reason:     z.string().min(1, 'Reason for change is required').max(2000), 
-  })
 
   const parsed = specUpdateSchema.safeParse(req.body)
   if (!parsed.success) {
@@ -477,7 +474,6 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
   const body   = parsed.data
   const userId = getUserId(req)
 
-  // ── 3. Business rule validation ───────────────────────────
   if (body.MinVal >= body.MaxVal)
     return res.status(422).json({ success: false, message: 'MinVal must be less than MaxVal' })
 
@@ -490,30 +486,27 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
   try {
     logAudit(req, 'PUT_SPEC_CONFIG', `specId: ${specId}, reason: ${body.Reason ?? '—'}`)
 
-    // ── 4. Execute stored procedure ───────────────────────────
-    const date = new Date()  // ✅ แก้ไข: เพิ่ม ()
-
     const result = await masterPool.request()
-      .input('SpecInlineID',  sql.Int,             specId)
-      .input('NewMax',        sql.Decimal(10, 4),  body.MaxVal)   // ✅ แก้ไข: 5,2 → 10,4
-      .input('NewMin',        sql.Decimal(10, 4),  body.MinVal)   // ✅ แก้ไข: 5,2 → 10,4
-      .input('NewUCL',        sql.Decimal(10, 4),  body.UCL)      // ✅ แก้ไข: 5,2 → 10,4
-      .input('NewCL',         sql.Decimal(10, 4),  body.CL)       // ✅ แก้ไข: 5,2 → 10,4
-      .input('NewLCL',        sql.Decimal(10, 4),  body.LCL)      // ✅ แก้ไข: 5,2 → 10,4
-      .input('NewR_UCL',      sql.Decimal(10, 4),  body.R_UCL)    // ✅ แก้ไข: 5,2 → 10,4
-      .input('NewR_CL',       sql.Decimal(10, 4),  body.R_CL)     // ✅ แก้ไข: 5,2 → 10,4
-      .input('NewR_LCL',      sql.Decimal(10, 4),  body.R_LCL)    // ✅ แก้ไข: 5,2 → 10,4
-      .input('NewUnit',       sql.NVarChar(3),     body.Unit      ?? null)
-      .input('NewFrequency',  sql.NVarChar(50),    body.Frequency ?? null)
-      .input('Reason',        sql.NVarChar(4000),  body.Reason    ?? null)  // ✅ แก้ไข: sql.MAX → 4000
-      .input('UpdateDate',    sql.DateTime2(0),    date)
-      .input('UpdateBy',      sql.Int,             userId)
+      .input('SpecInlineID',  sql.Int,            specId)
+      .input('NewMax',        sql.Decimal(10, 4), body.MaxVal)
+      .input('NewMin',        sql.Decimal(10, 4), body.MinVal)
+      .input('NewUCL',        sql.Decimal(10, 4), body.UCL)
+      .input('NewCL',         sql.Decimal(10, 4), body.CL)
+      .input('NewLCL',        sql.Decimal(10, 4), body.LCL)
+      .input('NewR_UCL',      sql.Decimal(10, 4), body.R_UCL)
+      .input('NewR_CL',       sql.Decimal(10, 4), body.R_CL)
+      .input('NewR_LCL',      sql.Decimal(10, 4), body.R_LCL)
+      .input('NewUnit',       sql.NVarChar(3),    body.Unit      ?? null)
+      .input('NewFrequency',  sql.NVarChar(50),   body.Frequency ?? null)
+      .input('Reason',        sql.NVarChar(4000), body.Reason    ?? null)
+      .input('UpdateDate',    sql.DateTime2(0),   new Date())
+      .input('UpdateBy',      sql.Int,            userId)
       .execute('dbo.sp_Spec_SPC_Inline_Config_Update')
 
-    // ── 5. Clear spec cache ───────────────────────────────────
+    // WHY: clear cache หลังแก้ Spec Config เท่านั้น
+    // cache นี้เก็บ Types/Models/Processes/Spec Limits ซึ่งเพิ่งถูกแก้ไข
     specCache.delete('sp_Spec_SPC_Inline')
 
-    // ── 6. Return updated row ─────────────────────────────────
     const row = result.recordset?.[0]
     if (!row)
       return res.status(404).json({ success: false, message: 'Spec not found or update failed' })
@@ -528,7 +521,8 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
   }
 })
 
-// SECTION 3: DATA
+// ─── SECTION 3: DATA ──────────────────────────────────────────────────────────
+
 router.get('/data', async (req, res) => {
   const validation = dateRangeSchema.safeParse(req.query)
   if (!validation.success) {
@@ -536,8 +530,8 @@ router.get('/data', async (req, res) => {
   }
 
   const { startDate, endDate } = validation.data
-  const specId = sanitizeNumber(req.query.specId, 1, 99999)
-  const shift = sanitizeString(req.query.shift, 1)
+  const specId  = sanitizeNumber(req.query.specId, 1, 99999)
+  const shift   = sanitizeString(req.query.shift, 1)
   const useReal = req.query.useReal === 'true'
 
   if (!specId || !isValidDate(startDate) || !isValidDate(endDate)) {
@@ -548,9 +542,8 @@ router.get('/data', async (req, res) => {
     return res.status(403).json({ success: false, message: 'Permission denied for real data.' })
   }
 
-  const page = sanitizeNumber(req.query.page, 1, 99999) || 1
+  const page  = sanitizeNumber(req.query.page, 1, 99999) || 1
   const limit = Math.min(sanitizeNumber(req.query.limit, 1, MAX_PAGE_SIZE) || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
-  const offset = (page - 1) * limit
 
   const spName = useReal
     ? 'dbo.sp_SPC_Inline_Data_R_Get'
@@ -560,27 +553,34 @@ router.get('/data', async (req, res) => {
     logAudit(req, 'GET_DATA', `specId: ${specId}, startDate: ${startDate}, endDate: ${endDate}, page: ${page}, limit: ${limit}, useReal: ${useReal}`)
 
     const request = qcPool.request()
-      .input('SpecInlineID', sql.Int, specId)
-      .input('StartDate', sql.Date, new Date(startDate))
-      .input('EndDate', sql.Date, new Date(endDate))
+      .input('SpecInlineID', sql.Int,  specId)
+      .input('StartDate',    sql.Date, new Date(startDate))
+      .input('EndDate',      sql.Date, new Date(endDate))
 
     if (shift) request.input('Shift', sql.NChar(1), shift)
 
     const result = await request.execute(spName)
-    const data = result.recordset.map(serializeRow)
-    const total = result.recordset.length
-    const totalPages = Math.ceil(total / limit)
+
+    // ⚠️ NODE-SIDE PAGINATION WARNING:
+    // SP ไม่รองรับ @Offset/@Limit ทำให้ต้องดึงข้อมูลทั้งหมดจาก DB เข้า RAM ก่อน
+    // ถ้า date range กว้างและมีข้อมูลหลาย 100,000 rows Server อาจ OOM ได้
+    // การแก้ที่ถูกต้องคือเพิ่ม @Offset และ @Limit parameter ใน SP
+    const total    = result.recordset.length
+    const offset   = (page - 1) * limit
+    const pageData = result.recordset
+      .slice(offset, offset + limit)
+      .map(serializeRow)
 
     res.json({
-      success: true,
-      data,
-      isReal: useReal,
-      count: data.length,
+      success:    true,
+      data:       pageData,
+      isReal:     useReal,
+      count:      pageData.length,
       pagination: {
         page,
         limit,
         total,
-        totalPages,
+        totalPages: Math.ceil(total / limit),
       },
     })
   } catch (err) {
@@ -600,19 +600,20 @@ router.post('/data', requireAdmin, async (req, res) => {
     logAudit(req, 'POST_DATA', `specId: ${body.specId}, lotMO: ${body.lotMO}`)
 
     const result = await qcPool.request()
-      .input('SpecInlineID', sql.Int, body.specId)
-      .input('DateTime', sql.NVarChar(30), body.dateTime)
-      .input('LotMO', sql.NVarChar(100), body.lotMO)
-      .input('Shift', sql.NChar(1), body.shift)
-      .input('X1', sql.Decimal(10, 4), body.x1)
-      .input('X2', sql.Decimal(10, 4), body.x2)
-      .input('X3', sql.Decimal(10, 4), body.x3)
-      .input('X4', sql.Decimal(10, 4), body.x4)
-      .input('X5', sql.Decimal(10, 4), body.x5)
+      .input('SpecInlineID', sql.Int,           body.specId)
+      .input('DateTime',     sql.NVarChar(30),  body.dateTime)
+      .input('LotMO',        sql.NVarChar(100), body.lotMO)
+      .input('Shift',        sql.NChar(1),      body.shift)
+      .input('X1',           sql.Decimal(10, 4), body.x1)
+      .input('X2',           sql.Decimal(10, 4), body.x2)
+      .input('X3',           sql.Decimal(10, 4), body.x3)
+      .input('X4',           sql.Decimal(10, 4), body.x4)
+      .input('X5',           sql.Decimal(10, 4), body.x5)
       .execute('dbo.sp_SPC_Inline_Data_F_Insert')
 
-    specCache.delete('sp_Spec_SPC_Inline')
-
+    // WHY: ไม่ clear specCache ตรงนี้
+    // specCache เก็บ Spec Config ซึ่งไม่ได้เปลี่ยนเมื่อ insert measurement data
+    // ถ้า clear ทุกครั้งที่ sensor ยิงข้อมูล cache จะไม่มีประโยชน์เลย
     const row = result.recordset[0] ? serializeRow(result.recordset[0]) : null
     res.status(201).json({ success: true, data: row })
   } catch (err) {
@@ -642,8 +643,7 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
     if (result.recordset.length === 0)
       return res.status(404).json({ success: false, message: 'Record not found' })
 
-    specCache.delete('sp_Spec_SPC_Inline')
-
+    // WHY: ไม่ clear specCache — การแก้ measurement value ไม่เปลี่ยน Spec Config
     const row = serializeRow(result.recordset[0])
     res.json({ success: true, data: row })
   } catch (err) {
@@ -662,15 +662,15 @@ router.delete('/data/:id', requireAdmin, async (req, res) => {
       .input('ID', sql.Int, recordId)
       .execute('dbo.sp_SPC_Inline_Data_F_Delete')
 
-    specCache.delete('sp_Spec_SPC_Inline')
-
+    // WHY: ไม่ clear specCache — การลบ measurement record ไม่ทำให้ Spec Config เปลี่ยน
     res.json({ success: true, message: 'Deleted successfully' })
   } catch (err) {
     handleServerError(res, err, `DELETE /data/${req.params.id}`)
   }
 })
 
-// CACHE MANAGEMENT
+// ─── CACHE MANAGEMENT ─────────────────────────────────────────────────────────
+
 router.post('/cache/clear', requireAdmin, (req, res) => {
   logAudit(req, 'CLEAR_CACHE', 'Manual cache clear triggered')
   specCache.clear()
@@ -681,7 +681,7 @@ router.get('/cache/status', requireAdmin, (req, res) => {
   const status = {
     size: specCache._store.size,
     keys: Array.from(specCache._store.keys()),
-    ttl: CACHE_TTL_MS,
+    ttl:  CACHE_TTL_MS,
   }
   res.json({ success: true, data: status })
 })

@@ -7,23 +7,15 @@
 //     → ป้องกัน browser ตีความเป็น UTC แล้วบวก +7 ทำให้เวลาเบิ้ล
 //  2. filtersToParams / paramsToFilters: เพิ่ม useReal ใน URL
 //     → isReal persist ข้าม refresh ได้
+//  3. ลบ getToken() และ clearCookie() ออก
+//     → getToken() เป็น dead code และอ่าน httpOnly cookie ไม่ได้อยู่ดี
+//     → clearCookie() ควรเรียก POST /api/auth/logout แทน
 // ============================================================
 
 import { useMemo } from 'react'
 import type {
   InlineFilters, InlineSpec, RawDataPoint, ChartDataPoint, SPCStatus,
 } from '../lib/spcTypes'
-
-// ── Cookie helpers ────────────────────────────────────────────────────────
-export function clearCookie(name: string): void {
-  document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict`
-}
-
-export function getToken(): string {
-  return decodeURIComponent(
-    document.cookie.split('; ').find(c => c.startsWith('spc_token='))?.split('=')[1] ?? ''
-  )
-}
 
 // ── SPC Math ──────────────────────────────────────────────────────────────
 export function computeR(d: RawDataPoint): number {
@@ -74,7 +66,7 @@ export function computeCpk(data: ChartDataPoint[], spec: InlineSpec): number {
 
 export function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
   if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
-  if (avg > spec.UCL || avg < spec.LCL) return 'warn'
+  if (avg >= spec.UCL || avg <= spec.LCL) return 'warn'
   return 'ok'
 }
 
@@ -93,23 +85,25 @@ export interface ChartColors {
   warning: string
   error: string
   cl: string   // CL (X-bar) → เขียว
-  rCl: string   // R-CL (R-chart) → น้ำเงิน
+  rCl: string  // R-CL (R-chart) → น้ำเงิน
 }
 
 export function useChartColors(theme: string): ChartColors {
   return useMemo(() => {
     const dark = theme === 'dark'
     return {
-      grid: dark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)',
-      axis: dark ? '#52525b' : '#cbd5e1',
-      accent: dark ? '#60a5fa' : '#1a56db',
+      grid:    dark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)',
+      axis:    dark ? '#52525b' : '#cbd5e1',
+      accent:  dark ? '#60a5fa' : '#1a56db',
       success: dark ? '#34d399' : '#059669',
       warning: dark ? '#fbbf24' : '#d97706',
-      error: dark ? '#f87171' : '#dc2626',
-      // cl: dark ? '#818cf8' : '#6366f1',  // สีเดิม: ม่วง-น้ำเงิน
-      cl: dark ? '#4ade80' : '#16a34a',  // สีใหม่: เขียว (CL บน X-bar)
-      // rCl เดิมใช้ colors.cl เหมือนกัน แต่แยกออกมาให้เป็นน้ำเงินต่างหาก
-      rCl: dark ? '#60a5fa' : '#1a56db',  // น้ำเงิน (R-CL บน R-chart)
+      error:   dark ? '#f87171' : '#dc2626',
+      // WHY: แยก cl และ rCl ออกจากกัน
+      // ของเดิม rCl ใช้สีเดียวกับ cl ทำให้ดูกราฟ X-bar กับ R-chart พร้อมกันแล้วสับสน
+      // cl  → เขียว: แทน center line บน X-bar chart (ค่าเฉลี่ยที่ต้องการ)
+      // rCl → น้ำเงิน: แทน center line บน R-chart (ค่า range เฉลี่ย)
+      cl:  dark ? '#4ade80' : '#16a34a',
+      rCl: dark ? '#60a5fa' : '#1a56db',
     }
   }, [theme])
 }
@@ -129,35 +123,36 @@ export function useChartColors(theme: string): ChartColors {
  */
 export function filtersToParams(f: InlineFilters, useReal?: boolean): URLSearchParams {
   const p = new URLSearchParams()
-  if (f.typeId) p.set('typeId', String(f.typeId))
-  if (f.typeName) p.set('typeName', f.typeName)
-  if (f.modelId) p.set('modelId', String(f.modelId))
-  if (f.modelName) p.set('modelName', f.modelName)
+  if (f.typeId)      p.set('typeId',      String(f.typeId))
+  if (f.typeName)    p.set('typeName',    f.typeName)
+  if (f.modelId)     p.set('modelId',     String(f.modelId))
+  if (f.modelName)   p.set('modelName',   f.modelName)
   if (f.processName) p.set('processName', f.processName)
-  if (f.parameter) p.set('parameter', f.parameter)
-  if (f.machine) p.set('machine', f.machine)
-  if (f.specId) p.set('specId', String(f.specId))
-  if (f.startDate) p.set('startDate', f.startDate)
-  if (f.endDate) p.set('endDate', f.endDate)
-  if (f.shift) p.set('shift', f.shift)
-  // FIX: persist useReal state ใน URL
+  if (f.parameter)   p.set('parameter',   f.parameter)
+  if (f.machine)     p.set('machine',     f.machine)
+  if (f.specId)      p.set('specId',      String(f.specId))
+  if (f.startDate)   p.set('startDate',   f.startDate)
+  if (f.endDate)     p.set('endDate',     f.endDate)
+  if (f.shift)       p.set('shift',       f.shift)
+  // WHY: persist useReal ใน URL เพื่อให้ state ถูกต้องหลัง refresh
+  // ถ้าไม่เก็บ URL user ที่เปิด real data จะกลับมาเห็น fake data ทุกครั้งที่ refresh
   if (useReal) p.set('useReal', 'true')
   return p
 }
 
 export function paramsToFilters(p: URLSearchParams): InlineFilters {
   return {
-    typeId: p.get('typeId') ? +p.get('typeId')! : undefined,
-    typeName: p.get('typeName') ?? undefined,
-    modelId: p.get('modelId') ? +p.get('modelId')! : undefined,
-    modelName: p.get('modelName') ?? undefined,
+    typeId:      p.get('typeId')      ? +p.get('typeId')!      : undefined,
+    typeName:    p.get('typeName')    ?? undefined,
+    modelId:     p.get('modelId')     ? +p.get('modelId')!     : undefined,
+    modelName:   p.get('modelName')   ?? undefined,
     processName: p.get('processName') ?? undefined,
-    parameter: p.get('parameter') ?? undefined,
-    machine: p.get('machine') ?? undefined,
-    specId: p.get('specId') ? +p.get('specId')! : undefined,
-    startDate: p.get('startDate') ?? undefined,
-    endDate: p.get('endDate') ?? undefined,
-    shift: p.get('shift') ?? undefined,
+    parameter:   p.get('parameter')   ?? undefined,
+    machine:     p.get('machine')     ?? undefined,
+    specId:      p.get('specId')      ? +p.get('specId')!      : undefined,
+    startDate:   p.get('startDate')   ?? undefined,
+    endDate:     p.get('endDate')     ?? undefined,
+    shift:       p.get('shift')       ?? undefined,
   }
 }
 

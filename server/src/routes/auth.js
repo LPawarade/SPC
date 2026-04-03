@@ -1,30 +1,71 @@
-// บรรทัดที่ 1-6 — แก้ import
+// server/src/routes/auth.js
 const express = require('express')
 const router = express.Router()
 const jwt = require('jsonwebtoken')
 const { z } = require('zod')
-const { masterPool, sql } = require('../db')           // เพิ่ม
-const { jwt: jwtConfig } = require('../../../config')  // เอา db ออก
+const { masterPool, sql } = require('../db')
+const { jwt: jwtConfig } = require('../../../config')
 
+// ─── JWT CONFIG ───────────────────────────────────────────────────────────────
+const JWT_CONFIG = {
+  secret:    jwtConfig.secret,
+  expiresIn: jwtConfig.expiresIn || '8h',
+  issuer:    'spc-system',
+  audience:  'spc-client',
+}
+
+// ─── HELPERS ──────────────────────────────────────────────────────────────────
+
+// WHY: แปลง JWT expiresIn string → milliseconds เพื่อใช้กับ cookie maxAge
+// ของเดิม cookie maxAge hardcode เป็น 8 * 60 * 60 * 1000 (8h) เสมอ
+// แต่ JWT expiresIn ดึงจาก config — ถ้าแก้ config เป็น '12h' หรือ '2d'
+// cookie จะหมดอายุก่อน JWT ทำให้ user ถูก logout ทั้งที่ token ยังใช้งานได้
+// การ sync ทั้งสองจาก config เดียวกันป้องกัน mismatch นี้
+//
+// รองรับ format: '30m', '8h', '2d' (ตาม jsonwebtoken convention)
+// ถ้า parse ไม่ได้ fallback เป็น 8h เพื่อไม่ให้ระบบพัง
+function parseExpirationToMs(expiresIn) {
+  if (typeof expiresIn === 'number') return expiresIn * 1000
+
+  const match = String(expiresIn).match(/^(\d+)([smhd])$/)
+  if (!match) {
+    console.warn(`[AUTH] Cannot parse expiresIn: "${expiresIn}", falling back to 8h`)
+    return 8 * 60 * 60 * 1000
+  }
+
+  const value = parseInt(match[1], 10)
+  const unit  = match[2]
+
+  // WHY: map แต่ละ unit ออกมาชัดเจนแทนการใช้ object lookup
+  // เพื่อให้อ่านเข้าใจได้ทันทีว่าแต่ละ case คิดยังไง
+  switch (unit) {
+    case 's': return value * 1000
+    case 'm': return value * 60 * 1000
+    case 'h': return value * 60 * 60 * 1000
+    case 'd': return value * 24 * 60 * 60 * 1000
+    default:
+      console.warn(`[AUTH] Unknown time unit: "${unit}", falling back to 8h`)
+      return 8 * 60 * 60 * 1000
+  }
+}
+
+const COOKIE_MAX_AGE_MS = parseExpirationToMs(JWT_CONFIG.expiresIn)
+
+// ─── VALIDATION SCHEMA ────────────────────────────────────────────────────────
 const loginSchema = z.object({
   username: z.string().min(3).max(50).regex(/^[a-zA-Z0-9_]+$/),
   password: z.string().min(1).max(128),
 })
 
-const JWT_CONFIG = {
-  secret:   jwtConfig.secret,
-  expiresIn: jwtConfig.expiresIn || '8h',
-  issuer:   'spc-system',
-  audience: 'spc-client',
-}
-
+// ─── ROLE MAPPING ─────────────────────────────────────────────────────────────
 function mapRightsToRole(rights) {
   const r = (rights || '').toLowerCase()
   if (r === 'admin')      return 'admin'
   if (r === 'supervisor') return 'supervisor'
-  return 'viewer'   // ใช้แค่ภายใน สำหรับเช็ค permission
+  return 'viewer'
 }
 
+// ─── CREDENTIAL VALIDATION ────────────────────────────────────────────────────
 async function validateCredentials(username, password) {
   const result = await masterPool.request()
     .input('Username', sql.NVarChar, username)
@@ -38,13 +79,14 @@ async function validateCredentials(username, password) {
     id:         row.ID,
     username:   row.Username,
     fullname:   row.Fullname,
-    rights:     row.Rights,              // "Member" / "Supervisor" / "Admin" — แสดงตาม SQL
-    role:       mapRightsToRole(row.Rights), // "viewer" / "supervisor" / "admin" — เช็ค permission
+    rights:     row.Rights,
+    role:       mapRightsToRole(row.Rights),
     section:    row.Section,
     subsection: row.Subsection,
   }
 }
 
+// ─── TOKEN GENERATION ─────────────────────────────────────────────────────────
 function generateToken(user) {
   return jwt.sign(
     { userId: user.id, username: user.username, role: user.role },
@@ -53,11 +95,16 @@ function generateToken(user) {
   )
 }
 
+// ─── ROUTES ───────────────────────────────────────────────────────────────────
+
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
   const validation = loginSchema.safeParse(req.body)
   if (!validation.success) {
-    return res.status(400).json({ success: false, message: validation.error.errors.map(e => e.message).join(', ') })
+    return res.status(400).json({
+      success: false,
+      message: validation.error.errors.map(e => e.message).join(', '),
+    })
   }
 
   const { username, password } = validation.data
@@ -70,11 +117,13 @@ router.post('/login', async (req, res) => {
 
     const token = generateToken(user)
 
+    // WHY: ใช้ COOKIE_MAX_AGE_MS ที่คำนวณจาก JWT_CONFIG.expiresIn แทน hardcode
+    // ทำให้ cookie และ JWT หมดอายุพร้อมกันเสมอเมื่อแก้ config
     res.cookie('spc_token', token, {
       httpOnly: true,
       secure:   process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge:   8 * 60 * 60 * 1000,
+      maxAge:   COOKIE_MAX_AGE_MS,
       path:     '/',
     })
 
@@ -90,6 +139,10 @@ router.post('/login', async (req, res) => {
         section:    user.section,
         subsection: user.subsection,
       },
+      // WHY: ไม่ส่ง token กลับใน response body บน production
+      // เพื่อบังคับให้ client ใช้ httpOnly cookie เท่านั้น
+      // ป้องกันไม่ให้เผลอเอา token ไปเก็บใน localStorage ซึ่งเสี่ยงต่อ XSS
+      // บน development ยังส่งไว้เพื่อความสะดวกในการ debug ด้วย tools เช่น Postman
       token: process.env.NODE_ENV !== 'production' ? token : undefined,
     })
   } catch (err) {
@@ -112,7 +165,15 @@ router.post('/logout', (req, res) => {
 // GET /api/auth/me
 router.get('/me', async (req, res) => {
   try {
-    const token = req.cookies?.spc_token || req.headers.authorization?.replace('Bearer ', '')
+    // WHY: ใช้ optional chaining (?.) และ nullish coalescing (??) ทุกจุด
+    // ถ้า request ไม่มี cookie หรือ authorization header เลย
+    // การเรียก .replace() บน undefined จะ throw TypeError ทำให้ server error (500)
+    // แทนที่จะ return 401 ที่ถูกต้อง
+    // ?? '' ทำให้ fallback เป็น empty string แล้ว jwt.verify() จะ throw JsonWebTokenError
+    // ซึ่ง catch ด้านล่างจัดการได้อยู่แล้ว
+    const token = req.cookies?.spc_token
+      ?? (req.headers?.authorization ?? '').replace('Bearer ', '')
+
     if (!token) return res.status(401).json({ success: false, message: 'Authentication required.' })
 
     const decoded = jwt.verify(token, JWT_CONFIG.secret, {

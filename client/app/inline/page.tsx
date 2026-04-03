@@ -1,16 +1,11 @@
 // ============================================================
 // page.tsx — Next.js route entry point — THIN FILE
-// ไฟล์นี้บางมากโดยตั้งใจ: Next.js App Router ต้องการ
-// Suspense boundary รอบ useSearchParams()
+// ไม่ต้องใช้ Suspense แล้วเพราะ InlinePage ไม่ได้ใช้ useSearchParams()
+// อ่าน URL params จาก window.location.search โดยตรงแทน
 // ============================================================
 
-import { Suspense } from 'react'
-import InlinePage   from './InlinePage'
+import InlinePage from './InlinePage'
 
 export default function Page() {
-  return (
-    <Suspense>
-      <InlinePage />
-    </Suspense>
-  )
+  return <InlinePage />
 }

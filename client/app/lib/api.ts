@@ -9,24 +9,22 @@ import config from '@/config'
 
 const BASE_URL = config.apiServer
 
-// ทำไมต้องเช็ค typeof document === 'undefined'?
-// เหตุผล: ใน Framework อย่าง Next.js โค้ดนี้อาจถูกรันฝั่ง Server (SSR) ซึ่งไม่มี object `document` (มีเฉพาะใน Browser)
-// ถ้าไม่เช็คก่อน ระบบจะแครชทันทีที่พยายามอ่าน document.cookie
-function getToken(): string {
-  if (typeof document === 'undefined') return ''
-  
-  // ใช้ Regex จับค่า Cookie ปลอดภัยและแม่นยำกว่าการ split string
-  // ป้องกันกรณีที่ cookie อื่นบังเอิญมีชื่อลงท้ายด้วย spc_token=
-  const match = document.cookie.match(/(?:^|; )spc_token=([^;]*)/)
-  return match ? decodeURIComponent(match[1]) : ''
-}
-
-function authHeaders(): Record<string, string> {
-  return {
-    'Content-Type':  'application/json',
-    'Authorization': `Bearer ${getToken()}`,
-  }
-}
+// ─── WHY ลบ getToken() และ authHeaders() ออก ─────────────────────────────────
+// ของเดิม: อ่าน spc_token จาก document.cookie แล้วยัดเป็น Authorization header
+// ปัญหา: spc_token ถูก set ด้วย httpOnly: true จาก Backend
+// httpOnly หมายความว่า JavaScript ฝั่ง Browser ไม่มีทางอ่าน cookie นั้นได้เลย
+// ผลลัพธ์: getToken() คืน '' เสมอ → Header ที่ส่งไปคือ "Authorization: Bearer "
+// (ไม่มี token) → Backend เตะกลับ 401 ทุก request
+//
+// วิธีแก้ที่ถูกต้อง: ให้ Browser ส่ง Cookie ไปอัตโนมัติผ่าน credentials: 'include'
+// Browser จะแนบ httpOnly cookie ไปด้วย เพราะนั่นคือกลไกที่ถูกออกแบบมาสำหรับ httpOnly
+// (httpOnly ป้องกัน JS อ่าน ไม่ได้ป้องกัน Browser ส่งไปกับ request)
+//
+// ข้อแม้ที่ต้องทำฝั่ง Backend คู่กัน:
+//   1. ต้อง set CORS header: Access-Control-Allow-Credentials: true
+//   2. Access-Control-Allow-Origin ต้องระบุ origin ชัดเจน ห้ามใช้ * (wildcard)
+//      เพราะ Browser จะปฏิเสธ credentials กับ origin: * ทันที
+// ─────────────────────────────────────────────────────────────────────────────
 
 // ทำไมถึงต้องรับ signal?: AbortSignal?
 // เหตุผล: เวลา User กดเปลี่ยนเงื่อนไข (เช่น เปลี่ยน Dropdown รัวๆ) Request เก่าที่ยังโหลดไม่เสร็จควรถูกยกเลิก (Cancel)
@@ -38,10 +36,28 @@ async function apiFetch<T>(
 ): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
-    headers: { ...authHeaders(), ...(options.headers ?? {}) },
+    // WHY credentials: 'include':
+    // บังคับให้ Browser แนบ Cookie (รวมถึง httpOnly cookie) ไปกับทุก request
+    // ถึงแม้ API Server จะอยู่คนละ Port หรือคนละ Subdomain (cross-origin)
+    // Browser จะไม่ส่ง Cookie ข้าม origin โดย default ถ้าไม่ระบุ 'include'
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers ?? {}),
+    },
     signal,
   })
-  
+
+  // WHY: ต้องเช็ค Content-Type ก่อน res.json()
+  // ถ้า server คืน HTML error page (เช่น ตอน 502 Bad Gateway, 503, หรือ reverse proxy error)
+  // res.json() จะ throw "SyntaxError: Unexpected token < in JSON" ซึ่งทำให้ debug ยากมาก
+  // เพราะ error message ไม่บอกว่า HTTP status คืออะไรหรือ server ตอบว่าอะไร
+  // การเช็ค Content-Type ก่อนทำให้ error message มีความหมายและ actionable กว่า
+  const contentType = res.headers.get('Content-Type') ?? ''
+  if (!contentType.includes('application/json')) {
+    throw new Error(`Unexpected response format (HTTP ${res.status}): expected JSON but got ${contentType || 'unknown'}`)
+  }
+
   const data = await res.json()
   if (!res.ok || !data.success) {
     throw new Error(data.message ?? `Request failed: ${res.status}`)

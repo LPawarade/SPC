@@ -1,7 +1,8 @@
 ﻿'use client'
 // InlinePage.tsx — SPC System / Inline Dashboard
+
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
-import { useRouter, useSearchParams, usePathname } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { Settings, Database, RefreshCw } from 'lucide-react'
 import {
   LineChart, Line, Area, YAxis, XAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer,
@@ -15,15 +16,28 @@ import type {
   TypeOption, ModelOption, ProcessOption, ParameterOption, MachineOption, InlineFilters, InlineSpec, RawDataPoint, ChartDataPoint, SPCStatus,
 } from '../lib/spcTypes'
 
+// ─────────────────────────────────────────────────────────────────────────────
+// WHY: clearCookie และ getToken ถูกตัดออกจาก codebase นี้โดยเจตนา
+//
+// clearCookie — Frontend ไม่ควรลบ cookie ด้วยตัวเอง เพราะ Browser จะถือว่า cookie
+//   ที่ Front ลบกับ cookie จริงเป็นคนละตัวถ้า attribute ไม่ตรงกันครบ
+//   (httpOnly, secure, sameSite, path) ผลคือ spc_token ยังคงอยู่ → logout ไม่สำเร็จ
+//   Backend ทำ res.clearCookie() พร้อม attribute ครบถ้วนใน POST /api/auth/logout แล้ว
+//
+// getToken — httpOnly cookie อ่านจาก JS ไม่ได้โดยออกแบบ (นั่นคือจุดประสงค์ของ httpOnly)
+//   ทำให้ฟังก์ชันนี้คืนค่าว่างเสมอ และ header ที่ส่งไปจะเป็น "Bearer " เปล่า → dead code
+//   Browser แนบ cookie ให้อัตโนมัติผ่าน credentials: 'include' อยู่แล้ว ไม่ต้องทำเอง
+// ─────────────────────────────────────────────────────────────────────────────
+import {
+  toChartPoint, computeCpk,
+  getXBarStatus, getRStatus, useChartColors,
+  paramsToFilters, parseIsReal, isPrivileged,
+} from '@/app/lib/helpers'
+
 import EditModal from '@/app/components/EditModal'
 import FilterSelect from '@/app/components/FilterSelect'
 import DateInput from '@/app/components/DateInput'
 import { SkeletonSpecSection, SkeletonChartSection } from '@/app/components/SkeletonDashboard'
-import {
-  clearCookie, getToken, toChartPoint, computeCpk,
-  getXBarStatus, getRStatus, useChartColors,
-  paramsToFilters, parseIsReal, isPrivileged,   // ← เพิ่มตรงนี้
-} from '@/app/lib/helpers'
 import layoutStyles from './styles/layout.module.css'
 import topbarStyles from './styles/topbar.module.css'
 import filterStyles from './styles/filter.module.css'
@@ -33,6 +47,19 @@ import SPCDataTable from '@/app/components/SPCDataTable'
 import ExportButton from '@/app/components/ExportButton'
 import SettingPage from '@/app/components/Setting'
 import config from '@/config'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WHY: ไม่ใช้ guard variable (module var / useRef) สำหรับ rehydrate
+//
+// ทุก guard ถูก reset เมื่อ remount:
+//   - useRef       → reset ทุก remount (StrictMode / Suspense)
+//   - module var   → reset เมื่อ HMR reload module (dev)
+//   - window var   → survive แต่ block rehydrate หลัง HMR ที่ state หายไป
+//
+// แก้: ใช้ AbortController + effect cleanup
+//   mount #1 → start rehydrate → unmount → abort → mount #2 → start ใหม่
+//   ผลลัพธ์: มี rehydrate สำเร็จแค่ 1 ครั้งเสมอ ไม่ว่า remount กี่รอบ
+// ─────────────────────────────────────────────────────────────────────────────
 
 function formatThaiDateTime(raw: string | undefined): string {
   if (!raw) return ''
@@ -98,10 +125,8 @@ function XBarTooltip({ active, payload, spec }: TooltipProps) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--border-default)', paddingTop: 6, marginBottom: warningMsg ? 6 : 0 }}>
         <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>X̄ Avg</span>
         <span style={{
-          fontSize: 22,
-          fontWeight: 800,
-          fontVariantNumeric: 'tabular-nums',
-          color: isOOC ? '#dc2626' : isWarn ? '#d97706' : '#059669', // ← เปลี่ยนจาก accent-600 เป็น #059669
+          fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
+          color: isOOC ? '#dc2626' : isWarn ? '#d97706' : '#059669',
           letterSpacing: '-.01em',
         }}>
           {d.Avg.toFixed(2)}
@@ -154,8 +179,6 @@ function LegendGroup({ items }: LegendGroupProps) {
 
 export default function InlinePage() {
   const router = useRouter()
-  const pathname = usePathname()
-  const searchParams = useSearchParams()
   const { theme } = useTheme()
   const colors = useChartColors(theme)
 
@@ -165,7 +188,6 @@ export default function InlinePage() {
   const [ready, setReady] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
 
-
   const [types, setTypes] = useState<TypeOption[]>([])
   const [models, setModels] = useState<ModelOption[]>([])
   const [processes, setProcesses] = useState<ProcessOption[]>([])
@@ -173,8 +195,17 @@ export default function InlinePage() {
   const [machines, setMachines] = useState<MachineOption[]>([])
   const [shifts, setShifts] = useState<string[]>([])
 
-  const [filters, setFilters] = useState<InlineFilters>(() => paramsToFilters(searchParams))
-  const [isReal, setIsReal] = useState<boolean>(() => parseIsReal(searchParams))
+  // WHY: อ่าน URL params จาก window.location.search โดยตรง
+  // แทน useSearchParams() ที่ทำให้ Next.js Suspense re-suspend
+  // ทุกครั้งที่ replaceState → component remount → rehydrate loop
+  const [filters, setFilters] = useState<InlineFilters>(() => {
+    if (typeof window === 'undefined') return {}
+    return paramsToFilters(new URLSearchParams(window.location.search))
+  })
+  const [isReal, setIsReal] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false
+    return parseIsReal(new URLSearchParams(window.location.search))
+  })
 
   const [spec, setSpec] = useState<InlineSpec | null>(null)
   const [rawData, setRawData] = useState<RawDataPoint[]>([])
@@ -187,11 +218,30 @@ export default function InlinePage() {
   const [refetching, setRefetching] = useState(false)
 
   const abortRef = useRef<AbortController | null>(null)
-  const didAutoApply = useRef(false)
-  const didRehydrate = useRef(false)
-  const applyFiltersRef = useRef<((f: InlineFilters) => Promise<void>) | null>(null)
-  // Track whether the URL sync should be skipped (avoids loop on initial load)
-  const skipUrlSync = useRef(true)
+  const applyFiltersRef = useRef<((f: InlineFilters, useRealOverride?: boolean) => Promise<void>) | null>(null)
+
+  // WHY: specCacheRef เก็บ spec ที่ fetch แล้วตาม specId
+  // เมื่อ toggle useReal เปลี่ยนแค่ data ไม่ใช่ spec → ไม่ต้อง fetch ซ้ำ
+  // ใช้ useRef ได้เพราะเป็นแค่ cache ไม่ใช่ remount guard
+  // reset ตอน remount ก็ถูกต้อง เพราะ rehydrate จะ fetch spec ใหม่อยู่แล้ว
+  const specCacheRef = useRef<{ id: number; data: InlineSpec } | null>(null)
+
+  // WHY: ใช้ ref แทน closure สำหรับ filters, isReal, applied
+  // ทำให้ applyFilters, refetchData, handleToggleReal มี stable reference (dependency array ว่าง)
+  // และไม่เกิด render loop จาก useCallback recreate ทุกครั้งที่ state เปลี่ยน
+  const filtersRef = useRef<InlineFilters>(filters)
+  useEffect(() => { filtersRef.current = filters }, [filters])
+
+  const isRealRef = useRef<boolean>(isReal)
+  useEffect(() => { isRealRef.current = isReal }, [isReal])
+
+  // WHY: appliedRef แก้ปัญหา loop ที่เกิดจาก applied ใน dependency ของ handleToggleReal
+  // applyFilters เรียก setApplied(false) ระหว่าง request → applied เปลี่ยน
+  // → handleToggleReal instance ใหม่ → trigger ซ้ำ
+  // appliedRef ไม่ทำให้ useCallback recreate จึงตัด loop ได้สมบูรณ์
+  const appliedRef = useRef(false)
+
+  const urlSyncEnabled = useRef(false)
 
   const typeOptions = useMemo(() => types.map(t => ({ value: String(t.TypeID), label: t.Type })), [types])
   const modelOptions = useMemo(() => models.map(m => ({ value: String(m.FullModelID), label: m.FullModelName })), [models])
@@ -200,6 +250,17 @@ export default function InlinePage() {
   const machineOptions = useMemo(() => machines.map(m => ({ value: m.Machine, label: m.Machine })), [machines])
   const shiftOptions = useMemo(() => [{ value: '', label: 'All Shifts' }, ...shifts.map(s => ({ value: s, label: s }))], [shifts])
 
+  console.log('[InlinePage] render', new Date().toISOString())
+
+  useEffect(() => {
+    console.log('[InlinePage] mount', new Date().toISOString())
+    return () => console.log('[InlinePage] unmount', new Date().toISOString())
+  }, [])
+
+  useEffect(() => {
+    console.log('[ready effect] ready =', ready)
+  }, [ready])
+
   // ── Auth guard ────────────────────────────────────────────────────────────
   useEffect(() => {
     const storedRole = sessionStorage.getItem('spc_role') ?? ''
@@ -207,15 +268,14 @@ export default function InlinePage() {
     const storedRights = sessionStorage.getItem('spc_rights') ?? ''
     if (!storedRole) { router.replace('/login'); return }
     setRole(storedRole); setUser(storedUser); setRights(storedRights); setReady(true)
-    // Allow URL sync after first render so the initial read doesn't
-    // immediately overwrite itself.
-    setTimeout(() => { skipUrlSync.current = false }, 0)
+    urlSyncEnabled.current = true
   }, [router])
 
-  // ── URL ↔ State sync (standard pattern: filters → URL) ───────────────────
-  // This is what makes the page survive a refresh / back-forward navigation.
+  // ── URL ↔ State sync ──────────────────────────────────────────────────────
+  // WHY: ใช้ window.location.pathname แทน usePathname()
+  // เพราะ usePathname + useSearchParams ทำให้ Next.js re-suspend Suspense boundary
   useEffect(() => {
-    if (!ready || skipUrlSync.current) return
+    if (!ready || !urlSyncEnabled.current) return
 
     const params = new URLSearchParams()
     const add = (key: string, val: string | number | undefined) => {
@@ -231,58 +291,80 @@ export default function InlinePage() {
     add('startDate', filters.startDate)
     add('endDate', filters.endDate)
     add('shift', filters.shift)
-    if (isReal) params.set('isReal', 'true')
+    if (isReal) params.set('useReal', 'true')
 
-    const newUrl = params.toString() ? `${pathname}?${params.toString()}` : pathname
+    const currentPathname = window.location.pathname
+    const newUrl = params.toString() ? `${currentPathname}?${params.toString()}` : currentPathname
+    const currentUrl = `${currentPathname}${window.location.search}`
 
-    // ✅ เช็คก่อนว่า URL เปลี่ยนจริงไหม ถ้าเหมือนเดิมไม่ต้อง replace
-    const currentUrl = `${pathname}${window.location.search}`
     if (newUrl !== currentUrl) {
       window.history.replaceState(null, '', newUrl)
     }
-  }, [filters, isReal, ready]) // eslint-disable-line react-hooks/exhaustive-deps
-  // ── Load type list once ready ─────────────────────────────────────────────
-  useEffect(() => {
-    if (!ready) return
-    fetchTypes().then(setTypes).catch(console.error)
-  }, [ready])
+  }, [filters, isReal, ready])
 
   // ── Core data fetch ───────────────────────────────────────────────────────
-  const applyFilters = useCallback(async (f: InlineFilters) => {
+  // WHY: dependency array ว่างเปล่า — ทุกค่าอ่านจาก ref ไม่ใช่ closure
+  // ทำให้ applyFilters เป็น stable reference ตลอดชีวิต component
+  // ไม่มีการ recreate → ไม่มี render loop
+  const applyFilters = useCallback(async (f: InlineFilters, useRealOverride?: boolean) => {
     const { specId, startDate, endDate } = f
     if (!specId || !startDate || !endDate) {
       setError('Please fill in all required filters (Type → Machine + Date range)')
       return
     }
+
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
-    setLoading(true); setError(null); setApplied(false); setRawData([]); setSpec(null)
+
+    const effectiveIsReal = useRealOverride ?? isRealRef.current
+
+    // WHY: ตรวจว่า spec ที่ cache ไว้ตรง specId หรือไม่
+    // ถ้าตรง → ใช้ cache เลย ไม่ต้อง fetch ซ้ำ (ลด network call เมื่อ toggle useReal)
+    // ถ้าไม่ตรง → reset spec เป็น null แล้ว fetch ใหม่
+    const cachedSpec = specCacheRef.current?.id === specId ? specCacheRef.current.data : null
+
+    setLoading(true); setError(null)
+    setApplied(false); appliedRef.current = false
+    setRawData([])
+    if (!cachedSpec) setSpec(null)
     try {
-      const [specData, dataResult] = await Promise.all([
-        fetchSpec(specId, ctrl.signal),
-        fetchInlineData({ specId, startDate, endDate, shift: f.shift || undefined, useReal: isReal }, ctrl.signal),
-      ])
-      setSpec(specData); setRawData(dataResult.data); setApplied(true)
+      let specData: InlineSpec
+      if (cachedSpec) {
+        // spec ไม่เปลี่ยนตาม useReal → ใช้ cache ได้เลย
+        specData = cachedSpec
+        const dataResult = await fetchInlineData({ specId, startDate, endDate, shift: f.shift || undefined, useReal: effectiveIsReal }, ctrl.signal)
+        setSpec(specData); setRawData(dataResult.data)
+      } else {
+        const [freshSpec, dataResult] = await Promise.all([
+          fetchSpec(specId, ctrl.signal),
+          fetchInlineData({ specId, startDate, endDate, shift: f.shift || undefined, useReal: effectiveIsReal }, ctrl.signal),
+        ])
+        specData = freshSpec
+        specCacheRef.current = { id: specId, data: specData }
+        setSpec(specData); setRawData(dataResult.data)
+      }
+      setApplied(true); appliedRef.current = true
     } catch (e) {
       if ((e as Error).name === 'AbortError') return
       setError(e instanceof Error ? e.message : 'Failed to load data')
     } finally { setLoading(false) }
-  }, [isReal])
+  }, [])
 
   useEffect(() => { applyFiltersRef.current = applyFilters }, [applyFilters])
-  const handleApply = useCallback(() => applyFilters(filters), [applyFilters, filters])
+  const handleApply = useCallback(() => applyFilters(filtersRef.current), [applyFilters])
 
   // ── Silent refetch (after edit/delete/insert) ─────────────────────────────
+  // WHY: dependency array ว่างเปล่า — อ่าน filtersRef และ isRealRef แทน closure
   const refetchData = useCallback(async () => {
-    const { specId, startDate, endDate } = filters
-    if (!specId || !startDate || !endDate) return
+    const f = filtersRef.current
+    if (!f.specId || !f.startDate || !f.endDate) return
     try {
       setRefetching(true)
       const dataResult = await fetchInlineData({
-        specId, startDate, endDate,
-        shift: filters.shift || undefined,
-        useReal: isReal,
+        specId: f.specId, startDate: f.startDate, endDate: f.endDate,
+        shift: f.shift || undefined,
+        useReal: isRealRef.current,
       })
       setRawData(dataResult.data)
     } catch (e) {
@@ -291,50 +373,75 @@ export default function InlinePage() {
     } finally {
       setRefetching(false)
     }
-  }, [filters, isReal])
+  }, [])
 
-  // ── Rehydrate dropdowns + auto-apply on page load (or refresh) ───────────
-  // Runs once when types are loaded. Walks down the cascade using whatever
-  // filter values were read from the URL on mount.
+  // ── Load types + Rehydrate dropdowns + auto-apply on page load ────────────
+  // WHY: ใช้ AbortController + cleanup แทน guard variable
+  //
+  // StrictMode: mount#1 → start rehydrate → unmount → abort → mount#2 → start ใหม่ → สำเร็จ
+  // HMR:        old module unmount → abort → new module mount → start ใหม่ → สำเร็จ
+  // ผลลัพธ์: rehydrate สำเร็จแค่ 1 ครั้งเสมอ ไม่ว่า remount กี่รอบ
   useEffect(() => {
-    if (!ready || !filters.typeId || types.length === 0) return
-    if (didRehydrate.current) return
-    didRehydrate.current = true
+    console.log('[rehydrate effect] fired, ready =', ready)
+    if (!ready) return
 
-    async function rehydrate() {
+    const ctrl = new AbortController()
+
+    async function loadAndRehydrate() {
+      console.log('[rehydrate] started')
       try {
-        const mdls = await fetchModels(filters.typeId).catch(() => [] as ModelOption[])
+        // ── Fetch types ──
+        const typeList = await fetchTypes().catch(() => [] as TypeOption[])
+        console.log('[rehydrate] types fetched, aborted =', ctrl.signal.aborted)
+        if (ctrl.signal.aborted) return
+        setTypes(typeList)
+
+        const f = filtersRef.current
+        if (!f.typeId || typeList.length === 0) return
+
+        const mdls = await fetchModels(f.typeId).catch(() => [] as ModelOption[])
+        if (ctrl.signal.aborted) return
         setModels(mdls)
-        if (!filters.modelId) return
+        if (!f.modelId) return
 
-        const procs = await fetchProcesses(filters.modelId).catch(() => [] as ProcessOption[])
+        const procs = await fetchProcesses(f.modelId).catch(() => [] as ProcessOption[])
+        if (ctrl.signal.aborted) return
         setProcesses(procs)
-        if (!filters.processName) return
+        if (!f.processName) return
 
-        const params = await fetchParameters(filters.modelId, filters.processName).catch(() => [] as ParameterOption[])
+        const params = await fetchParameters(f.modelId, f.processName).catch(() => [] as ParameterOption[])
+        if (ctrl.signal.aborted) return
         setParameters(params)
-        if (!filters.parameter) return
+        if (!f.parameter) return
 
-        const machs = await fetchMachines(filters.modelId, filters.processName, filters.parameter).catch(() => [] as MachineOption[])
+        const machs = await fetchMachines(f.modelId, f.processName, f.parameter).catch(() => [] as MachineOption[])
+        if (ctrl.signal.aborted) return
         setMachines(machs)
 
-        if (filters.specId && filters.startDate && filters.endDate) {
-          const sh = await fetchShifts(filters.specId, filters.startDate, filters.endDate).catch(() => [] as string[])
+        if (f.specId && f.startDate && f.endDate) {
+          const sh = await fetchShifts(f.specId, f.startDate, f.endDate).catch(() => [] as string[])
+          if (ctrl.signal.aborted) return
           setShifts(sh)
         }
 
-        // Auto-apply the data fetch — this is what re-populates charts on refresh
-        if (!didAutoApply.current && filters.specId && filters.startDate && filters.endDate) {
-          didAutoApply.current = true
-          applyFiltersRef.current?.(filters)
+        if (ctrl.signal.aborted) return
+        if (f.specId && f.startDate && f.endDate) {
+          applyFiltersRef.current?.(f)
         }
       } catch (e) {
+        if ((e as Error).name === 'AbortError') return
         console.error('rehydrate failed:', e)
       }
     }
 
-    rehydrate()
-  }, [ready, types]) // eslint-disable-line react-hooks/exhaustive-deps
+    loadAndRehydrate()
+
+    // WHY: cleanup abort ยกเลิก rehydrate ที่กำลังรันเมื่อ unmount
+    // ป้องกัน StrictMode double-mount และ HMR ทำให้ rehydrate ซ้ำ
+    return () => { 
+      console.log('[rehydrate] cleanup/abort')
+      ctrl.abort() }
+  }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Dropdown cascade handlers ─────────────────────────────────────────────
   const handleTypeChange = useCallback(async (val: string) => {
@@ -386,32 +493,49 @@ export default function InlinePage() {
 
   const handleClear = useCallback(() => {
     abortRef.current?.abort()
-    didRehydrate.current = false  // ← เพิ่มบรรทัดนี้
-    didAutoApply.current = false
     setFilters({})
     setSpec(null); setRawData([])
     setModels([]); setProcesses([]); setParameters([]); setMachines([]); setShifts([])
-    setApplied(false); setError(null); setIsReal(false)
-    didAutoApply.current = false
+    setApplied(false); appliedRef.current = false
+    setError(null); setIsReal(false)
+    specCacheRef.current = null
+    // WHY: ไม่ reset rehydrated.current แล้ว
+    // rehydrate ผูกกับ [ready] ซึ่ง transition เพียงครั้งเดียว
+    // Clear ต้องการแค่ล้าง state/cache → user เลือก filter ใหม่แล้วกด Apply เอง
+    // ถ้า reset rehydrated + เปลี่ยน types state ภายหลังจะ trigger rehydrate loop
   }, [])
 
-  const handleToggleReal = useCallback(() => setIsReal(p => !p), [])
+  // WHY: toggleLockRef ป้องกัน double-fire จาก rapid click / touch+click
+  // lock ถูก set synchronously ก่อน async → รับประกันว่า click ที่ 2 จะถูก block
+  // ถ้าไม่มี lock: click ซ้ำจะ negate isRealRef อีกครั้ง → ยิง request ด้วยค่าเดิม
+  const toggleLockRef = useRef(false)
 
-  // Re-fetch when isReal toggles (only if already applied)
-  const isRealRef = useRef(isReal)
-  useEffect(() => {
-    if (isRealRef.current === isReal) return
-    isRealRef.current = isReal
-    if (applied) applyFiltersRef.current?.(filters)
-  }, [isReal]) // eslint-disable-line react-hooks/exhaustive-deps
-
+  const handleToggleReal = useCallback(() => {
+    if (toggleLockRef.current) return   // ← block ถ้ายังอยู่ระหว่าง fetch
+    const next = !isRealRef.current
+    isRealRef.current = next
+    setIsReal(next)
+    if (appliedRef.current) {
+      const promise = applyFiltersRef.current?.(filtersRef.current, next)
+      if (promise) {
+        toggleLockRef.current = true
+        promise.finally(() => { toggleLockRef.current = false })
+      }
+    }
+  }, [])
+  // ── Logout ────────────────────────────────────────────────────────────────
   const handleLogout = useCallback(async () => {
     try {
       await fetch(`${config.apiServer}/api/auth/logout`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
       })
-    } catch { /* continue */ } finally {
-      clearCookie('spc_token'); sessionStorage.clear(); router.replace('/login')
+    } catch {
+      // WHY: ไม่ block logout ถ้า request ล้มเหลว
+    } finally {
+      sessionStorage.clear()
+      router.replace('/login')
     }
   }, [router])
 
@@ -425,20 +549,20 @@ export default function InlinePage() {
 
   const handleSettingsBack = useCallback(async () => {
     setShowSettings(false)
-    // refetch spec ใหม่ถ้ามี specId อยู่
-    if (filters.specId) {
+    if (filtersRef.current.specId) {
       try {
-        const specData = await fetchSpec(filters.specId)
+        const specData = await fetchSpec(filtersRef.current.specId)
+        // WHY: settings อาจแก้ค่า spec → อัพเดท cache ให้ตรงกับค่าใหม่
+        specCacheRef.current = { id: filtersRef.current.specId, data: specData }
         setSpec(specData)
       } catch (e) {
         console.error('refetch spec failed:', e)
       }
     }
-    // refetch chart data ใหม่ด้วย
-    if (applied) {
+    if (appliedRef.current) {
       refetchData()
     }
-  }, [filters.specId, applied, refetchData])
+  }, [refetchData])
 
   const chartData = useMemo(() => rawData.map(toChartPoint), [rawData])
   const cpk = useMemo(() => spec ? computeCpk(chartData, spec) : null, [chartData, spec])
@@ -460,7 +584,7 @@ export default function InlinePage() {
     const minY = Math.min(spec.MinVal, spec.LCL, ...allY)
     const maxY = Math.max(spec.MaxVal, spec.UCL, ...allY)
     const range = maxY - minY || 1
-    const pad = range * 0.15  // เพิ่มจาก 0.10 → 0.15 เพื่อให้ tick บนสุดไม่ชิดขอบ
+    const pad = range * 0.15
     return [
       Math.floor((minY - pad) * 100) / 100,
       Math.ceil((maxY + pad) * 100) / 100,
@@ -495,11 +619,10 @@ export default function InlinePage() {
         <div className={topbarStyles.topRight}>
           <ThemeToggle />
           {isPrivileged(role) && (
-            <button className={`${topbarStyles.dbToggle} ${isReal ? topbarStyles.dbToggleReal : ''}`} onClick={handleToggleReal}>
+            <button className={`${topbarStyles.dbToggle} ${isReal ? topbarStyles.dbToggleReal : ''}`} onClick={handleToggleReal} disabled={loading}>
               <Database size={13} />
             </button>
           )}
-          {/*{ role === 'admin' && <button className={topbarStyles.iconBtn} aria-label="Settings"><Settings size={15} /></button>} */}
           {isPrivileged(role) && (
             <button
               type="button"
@@ -599,7 +722,6 @@ export default function InlinePage() {
                   </div>
                 ))}
               </div>
-
               <div className={specStyles.specCardFooter}>
                 <div className={specStyles.specSampling}>
                   <span className={specStyles.specSamplingLabel}>Sampling:</span>
@@ -685,14 +807,9 @@ export default function InlinePage() {
                       <CartesianGrid stroke={colors.grid} vertical={false} strokeDasharray="0" />
                       <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80} tickFormatter={(val: string) => formatThaiDateTime(val)} />
                       <YAxis
-                        domain={xBarDomain}
-                        ticks={xBarTicks}
-                        interval={0}          // ← บังคับแสดงทุก tick ไม่ให้ Recharts ตัดเอง
-                        tick={{ fontSize: 10, fill: colors.axis }}
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={(v: number) => v.toFixed(2)}
-                        width={52}
+                        domain={xBarDomain} ticks={xBarTicks} interval={0}
+                        tick={{ fontSize: 10, fill: colors.axis }} tickLine={false} axisLine={false}
+                        tickFormatter={(v: number) => v.toFixed(2)} width={52}
                       />
                       <Tooltip content={<XBarTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                       <ReferenceLine y={spec.MaxVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
@@ -703,12 +820,8 @@ export default function InlinePage() {
                       <Area type="monotone" dataKey="Avg" stroke="none" fill="url(#xbarGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
                       <Line type="monotone" dataKey="Avg" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
                         dot={(p: DotRendererProps) => (
-                          <DotRenderer
-                            key={`xb-${p.payload?.ID}-${p.payload?.Avg}`}
-                            {...p} spec={spec} valueKey="avg"
-                            isAdmin={isPrivileged(role) && !isReal}
-                            onClick={handleDotClick}
-                          />
+                          <DotRenderer key={`xb-${p.payload?.ID}-${p.payload?.Avg}`} {...p} spec={spec} valueKey="avg"
+                            isAdmin={isPrivileged(role) && !isReal} onClick={handleDotClick} />
                         )}
                         activeDot={false} isAnimationActive={chartData.length < 200} />
                     </LineChart>
@@ -748,13 +861,9 @@ export default function InlinePage() {
                       <CartesianGrid stroke={colors.grid} vertical={false} strokeDasharray="0" />
                       <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80} tickFormatter={(val: string) => formatThaiDateTime(val)} />
                       <YAxis
-                        domain={rDomain}
-                        ticks={rTicks}
-                        tick={{ fontSize: 11, fill: colors.axis }}
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={(v: number) => v.toFixed(2)}
-                        width={62}
+                        domain={rDomain} ticks={rTicks}
+                        tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false}
+                        tickFormatter={(v: number) => v.toFixed(2)} width={62}
                       />
                       <Tooltip content={<RTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                       <ReferenceLine y={spec.R_UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />
@@ -763,12 +872,8 @@ export default function InlinePage() {
                       <Area type="monotone" dataKey="r" stroke="none" fill="url(#rGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
                       <Line type="monotone" dataKey="r" stroke={colors.success} strokeWidth={2.5} strokeOpacity={0.95}
                         dot={(p: DotRendererProps) => (
-                          <DotRenderer
-                            key={`r-${p.payload?.ID}-${p.payload?.r}`}
-                            {...p} spec={spec} valueKey="r"
-                            isAdmin={isPrivileged(role) && !isReal}
-                            onClick={handleDotClick}
-                          />
+                          <DotRenderer key={`r-${p.payload?.ID}-${p.payload?.r}`} {...p} spec={spec} valueKey="r"
+                            isAdmin={isPrivileged(role) && !isReal} onClick={handleDotClick} />
                         )}
                         activeDot={false} isAnimationActive={chartData.length < 200} />
                     </LineChart>
@@ -787,7 +892,6 @@ export default function InlinePage() {
       {editPoint && spec && (
         <EditModal point={editPoint} spec={spec} onClose={() => setEditPoint(null)} onSaved={handleEditSaved} onDelete={handleDeleteRow} />
       )}
-      {/* Settings overlay */}
       {showSettings && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)', overflowY: 'auto' }}>
           <SettingPage onBack={handleSettingsBack} />
