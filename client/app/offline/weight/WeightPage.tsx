@@ -18,7 +18,6 @@ import {
 import ThemeToggle from '@/app/components/ThemeToggle'
 import { useTheme } from '@/app/context/ThemeContext'
 import FilterSelect from '@/app/components/FilterSelect'
-import SettingPage from '@/app/components/Setting'
 import DateInput from '@/app/components/DateInput'
 import TimeInput from '@/app/components/TimeInput'
 import WeightEditModal from './WeightEditModal'
@@ -36,6 +35,7 @@ import specStyles from '@/app/components/styles/spec.module.css'
 import chartStyles from '../styles/chart.module.css'
 import tableStyles from '../styles/table.module.css'
 import config from '@/config'
+import SettingOfflinePage from '@/app/components/SettingOfflinePage'
 
 // Types
 type SPCStatus = 'ok' | 'warn' | 'ooc'
@@ -957,7 +957,7 @@ export default function WeightPage() {
 
       {showSettings && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)' }}>
-          <SettingPage onBack={() => setShowSettings(false)} />
+          <SettingOfflinePage process="Weight" onBack={() => setShowSettings(false)} />
         </div>
       )}
     </div>

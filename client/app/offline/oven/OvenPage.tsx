@@ -31,8 +31,8 @@ import specStyles from '@/app/components/styles/spec.module.css'
 import chartStyles from '../styles/chart.module.css'
 import tableStyles from '../styles/table.module.css'
 import config from '@/config'
-import SettingPage from '@/app/components/Setting'
 import TempEditModal from '../temperature/TempEditModal'
+import SettingOfflinePage from '@/app/components/SettingOfflinePage'
 
 // ── Types ─────────────────────────────────────────────────────────────────
 interface InsertDraft {
@@ -850,11 +850,10 @@ export default function OvenPage() {
 
       {/* ── Settings overlay ────────────────────────────────────────────── */}
       {showSettings && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)' }}>
-          <SettingPage onBack={() => setShowSettings(false)} />
-        </div>
-      )}
-
+  <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)' }}>
+    <SettingOfflinePage process="Oven" onBack={() => setShowSettings(false)} />
+  </div>
+)}
       {/* ── Edit Modal ───────────────────────────────────────────────────── */}
       {editRecord && (
         <TempEditModal

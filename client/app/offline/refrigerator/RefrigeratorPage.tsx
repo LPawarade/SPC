@@ -39,8 +39,8 @@ import chartStyles from '../styles/chart.module.css'
 import tableStyles from '../styles/table.module.css'
 import config from '@/config'
 import TempEditModal from '../temperature/TempEditModal'
-import SettingPage from '@/app/components/Setting'
 import DailyEditModal from '../refrigerator/DailyEditModal'
+import SettingOfflinePage from '@/app/components/SettingOfflinePage'
 
 // ── Types ─────────────────────────────────────────────────────────────────
 interface TrendChartPoint {
@@ -1118,10 +1118,9 @@ export default function RefrigeratorPage() {
 
       {showSettings && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)' }}>
-          <SettingPage onBack={() => setShowSettings(false)} />
+          <SettingOfflinePage process="Frige" onBack={() => setShowSettings(false)} />
         </div>
       )}
-
       {editDailyRecord && (
         <DailyEditModal
           record={editDailyRecord}

@@ -10,6 +10,7 @@ const cookieParser = require('cookie-parser')
 const { connectAll, closeAll, checkDatabaseHealth } = require('./db')
 const authRoutes = require('./routes/auth')
 const inlineRoutes = require('./routes/inline')
+const offlineRoutes = require('./routes/offline')
 
 const startupStart = Date.now()
 const app = express()
@@ -150,6 +151,8 @@ app.use('/api/auth', authLimiter)
 
 app.use('/api/auth',   authRoutes)
 app.use('/api/inline', inlineRoutes)
+
+app.use('/api/offline', offlineRoutes)
 
 // ─── Health Check ─────────────────────────────────────────────────────────────
 
