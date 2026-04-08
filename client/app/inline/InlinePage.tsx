@@ -438,9 +438,10 @@ export default function InlinePage() {
 
     // WHY: cleanup abort ยกเลิก rehydrate ที่กำลังรันเมื่อ unmount
     // ป้องกัน StrictMode double-mount และ HMR ทำให้ rehydrate ซ้ำ
-    return () => { 
+    return () => {
       console.log('[rehydrate] cleanup/abort')
-      ctrl.abort() }
+      ctrl.abort()
+    }
   }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Dropdown cascade handlers ─────────────────────────────────────────────

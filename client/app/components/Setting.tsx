@@ -337,9 +337,9 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
       setError('Reason for change is required')
       return
     }
-  
+
     setSaving(true); setError(null)
-  
+
     optimisticRef.current = {
       ...row,
       MaxVal: parseFloat(form.MaxVal),
@@ -354,7 +354,7 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
       Unit: form.Unit,
       Frequency: form.Frequency,
     }
-  
+
     try {
       await updateSpecConfig(row.SpecInlineID, form)
       setSaveResult({ type: 'success' })
@@ -556,17 +556,17 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
         </div>
 
         {saveResult && (
-  <SaveResultModal
-    type={saveResult.type}
-    message={saveResult.message}
-    onClose={() => {
-      if (saveResult.type === 'success' && optimisticRef.current) {
-        onSaved(optimisticRef.current)
-      }
-      setSaveResult(null)
-    }}
-  />
-)}
+          <SaveResultModal
+            type={saveResult.type}
+            message={saveResult.message}
+            onClose={() => {
+              if (saveResult.type === 'success' && optimisticRef.current) {
+                onSaved(optimisticRef.current)
+              }
+              setSaveResult(null)
+            }}
+          />
+        )}
 
         {/* Footer */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '14px 20px', borderTop: '1px solid var(--border-subtle)', background: 'var(--surface-1)' }}>
@@ -637,7 +637,7 @@ function SaveResultModal({ type, message, onClose }: SaveResultModalProps) {
     animation: 'cardIn .32s cubic-bezier(.34,1.42,.64,1) forwards',
   }
 
-  const iconBg  = isSuccess ? '#dcfce7' : '#fee2e2'
+  const iconBg = isSuccess ? '#dcfce7' : '#fee2e2'
   const iconClr = isSuccess ? '#16a34a' : '#dc2626'
   const circleFill = isSuccess ? '#bbf7d0' : '#fecaca'
 
@@ -1006,7 +1006,7 @@ export default function SettingPage({ onBack }: SettingPageProps) {
         />
       )}
 
-<style>{`
+      <style>{`
   @keyframes spin        { to { transform: rotate(360deg) } }
   @keyframes backdropIn  { from{opacity:0} to{opacity:1} }
   @keyframes backdropOut { from{opacity:1} to{opacity:0} }

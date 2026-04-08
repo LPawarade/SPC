@@ -2,8 +2,8 @@
 // SkeletonDashboard.tsx — SPC System
 // ============================================================
 
-import specStyles     from './styles/spec.module.css'
-import chartStyles    from './styles/chart.module.css'
+import specStyles from './styles/spec.module.css'
+import chartStyles from './styles/chart.module.css'
 import skeletonStyles from './styles/skeleton.module.css'
 
 interface SkeletonChartProps {
@@ -11,37 +11,37 @@ interface SkeletonChartProps {
 }
 
 function SkeletonChart({ mode = 'xbar' }: SkeletonChartProps) {
-  const VW    = 1200
-  const VH    = 360
-  const mTop  = 16
-  const mBot  = 80
+  const VW = 1200
+  const VH = 360
+  const mTop = 16
+  const mBot = 80
   const mLeft = 48
-  const mRight= 56
-  const cW    = VW - mLeft - mRight
-  const cH    = VH - mTop - mBot
+  const mRight = 56
+  const cW = VW - mLeft - mRight
+  const cH = VH - mTop - mBot
 
   const yCount = 5
-  const yYs    = Array.from({ length: yCount }, (_, i) =>
+  const yYs = Array.from({ length: yCount }, (_, i) =>
     mTop + (cH / (yCount - 1)) * i
   )
   const yWidths = [36, 42, 38, 44, 36]
 
-  const xCount  = 16
+  const xCount = 16
   const xWidths = Array.from({ length: xCount }, (_, i) =>
     i % 3 === 0 ? 52 : i % 3 === 1 ? 44 : 48
   )
 
   type RefLine = { pct: number; color: string; dash?: string; w?: number }
   const refLines: RefLine[] = mode === 'xbar' ? [
-    { pct: 0.08, color: 'rgba(220,38,38,0.55)',  dash: '7 4', w: 1.5 }, // USL
-    { pct: 0.27, color: 'rgba(217,119,6,0.55)',  dash: '5 3', w: 1.2 }, // UCL
+    { pct: 0.08, color: 'rgba(220,38,38,0.55)', dash: '7 4', w: 1.5 }, // USL
+    { pct: 0.27, color: 'rgba(217,119,6,0.55)', dash: '5 3', w: 1.2 }, // UCL
     // { pct: 0.50, color: 'rgba(26,86,219,0.45)',              w: 1.5 }, // CL — สีเดิม: น้ำเงิน
-    { pct: 0.50, color: 'rgba(22,163,74,0.55)',              w: 1.5 }, // CL — เขียว (#16a34a)
-    { pct: 0.73, color: 'rgba(217,119,6,0.55)',  dash: '5 3', w: 1.2 }, // LCL
-    { pct: 0.92, color: 'rgba(220,38,38,0.55)',  dash: '7 4', w: 1.5 }, // LSL
+    { pct: 0.50, color: 'rgba(22,163,74,0.55)', w: 1.5 }, // CL — เขียว (#16a34a)
+    { pct: 0.73, color: 'rgba(217,119,6,0.55)', dash: '5 3', w: 1.2 }, // LCL
+    { pct: 0.92, color: 'rgba(220,38,38,0.55)', dash: '7 4', w: 1.5 }, // LSL
   ] : [
-    { pct: 0.22, color: 'rgba(217,119,6,0.55)',  dash: '5 3', w: 1.5 }, // R_UCL
-    { pct: 0.58, color: 'rgba(26,86,219,0.45)',              w: 1.5 }, // R_CL — น้ำเงิน (ไม่เปลี่ยน)
+    { pct: 0.22, color: 'rgba(217,119,6,0.55)', dash: '5 3', w: 1.5 }, // R_UCL
+    { pct: 0.58, color: 'rgba(26,86,219,0.45)', w: 1.5 }, // R_CL — น้ำเงิน (ไม่เปลี่ยน)
   ]
 
   return (
@@ -55,7 +55,7 @@ function SkeletonChart({ mode = 'xbar' }: SkeletonChartProps) {
       <defs>
         <linearGradient id="skShimmer" x1="0" y1="0" x2={VW} y2="0"
           gradientUnits="userSpaceOnUse">
-          <stop offset="0%"  stopColor="rgba(0,0,0,0.08)" />
+          <stop offset="0%" stopColor="rgba(0,0,0,0.08)" />
           <stop offset="45%" stopColor="rgba(0,0,0,0.03)" />
           <stop offset="90%" stopColor="rgba(0,0,0,0.08)" />
         </linearGradient>
@@ -85,7 +85,7 @@ function SkeletonChart({ mode = 'xbar' }: SkeletonChartProps) {
 
       <line
         x1={mLeft} x2={mLeft}
-        y1={mTop}  y2={mTop + cH}
+        y1={mTop} y2={mTop + cH}
         stroke="rgba(0,0,0,0.10)"
         strokeWidth={1}
         strokeOpacity={0.4}
@@ -223,12 +223,12 @@ export function SkeletonChartSection({ variant = 'xbar-r' }: SkeletonChartSectio
       top: [
         { label: 'USL / LSL', color: 'rgba(220,38,38,0.50)', dashed: true },
         { label: 'UCL / LCL', color: 'rgba(217,119,6,0.50)', dashed: true },
-        { label: 'CL',        color: 'rgba(22,163,74,0.50)',  dashed: false },
+        { label: 'CL', color: 'rgba(22,163,74,0.50)', dashed: false },
       ],
       bottomTitle: 'R-Chart',
       bottom: [
         { label: 'R-UCL', color: 'rgba(217,119,6,0.50)', dashed: true },
-        { label: 'R-CL',  color: 'rgba(26,86,219,0.45)', dashed: false },
+        { label: 'R-CL', color: 'rgba(26,86,219,0.45)', dashed: false },
       ],
     },
     'i-mr': {
@@ -236,12 +236,12 @@ export function SkeletonChartSection({ variant = 'xbar-r' }: SkeletonChartSectio
       top: [
         { label: 'USL / LSL', color: 'rgba(220,38,38,0.50)', dashed: true },
         { label: 'UCL / LCL', color: 'rgba(217,119,6,0.50)', dashed: true },
-        { label: 'CL',        color: 'rgba(22,163,74,0.50)',  dashed: false },
+        { label: 'CL', color: 'rgba(22,163,74,0.50)', dashed: false },
       ],
       bottomTitle: 'MR-Chart',
       bottom: [
         { label: 'MR-UCL', color: 'rgba(217,119,6,0.50)', dashed: true },
-        { label: 'MR-CL',  color: 'rgba(26,86,219,0.45)', dashed: false },
+        { label: 'MR-CL', color: 'rgba(26,86,219,0.45)', dashed: false },
       ],
     },
     'trend': {
@@ -249,7 +249,7 @@ export function SkeletonChartSection({ variant = 'xbar-r' }: SkeletonChartSectio
       top: [
         { label: 'USL / LSL', color: 'rgba(220,38,38,0.50)', dashed: true },
         { label: 'UCL / LCL', color: 'rgba(217,119,6,0.50)', dashed: true },
-        { label: 'CL',        color: 'rgba(22,163,74,0.50)',  dashed: false },
+        { label: 'CL', color: 'rgba(22,163,74,0.50)', dashed: false },
       ],
     },
   }

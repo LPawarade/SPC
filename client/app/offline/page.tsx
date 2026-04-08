@@ -24,7 +24,7 @@ const MENU_ITEMS_2: MenuItem[] = [
     accent: '#0ea5e9',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>
+        <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z" />
       </svg>
     ),
   },
@@ -35,7 +35,7 @@ const MENU_ITEMS_2: MenuItem[] = [
     accent: '#10b981',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
       </svg>
     ),
   },
@@ -49,10 +49,10 @@ const MENU_ITEMS_3: MenuItem[] = [
     accent: '#0ea5e9',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="4" y="2" width="16" height="20" rx="2"/>
-        <line x1="4" y1="10" x2="20" y2="10"/>
-        <line x1="9" y1="6" x2="9" y2="8"/>
-        <line x1="9" y1="14" x2="9" y2="18"/>
+        <rect x="4" y="2" width="16" height="20" rx="2" />
+        <line x1="4" y1="10" x2="20" y2="10" />
+        <line x1="9" y1="6" x2="9" y2="8" />
+        <line x1="9" y1="14" x2="9" y2="18" />
       </svg>
     ),
   },
@@ -63,10 +63,10 @@ const MENU_ITEMS_3: MenuItem[] = [
     accent: '#f97316',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="2" y="4" width="20" height="16" rx="2"/>
-        <circle cx="8" cy="10" r="2"/>
-        <circle cx="16" cy="10" r="2"/>
-        <line x1="5" y1="16" x2="19" y2="16"/>
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <circle cx="8" cy="10" r="2" />
+        <circle cx="16" cy="10" r="2" />
+        <line x1="5" y1="16" x2="19" y2="16" />
       </svg>
     ),
   },
@@ -77,7 +77,7 @@ const MENU_ITEMS_3: MenuItem[] = [
     accent: '#10b981',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
       </svg>
     ),
   },
@@ -139,7 +139,7 @@ function OfflineContent() {
   //const items = searchParams.get('v') === '3' ? MENU_ITEMS_3 : MENU_ITEMS_2
   // หรือถ้าอยากล็อคตายตัว ให้ comment บรรทัดบน แล้ว uncomment บรรทัดที่ต้องการ:
   // const items = MENU_ITEMS_2   // ล็อค 2 เมนูเสมอ
- const items = MENU_ITEMS_3   // ล็อค 3 เมนูเสมอ
+  const items = MENU_ITEMS_3   // ล็อค 3 เมนูเสมอ
 
   const handleLogout = async () => {
     try {
@@ -164,7 +164,7 @@ function OfflineContent() {
         <div className={styles.brand}>
           <button className={styles.backBtn} onClick={() => router.push('/menu')} type="button">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="15 18 9 12 15 6"/>
+              <polyline points="15 18 9 12 15 6" />
             </svg>
           </button>
           <span className={styles.brandName}>SPC System</span>

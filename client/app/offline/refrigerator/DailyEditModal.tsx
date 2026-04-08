@@ -6,13 +6,13 @@
 import { useEffect, useState } from 'react'
 import type { RefrigDailyRecord, RefrigDailySpec, DailyJudge } from '@/app/lib/mockRefrigDailyData'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
-import styles       from '@/app/components/styles/EditModal.module.css'
+import styles from '@/app/components/styles/EditModal.module.css'
 
 export interface DailyEditModalProps {
-  record:   RefrigDailyRecord
-  spec:     RefrigDailySpec
-  onClose:  () => void
-  onSaved:  (updated: RefrigDailyRecord) => void
+  record: RefrigDailyRecord
+  spec: RefrigDailySpec
+  onClose: () => void
+  onSaved: (updated: RefrigDailyRecord) => void
   onDelete: (id: number) => void
 }
 
@@ -39,15 +39,15 @@ const SHIFT_COLOR: Record<string, string> = { A: '#2563eb', B: '#7c3aed', C: '#0
 export default function DailyEditModal({
   record, spec, onClose, onSaved, onDelete,
 }: DailyEditModalProps) {
-  const [tempVal,    setTempVal]    = useState(String(record.temp))
-  const [saving,     setSaving]     = useState(false)
-  const [deleting,   setDeleting]   = useState(false)
-  const [error,      setError]      = useState<string | null>(null)
+  const [tempVal, setTempVal] = useState(String(record.temp))
+  const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
 
-  const parsed  = parseFloat(tempVal)
+  const parsed = parseFloat(tempVal)
   const isValid = !isNaN(parsed)
-  const status  = isValid ? getDailyStatus(parsed, spec) : null
+  const status = isValid ? getDailyStatus(parsed, spec) : null
   const outSpec = isValid && (parsed > spec.specMax || parsed < spec.specMin)
   const invalid = tempVal !== '' && tempVal !== '-' && isNaN(parsed)
 
@@ -71,7 +71,7 @@ export default function DailyEditModal({
       await new Promise(res => setTimeout(res, 300))
       const updated: RefrigDailyRecord = {
         ...record,
-        temp:  parsed,
+        temp: parsed,
         judge: getJudge(parsed, spec),
       }
       onSaved(updated)
@@ -129,11 +129,11 @@ export default function DailyEditModal({
           {/* Spec reference strip */}
           <div className={styles.specStrip}>
             {[
-              { label: 'USL', value: spec.specMax,      cls: styles.specStripUsl },
+              { label: 'USL', value: spec.specMax, cls: styles.specStripUsl },
               { label: 'UCL', value: spec.upperControl, cls: styles.specStripUcl },
-              { label: 'CL',  value: spec.control,      cls: styles.specStripNom },
+              { label: 'CL', value: spec.control, cls: styles.specStripNom },
               { label: 'LCL', value: spec.lowerControl, cls: styles.specStripLcl },
-              { label: 'LSL', value: spec.specMin,      cls: styles.specStripLsl },
+              { label: 'LSL', value: spec.specMin, cls: styles.specStripLsl },
             ].map(cell => (
               <div key={cell.label} className={styles.specStripCell}>
                 <span className={styles.specStripLabel}>{cell.label}</span>
@@ -156,7 +156,7 @@ export default function DailyEditModal({
               className={[
                 styles.valInput,
                 invalid ? styles.valInputError : '',
-                outSpec ? styles.valInputWarn  : '',
+                outSpec ? styles.valInputWarn : '',
               ].filter(Boolean).join(' ')}
               style={{ width: 180, textAlign: 'center', fontSize: '1.25rem', height: 52 }}
               value={tempVal}
@@ -193,10 +193,10 @@ export default function DailyEditModal({
                 {isValid ? `${parsed.toFixed(2)} ${spec.unit}` : '—'}
               </span>
               <span className={styles.previewSub}>
-                {status === 'ooc'  ? 'Out of control'
-               : status === 'warn' ? 'Near limit'
-               : isValid           ? 'In range'
-               : 'Enter value'}
+                {status === 'ooc' ? 'Out of control'
+                  : status === 'warn' ? 'Near limit'
+                    : isValid ? 'In range'
+                      : 'Enter value'}
               </span>
             </div>
 

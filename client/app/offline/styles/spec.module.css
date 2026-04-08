@@ -18,8 +18,9 @@
   display: flex;
   flex-direction: column;
   transition: box-shadow var(--dur-base) var(--ease-out),
-              border-color var(--dur-base) var(--ease-out);
+    border-color var(--dur-base) var(--ease-out);
 }
+
 .specCard:hover {
   box-shadow: var(--e-2);
   border-color: var(--border-default);
@@ -34,6 +35,7 @@
   background: var(--surface-1);
   border-bottom: 1px solid var(--border-subtle);
 }
+
 .specCardTitle {
   font-family: var(--font-sans);
   font-size: 0.75rem;
@@ -42,6 +44,7 @@
   text-transform: none;
   color: var(--accent-600);
 }
+
 .specCardMeta {
   font-family: var(--font-sans);
   font-size: 0.75rem;
@@ -60,6 +63,7 @@
   gap: 3px;
   border-bottom: 1px solid var(--border-subtle);
 }
+
 .specProcessName {
   font-size: 1rem;
   font-weight: 700;
@@ -67,6 +71,7 @@
   letter-spacing: -.02em;
   line-height: 1.2;
 }
+
 .specMachine {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
@@ -90,12 +95,21 @@
   border-bottom: 1px solid var(--border-subtle);
   transition: background var(--dur-fast) var(--ease-out);
 }
-.specCell:hover { background: var(--surface-1); }
+
+.specCell:hover {
+  background: var(--surface-1);
+}
+
 .specCell:nth-child(3),
-.specCell:nth-child(6) { border-right: none; }
+.specCell:nth-child(6) {
+  border-right: none;
+}
+
 .specCell:nth-child(4),
 .specCell:nth-child(5),
-.specCell:nth-child(6) { border-bottom: none; }
+.specCell:nth-child(6) {
+  border-bottom: none;
+}
 
 .specCellLabel {
   font-family: var(--font-sans);
@@ -105,6 +119,7 @@
   text-transform: none;
   color: var(--text-300);
 }
+
 .specCellValue {
   font-family: var(--font-mono);
   font-size: 1rem;
@@ -114,7 +129,9 @@
   line-height: 1;
 }
 
-.specDivider { display: none; }
+.specDivider {
+  display: none;
+}
 
 .specUnit {
   padding: var(--sp-1) var(--sp-4);
@@ -145,6 +162,7 @@
   align-items: center;
   gap: var(--sp-2);
 }
+
 .specSamplingLabel {
   font-family: var(--font-sans);
   font-size: 0.75rem;
@@ -152,6 +170,7 @@
   letter-spacing: .12em;
   color: var(--text-400);
 }
+
 .specSamplingValue {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
@@ -165,9 +184,11 @@
   display: flex;
   align-items: baseline;
   gap: 5px;
-  margin-left: auto;   /* ← this is what pushes it to the right edge */
+  margin-left: auto;
+  /* ← this is what pushes it to the right edge */
   flex-shrink: 0;
 }
+
 .specUnitLabel {
   font-family: var(--font-sans);
   font-size: 0.75rem;
@@ -176,6 +197,7 @@
   text-transform: uppercase;
   color: var(--text-400);
 }
+
 .specUnitValue {
   font-family: var(--font-mono);
   font-size: 0.9375rem;
@@ -183,7 +205,10 @@
   color: var(--accent-700);
   letter-spacing: .02em;
 }
-[data-theme='dark'] .specUnitValue { color: var(--accent-500); }
+
+[data-theme='dark'] .specUnitValue {
+  color: var(--accent-500);
+}
 
 /* ── KPI side column ── */
 .specCardSide {
@@ -206,10 +231,21 @@
   border-left: 4px solid var(--border-subtle);
 }
 
-.specCardKpi.kpiCapable  { border-left-color: #059669; }
-.specCardKpi.kpiMarginal { border-left-color: #d97706; }
-.specCardKpi.kpiNotCap   { border-left-color: #dc2626; }
-.specCardKpi.kpiDefault  { border-left-color: var(--accent-600); }
+.specCardKpi.kpiCapable {
+  border-left-color: #059669;
+}
+
+.specCardKpi.kpiMarginal {
+  border-left-color: #d97706;
+}
+
+.specCardKpi.kpiNotCap {
+  border-left-color: #dc2626;
+}
+
+.specCardKpi.kpiDefault {
+  border-left-color: var(--accent-600);
+}
 
 .specCardKpi::after {
   content: '';
@@ -219,7 +255,11 @@
   pointer-events: none;
   z-index: 0;
 }
-.specCardKpi > * { position: relative; z-index: 1; }
+
+.specCardKpi>* {
+  position: relative;
+  z-index: 1;
+}
 
 .kpiLabel {
   font-family: var(--font-sans);
@@ -229,6 +269,7 @@
   text-transform: none;
   color: var(--text-400);
 }
+
 .kpiValue {
   font-family: var(--font-mono);
   font-size: 2rem;
@@ -237,6 +278,7 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+
 .kpiSub {
   font-family: var(--font-sans);
   font-size: 0.75rem;
@@ -245,18 +287,41 @@
 }
 
 @media (max-width: 1100px) {
-  .specSection { grid-template-columns: 1fr 200px; }
+  .specSection {
+    grid-template-columns: 1fr 200px;
+  }
 }
+
 @media (max-width: 900px) {
-  .specSection  { grid-template-columns: 1fr; }
-  .specCardSide { flex-direction: row; }
-  .specCardKpi  { flex: 1; }
+  .specSection {
+    grid-template-columns: 1fr;
+  }
+
+  .specCardSide {
+    flex-direction: row;
+  }
+
+  .specCardKpi {
+    flex: 1;
+  }
 }
+
 @media (max-width: 600px) {
-  .specCardSide       { flex-direction: column; }
-  .specLimitsTable    { grid-template-columns: 1fr 1fr; }
+  .specCardSide {
+    flex-direction: column;
+  }
+
+  .specLimitsTable {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .specCell:nth-child(2),
   .specCell:nth-child(4),
-  .specCell:nth-child(6) { border-right: none; }
-  .specCell:nth-child(3) { border-right: 1px solid var(--border-subtle); }
+  .specCell:nth-child(6) {
+    border-right: none;
+  }
+
+  .specCell:nth-child(3) {
+    border-right: 1px solid var(--border-subtle);
+  }
 }

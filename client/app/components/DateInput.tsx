@@ -14,10 +14,10 @@ function CalIcon({ className }: { className?: string }) {
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
       aria-hidden="true" className={className}>
       <rect x="1" y="2" width="14" height="13" rx="2"
-        stroke="currentColor" strokeWidth="1.5"/>
-      <path d="M1 6h14" stroke="currentColor" strokeWidth="1.5"/>
+        stroke="currentColor" strokeWidth="1.5" />
+      <path d="M1 6h14" stroke="currentColor" strokeWidth="1.5" />
       <path d="M5 1v3M11 1v3" stroke="currentColor"
-        strokeWidth="1.5" strokeLinecap="round"/>
+        strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   )
 }
@@ -25,28 +25,28 @@ function CalIcon({ className }: { className?: string }) {
 const ChevronLeft = (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5"
-      strokeLinecap="round" strokeLinejoin="round"/>
+      strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 )
 
 const ChevronRight = (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="M6 12l4-4-4-4" stroke="currentColor" strokeWidth="1.5"
-      strokeLinecap="round" strokeLinejoin="round"/>
+      strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 )
 
 interface DateInputProps {
-  value:      string   // YYYY-MM-DD
-  onChange:   (value: string) => void
-  disabled?:  boolean
+  value: string   // YYYY-MM-DD
+  onChange: (value: string) => void
+  disabled?: boolean
   className?: string
 }
 
-const DAYS   = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const MONTHS = [
-  'January','February','March','April','May','June',
-  'July','August','September','October','November','December',
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
 ]
 
 function parseYMD(str: string): Date | null {
@@ -58,8 +58,8 @@ function parseYMD(str: string): Date | null {
 }
 
 function toYMD(d: Date): string {
-  const y  = d.getFullYear()
-  const m  = String(d.getMonth() + 1).padStart(2, '0')
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
   const dd = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${dd}`
 }
@@ -67,14 +67,14 @@ function toYMD(d: Date): string {
 function formatDisplay(ymd: string): string {
   const d = parseYMD(ymd)
   if (!d) return ''
-  const dd   = String(d.getDate()).padStart(2, '0')
-  const mm   = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
   const yyyy = d.getFullYear()
   return `${dd}/${mm}/${yyyy}`
 }
 
 function buildCalendar(year: number, month: number): (number | null)[][] {
-  const first       = new Date(year, month, 1).getDay()
+  const first = new Date(year, month, 1).getDay()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const cells: (number | null)[] = [
     ...Array(first).fill(null),
@@ -95,16 +95,16 @@ export default function DateInput({
   const id = useId()
 
   const [open, setOpen] = useState(false)
-  const [pos,  setPos]  = useState<{
+  const [pos, setPos] = useState<{
     top: number; left: number; width: number; openUp: boolean
   } | null>(null)
 
-  const selected    = parseYMD(value)
-  const [viewYear,  setViewYear]  = useState(() => selected?.getFullYear()  ?? new Date().getFullYear())
-  const [viewMonth, setViewMonth] = useState(() => selected?.getMonth()     ?? new Date().getMonth())
+  const selected = parseYMD(value)
+  const [viewYear, setViewYear] = useState(() => selected?.getFullYear() ?? new Date().getFullYear())
+  const [viewMonth, setViewMonth] = useState(() => selected?.getMonth() ?? new Date().getMonth())
 
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const calRef     = useRef<HTMLDivElement>(null)
+  const calRef = useRef<HTMLDivElement>(null)
 
   const mounted = typeof window !== 'undefined'
 
@@ -118,13 +118,13 @@ export default function DateInput({
   const calcPos = useCallback(() => {
     const trigger = triggerRef.current
     if (!trigger) return
-    const rect   = trigger.getBoundingClientRect()
-    const viewH  = window.innerHeight
-    const dropH  = 300
+    const rect = trigger.getBoundingClientRect()
+    const viewH = window.innerHeight
+    const dropH = 300
     const openUp = viewH - rect.bottom < dropH && rect.top > dropH
     setPos({
-      top:   openUp ? rect.top - dropH - 4 : rect.bottom + 4,
-      left:  rect.left,
+      top: openUp ? rect.top - dropH - 4 : rect.bottom + 4,
+      left: rect.left,
       width: Math.max(rect.width, 260),
       openUp,
     })
@@ -211,89 +211,89 @@ export default function DateInput({
 
   const calendar_el = open && pos && mounted
     ? createPortal(
-        <div
-          ref={calRef}
-          role="dialog"
-          aria-label="Date picker"
-          aria-modal="true"
-          className={s.calendar}
-          style={{
-            position: 'fixed',
-            top:      pos.top,
-            left:     pos.left,
-            width:    pos.width,
-            zIndex:   9999,
-          }}
-        >
-          <div className={s.calHeader}>
-            <button type="button" className={s.navBtn}
-              onMouseDown={e => { e.preventDefault(); prevMonth() }}
-              aria-label="Previous month">
-              {ChevronLeft}
-            </button>
-            <span className={s.calTitle}>
-              {MONTHS[viewMonth]} {viewYear}
-            </span>
-            <button type="button" className={s.navBtn}
-              onMouseDown={e => { e.preventDefault(); nextMonth() }}
-              aria-label="Next month">
-              {ChevronRight}
-            </button>
-          </div>
+      <div
+        ref={calRef}
+        role="dialog"
+        aria-label="Date picker"
+        aria-modal="true"
+        className={s.calendar}
+        style={{
+          position: 'fixed',
+          top: pos.top,
+          left: pos.left,
+          width: pos.width,
+          zIndex: 9999,
+        }}
+      >
+        <div className={s.calHeader}>
+          <button type="button" className={s.navBtn}
+            onMouseDown={e => { e.preventDefault(); prevMonth() }}
+            aria-label="Previous month">
+            {ChevronLeft}
+          </button>
+          <span className={s.calTitle}>
+            {MONTHS[viewMonth]} {viewYear}
+          </span>
+          <button type="button" className={s.navBtn}
+            onMouseDown={e => { e.preventDefault(); nextMonth() }}
+            aria-label="Next month">
+            {ChevronRight}
+          </button>
+        </div>
 
-          <div className={s.calGrid}>
-            {DAYS.map(d => (
-              <div key={d} className={s.dayLabel}>{d}</div>
-            ))}
+        <div className={s.calGrid}>
+          {DAYS.map(d => (
+            <div key={d} className={s.dayLabel}>{d}</div>
+          ))}
 
-            {calendar.flat().map((day, idx) => {
-              if (day === null) return <div key={`empty-${idx}`} />
+          {calendar.flat().map((day, idx) => {
+            if (day === null) return <div key={`empty-${idx}`} />
 
-              const isSelected = !!(
-                selected &&
-                selected.getFullYear() === viewYear &&
-                selected.getMonth()    === viewMonth &&
-                selected.getDate()     === day
-              )
-              const isToday = (
-                today.y === viewYear &&
-                today.m === viewMonth &&
-                today.d === day
-              )
+            const isSelected = !!(
+              selected &&
+              selected.getFullYear() === viewYear &&
+              selected.getMonth() === viewMonth &&
+              selected.getDate() === day
+            )
+            const isToday = (
+              today.y === viewYear &&
+              today.m === viewMonth &&
+              today.d === day
+            )
 
-              return (
-                <button
-                  key={`${viewYear}-${viewMonth}-${day}`}
-                  type="button"
-                  className={[
-                    s.dayBtn,
-                    isSelected             ? s.daySelected : '',
-                    isToday && !isSelected ? s.dayToday    : '',
-                  ].filter(Boolean).join(' ')}
-                  onMouseDown={e => handleDayMouseDown(e, day)}
-                  aria-label={`${String(day).padStart(2,'0')}/${String(viewMonth+1).padStart(2,'0')}/${viewYear}`}
-                  aria-pressed={isSelected}
-                >
-                  {day}
-                </button>
-              )
-            })}
-          </div>
+            return (
+              <button
+                key={`${viewYear}-${viewMonth}-${day}`}
+                type="button"
+                className={[
+                  s.dayBtn,
+                  isSelected ? s.daySelected : '',
+                  isToday && !isSelected ? s.dayToday : '',
+                ].filter(Boolean).join(' ')}
+                onMouseDown={e => handleDayMouseDown(e, day)}
+                aria-label={`${String(day).padStart(2, '0')}/${String(viewMonth + 1).padStart(2, '0')}/${viewYear}`}
+                aria-pressed={isSelected}
+              >
+                {day}
+              </button>
+            )
+          })}
+        </div>
 
-          <div className={s.calFooter}>
-            <button type="button" className={s.footerBtn}
-              onMouseDown={clearValue}>
-              Clear
-            </button>
-            <button type="button"
-              className={`${s.footerBtn} ${s.footerBtnToday}`}
-              onMouseDown={goToday}>
-              Today
-            </button>
-          </div>
-        </div>,
-        document.body,
-      )
+        <div className={s.calFooter}>
+          <button type="button" className={s.footerBtn}
+            onMouseDown={clearValue}>
+            Clear
+          </button>
+          <button type="button"
+            className={`${s.footerBtn} ${s.footerBtnToday}`}
+            onMouseDown={goToday}>
+            Today
+          </button>
+        </div>
+      </div>,
+      document.body,
+    )
     : null
 
   return (

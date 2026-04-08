@@ -14,13 +14,13 @@ import TimeInput from './TimeInput'
 export type TableMode = 'xbar' | 'r'
 
 interface SPCDataTableProps {
-  data:        ChartDataPoint[]
-  spec:        InlineSpec
-  specId:      number
-  mode:        TableMode
-  isAdmin?:    boolean
-  onEdit?:     (point: ChartDataPoint) => void
-  onDeleted?:  () => void
+  data: ChartDataPoint[]
+  spec: InlineSpec
+  specId: number
+  mode: TableMode
+  isAdmin?: boolean
+  onEdit?: (point: ChartDataPoint) => void
+  onDeleted?: () => void
   onInserted?: () => Promise<void> | void
 }
 
@@ -28,9 +28,9 @@ interface SPCDataTableProps {
 interface ShiftRange { label: string; startH: number; startM: number; endH: number; endM: number }
 
 const SHIFT_SCHEDULE: ShiftRange[] = [
-  { label: 'A', startH:  7, startM:  0, endH: 15, endM:  9 },
+  { label: 'A', startH: 7, startM: 0, endH: 15, endM: 9 },
   { label: 'B', startH: 15, startM: 10, endH: 22, endM: 59 },
-  { label: 'C', startH: 23, startM:  0, endH:  6, endM: 59 },
+  { label: 'C', startH: 23, startM: 0, endH: 6, endM: 59 },
 ]
 
 function toMinutes(h: number, m: number): number { return h * 60 + m }
@@ -44,7 +44,7 @@ function deriveShift(timeStr: string): string {
 
   for (const s of SHIFT_SCHEDULE) {
     const start = toMinutes(s.startH, s.startM)
-    const end   = toMinutes(s.endH,   s.endM)
+    const end = toMinutes(s.endH, s.endM)
     if (start <= end) {
       if (t >= start && t <= end) return s.label
     } else {
@@ -56,8 +56,8 @@ function deriveShift(timeStr: string): string {
 
 // ─── Insert draft ─────────────────────────────────────────────────────────────
 interface InsertDraft {
-  date:  string
-  time:  string
+  date: string
+  time: string
   lotMO: string
   x1: string; x2: string; x3: string; x4: string; x5: string
 }
@@ -73,27 +73,27 @@ function buildDateTime(dateValue: string, timeValue: string): string {
 }
 
 // ─── Virtual table config ─────────────────────────────────────────────────────
-const ROW_HEIGHT   = 38
-const OVERSCAN     = 5
+const ROW_HEIGHT = 38
+const OVERSCAN = 5
 const DEFAULT_PAGE = 10
 
 const DEFAULT_COL_WIDTHS: Record<string, number> = {
-  idx:       36,
+  idx: 36,
   dateTime: 140,
-  lotMO:    120,
-  shift:     48,
+  lotMO: 120,
+  shift: 48,
   x1: 58, x2: 58, x3: 58, x4: 58, x5: 58,
-  val:       68,
-  status:   110,
-  actions:  100,
+  val: 68,
+  status: 110,
+  actions: 100,
 }
 const MIN_COL_WIDTH = 36
 
 // ─── ResizeHandle ─────────────────────────────────────────────────────────────
 interface ResizeHandleProps {
-  colKey:        string
+  colKey: string
   onResizeStart: (colKey: string, e: React.MouseEvent) => void
-  className:     string
+  className: string
 }
 function ResizeHandle({ colKey, onResizeStart, className }: ResizeHandleProps) {
   return (
@@ -122,9 +122,9 @@ function ResizeHandle({ colKey, onResizeStart, className }: ResizeHandleProps) {
 // }
 
 const STATUS_META = {
-  ok:   { label: 'In Control',     dotColor: '#059669' },
-  warn: { label: 'Near Limit',     dotColor: '#d97706' },
-  ooc:  { label: 'Out of Control', dotColor: '#dc2626' },
+  ok: { label: 'In Control', dotColor: '#059669' },
+  warn: { label: 'Near Limit', dotColor: '#d97706' },
+  ooc: { label: 'Out of Control', dotColor: '#dc2626' },
 }
 
 function formatThaiDateTime(raw: string | undefined): string {
@@ -132,13 +132,13 @@ function formatThaiDateTime(raw: string | undefined): string {
   const d = new Date(raw)
   if (isNaN(d.getTime())) return String(raw)
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone:   'Asia/Bangkok',
-    day:        '2-digit',
-    month:      '2-digit',
-    year:       'numeric',
-    hour:       '2-digit',
-    minute:     '2-digit',
-    hour12:     false,
+    timeZone: 'Asia/Bangkok',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
   }).formatToParts(d)
   const get = (type: string) => parts.find(p => p.type === type)?.value ?? '00'
   return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`
@@ -167,9 +167,9 @@ function useColResize(initial: Record<string, number>) {
     e.preventDefault()
     e.stopPropagation()
 
-    const th      = (e.currentTarget as HTMLElement).closest('th') as HTMLTableCellElement | null
-    const startX  = e.clientX
-    const startW  = th ? th.getBoundingClientRect().width : (initial[colKey] ?? MIN_COL_WIDTH)
+    const th = (e.currentTarget as HTMLElement).closest('th') as HTMLTableCellElement | null
+    const startX = e.clientX
+    const startW = th ? th.getBoundingClientRect().width : (initial[colKey] ?? MIN_COL_WIDTH)
 
     const onMove = (ev: MouseEvent) => {
       const next = Math.max(MIN_COL_WIDTH, startW + (ev.clientX - startX))
@@ -177,10 +177,10 @@ function useColResize(initial: Record<string, number>) {
     }
     const onUp = () => {
       window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup',   onUp)
+      window.removeEventListener('mouseup', onUp)
     }
     window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup',   onUp)
+    window.addEventListener('mouseup', onUp)
   }, [initial])
 
   return { widths, onResizeStart }
@@ -190,30 +190,30 @@ function useColResize(initial: Record<string, number>) {
 export default function SPCDataTable({
   data, spec, specId, mode, isAdmin, onEdit, onDeleted, onInserted,
 }: SPCDataTableProps) {
-  const isXBar  = mode === 'xbar'
+  const isXBar = mode === 'xbar'
   const tableId = useId()
 
-  const [focusedIdx,   setFocusedIdx]   = useState<number | null>(null)
-  const [deletingId,   setDeletingId]   = useState<number | null>(null)
+  const [focusedIdx, setFocusedIdx] = useState<number | null>(null)
+  const [deletingId, setDeletingId] = useState<number | null>(null)
   const [confirmDelId, setConfirmDelId] = useState<number | null>(null)
-  const [showInsert,   setShowInsert]   = useState(false)
-  const [draft,        setDraft]        = useState<InsertDraft>(EMPTY_DRAFT)
-  const [inserting,    setInserting]    = useState(false)
-  const [insertError,  setInsertError]  = useState<string | null>(null)
+  const [showInsert, setShowInsert] = useState(false)
+  const [draft, setDraft] = useState<InsertDraft>(EMPTY_DRAFT)
+  const [inserting, setInserting] = useState(false)
+  const [insertError, setInsertError] = useState<string | null>(null)
 
   const scrollRef = useRef<HTMLDivElement>(null)
-  const tbodyRef  = useRef<HTMLTableSectionElement>(null)
-  const pageSize  = useDynamicPageSize(scrollRef)
+  const tbodyRef = useRef<HTMLTableSectionElement>(null)
+  const pageSize = useDynamicPageSize(scrollRef)
 
   const { widths, onResizeStart } = useColResize(DEFAULT_COL_WIDTHS)
 
   const derivedShift = useMemo(() => deriveShift(draft.time), [draft.time])
 
   const virtualizer = useVirtualizer({
-    count:            data.length,
+    count: data.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize:     () => ROW_HEIGHT,
-    overscan:         OVERSCAN,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: OVERSCAN,
   })
   const virtualRows = virtualizer.getVirtualItems()
   const totalHeight = virtualizer.getTotalSize()
@@ -275,12 +275,12 @@ export default function SPCDataTable({
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTableSectionElement>) => {
     const cur = focusedIdx ?? 0
     switch (e.key) {
-      case 'ArrowDown': e.preventDefault(); navigateTo(cur + 1);         break
-      case 'ArrowUp':   e.preventDefault(); navigateTo(cur - 1);         break
-      case 'Home':      e.preventDefault(); navigateTo(0);               break
-      case 'End':       e.preventDefault(); navigateTo(data.length - 1); break
-      case 'PageDown':  e.preventDefault(); navigateTo(cur + pageSize);  break
-      case 'PageUp':    e.preventDefault(); navigateTo(cur - pageSize);  break
+      case 'ArrowDown': e.preventDefault(); navigateTo(cur + 1); break
+      case 'ArrowUp': e.preventDefault(); navigateTo(cur - 1); break
+      case 'Home': e.preventDefault(); navigateTo(0); break
+      case 'End': e.preventDefault(); navigateTo(data.length - 1); break
+      case 'PageDown': e.preventDefault(); navigateTo(cur + pageSize); break
+      case 'PageUp': e.preventDefault(); navigateTo(cur - pageSize); break
       case 'Enter':
         if (isAdmin && onEdit && focusedIdx !== null) {
           e.preventDefault()
@@ -466,13 +466,13 @@ export default function SPCDataTable({
             )}
 
             {virtualRows.map(vRow => {
-              const d          = data[vRow.index]
-              const status     = statuses[vRow.index]
-              const meta       = STATUS_META[status]
-              const focused    = focusedIdx === vRow.index
-              const val        = isXBar ? d.Avg : d.r
+              const d = data[vRow.index]
+              const status = statuses[vRow.index]
+              const meta = STATUS_META[status]
+              const focused = focusedIdx === vRow.index
+              const val = isXBar ? d.Avg : d.r
               const isDeleting = deletingId === d.ID
-              const isConfirm  = confirmDelId === d.ID
+              const isConfirm = confirmDelId === d.ID
 
               return (
                 <tr
@@ -486,9 +486,9 @@ export default function SPCDataTable({
                     styles.row,
                     // FIX: alternate stripe uses index, not DOM nth-child (which breaks with virtual rows)
                     vRow.index % 2 === 1 ? styles.rowEven : '',
-                    status === 'ooc'  ? styles.rowOoc     : '',
-                    status === 'warn' ? styles.rowWarn    : '',
-                    focused           ? styles.rowFocused : '',
+                    status === 'ooc' ? styles.rowOoc : '',
+                    status === 'warn' ? styles.rowWarn : '',
+                    focused ? styles.rowFocused : '',
                   ].filter(Boolean).join(' ')}
                   onClick={() => { navigateTo(vRow.index); setConfirmDelId(null) }}
                   onDoubleClick={() => { if (isAdmin && onEdit) onEdit(d) }}
@@ -503,7 +503,7 @@ export default function SPCDataTable({
                   </td>
 
                   {([1, 2, 3, 4, 5] as const).map(i => {
-                    const xVal    = d[`X${i}` as keyof ChartDataPoint] as number
+                    const xVal = d[`X${i}` as keyof ChartDataPoint] as number
                     const outSpec = xVal > spec.MaxVal || xVal < spec.MinVal
                     return (
                       <td
@@ -532,39 +532,39 @@ export default function SPCDataTable({
                   </td>
 
                   {isAdmin && (
-  <td className={`${styles.td} ${styles.tdActions}`} onClick={e => e.stopPropagation()}>
-    <span className={styles.tdActionsInner}>
-      {onEdit && (
-        <button
-          className={styles.editBtn}
-          onClick={() => onEdit(d)}
-          type="button"
-        >
-          Edit
-        </button>
-      )}
-      <button
-        className={`${styles.deleteBtn} ${isConfirm ? styles.deleteBtnConfirm : ''}`}
-        onClick={() => handleDeleteRow(d.ID)}
-        disabled={isDeleting}
-        title={isConfirm ? 'Click again to confirm' : 'Delete row'}
-        type="button"
-      >
-        {isDeleting ? '…' : isConfirm ? '⚠ Confirm' : 'Delete'}
-      </button>
-      {/* แสดง Cancel เฉพาะตอนรอ confirm */}
-      {isConfirm && (
-        <button
-          className={styles.cancelBtn}
-          onClick={() => setConfirmDelId(null)}
-          type="button"
-        >
-          Cancel
-        </button>
-      )}
-    </span>
-  </td>
-)}
+                    <td className={`${styles.td} ${styles.tdActions}`} onClick={e => e.stopPropagation()}>
+                      <span className={styles.tdActionsInner}>
+                        {onEdit && (
+                          <button
+                            className={styles.editBtn}
+                            onClick={() => onEdit(d)}
+                            type="button"
+                          >
+                            Edit
+                          </button>
+                        )}
+                        <button
+                          className={`${styles.deleteBtn} ${isConfirm ? styles.deleteBtnConfirm : ''}`}
+                          onClick={() => handleDeleteRow(d.ID)}
+                          disabled={isDeleting}
+                          title={isConfirm ? 'Click again to confirm' : 'Delete row'}
+                          type="button"
+                        >
+                          {isDeleting ? '…' : isConfirm ? '⚠ Confirm' : 'Delete'}
+                        </button>
+                        {/* แสดง Cancel เฉพาะตอนรอ confirm */}
+                        {isConfirm && (
+                          <button
+                            className={styles.cancelBtn}
+                            onClick={() => setConfirmDelId(null)}
+                            type="button"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </span>
+                    </td>
+                  )}
                 </tr>
               )
             })}

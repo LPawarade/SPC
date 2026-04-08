@@ -7,36 +7,36 @@ import { useEffect, useState } from 'react'
 import type { TempRecord, TempSpec, TempStatus } from '@/app/lib/mockTemperatureData'
 import { getTempStatus } from '@/app/lib/mockTemperatureData'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
-import styles       from '@/app/components/styles/EditModal.module.css'
+import styles from '@/app/components/styles/EditModal.module.css'
 
 export interface TempEditModalProps {
-  record:   TempRecord
-  spec:     TempSpec
-  onClose:  () => void
-  onSaved:  (updated: TempRecord) => void
+  record: TempRecord
+  spec: TempSpec
+  onClose: () => void
+  onSaved: (updated: TempRecord) => void
   onDelete: (id: number) => void
 }
 
 const STATUS_COLOR: Record<TempStatus, string> = {
-  ok:   '#059669',
+  ok: '#059669',
   warn: '#d97706',
-  ooc:  '#dc2626',
+  ooc: '#dc2626',
 }
 
 export default function TempEditModal({
   record, spec, onClose, onSaved, onDelete,
 }: TempEditModalProps) {
-  const [tempVal,    setTempVal]    = useState(String(record.temp))
-  const [saving,     setSaving]     = useState(false)
-  const [deleting,   setDeleting]   = useState(false)
-  const [error,      setError]      = useState<string | null>(null)
+  const [tempVal, setTempVal] = useState(String(record.temp))
+  const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
 
-  const parsed   = parseFloat(tempVal)
-  const isValid  = !isNaN(parsed)
-  const status   = isValid ? getTempStatus(parsed, spec) : null
-  const outSpec  = isValid && (parsed > spec.max || parsed < spec.min)
-  const invalid  = !isNaN(Number(tempVal)) ? false : tempVal !== '' && tempVal !== '-'
+  const parsed = parseFloat(tempVal)
+  const isValid = !isNaN(parsed)
+  const status = isValid ? getTempStatus(parsed, spec) : null
+  const outSpec = isValid && (parsed > spec.max || parsed < spec.min)
+  const invalid = !isNaN(Number(tempVal)) ? false : tempVal !== '' && tempVal !== '-'
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -58,7 +58,7 @@ export default function TempEditModal({
       await new Promise(res => setTimeout(res, 300))
       const updated: TempRecord = {
         ...record,
-        temp:      parsed,
+        temp: parsed,
         judgement: parsed >= spec.min && parsed <= spec.max ? 'OK' : 'NG',
       }
       onSaved(updated)
@@ -118,7 +118,7 @@ export default function TempEditModal({
             {[
               { label: 'USL', value: spec.max, cls: styles.specStripUsl },
               { label: 'UCL', value: spec.ucl, cls: styles.specStripUcl },
-              { label: 'CL',  value: spec.cl,  cls: styles.specStripNom },
+              { label: 'CL', value: spec.cl, cls: styles.specStripNom },
               { label: 'LCL', value: spec.lcl, cls: styles.specStripLcl },
               { label: 'LSL', value: spec.min, cls: styles.specStripLsl },
             ].map(cell => (
@@ -142,8 +142,8 @@ export default function TempEditModal({
               placeholder="0.00"
               className={[
                 styles.valInput,
-                invalid  ? styles.valInputError : '',
-                outSpec  ? styles.valInputWarn  : '',
+                invalid ? styles.valInputError : '',
+                outSpec ? styles.valInputWarn : '',
               ].filter(Boolean).join(' ')}
               style={{ width: 180, textAlign: 'center', fontSize: '1.25rem', height: 52 }}
               value={tempVal}

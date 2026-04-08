@@ -6,13 +6,13 @@
 import { useEffect, useState } from 'react'
 import type { WeightRecord, WeightSpec } from '@/app/lib/mockWeightData'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
-import styles       from '@/app/components/styles/EditModal.module.css'
+import styles from '@/app/components/styles/EditModal.module.css'
 
 export interface WeightEditModalProps {
-  record:   WeightRecord
-  spec:     WeightSpec
-  onClose:  () => void
-  onSaved:  (updated: WeightRecord) => void
+  record: WeightRecord
+  spec: WeightSpec
+  onClose: () => void
+  onSaved: (updated: WeightRecord) => void
   onDelete: (id: number) => void
 }
 
@@ -27,21 +27,21 @@ function getValueStatus(val: number, spec: WeightSpec): ValueStatus {
 }
 
 const STATUS_COLOR: Record<ValueStatus, string> = {
-  ok:   '#059669',
+  ok: '#059669',
   warn: '#d97706',
-  ooc:  '#dc2626',
+  ooc: '#dc2626',
 }
 
 export default function WeightEditModal({ record, spec, onClose, onSaved, onDelete }: WeightEditModalProps) {
-  const [valStr,     setValStr]     = useState(String(record.value))
-  const [saving,     setSaving]     = useState(false)
-  const [deleting,   setDeleting]   = useState(false)
-  const [error,      setError]      = useState<string | null>(null)
+  const [valStr, setValStr] = useState(String(record.value))
+  const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
 
-  const parsed  = parseFloat(valStr)
+  const parsed = parseFloat(valStr)
   const isValid = Number.isFinite(parsed)
-  const status  = isValid ? getValueStatus(parsed, spec) : null
+  const status = isValid ? getValueStatus(parsed, spec) : null
   const outSpec = isValid && (parsed > spec.drawingMax || parsed < spec.drawingMin)
 
   useEffect(() => {
@@ -62,8 +62,8 @@ export default function WeightEditModal({ record, spec, onClose, onSaved, onDele
       await new Promise(res => setTimeout(res, 300))
       onSaved({
         ...record,
-        value:      parsed,
-        judgement:  parsed >= spec.drawingMin && parsed <= spec.drawingMax ? 'OK' : 'NG',
+        value: parsed,
+        judgement: parsed >= spec.drawingMin && parsed <= spec.drawingMax ? 'OK' : 'NG',
       })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
@@ -91,15 +91,15 @@ export default function WeightEditModal({ record, spec, onClose, onSaved, onDele
             <h3 id="weight-edit-title" className={styles.modalTitle}>Edit Weight Record</h3>
             <div className={styles.modalMeta}>
               <span>{record.date}</span>
-              <span className={styles.modalMetaDot}/>
+              <span className={styles.modalMetaDot} />
               <span>{record.time}</span>
-              <span className={styles.modalMetaDot}/>
+              <span className={styles.modalMetaDot} />
               <span style={{ color: record.shift === 'A' ? '#0284c7' : record.shift === 'B' ? '#7c3aed' : '#0f766e', fontWeight: 700 }}>
                 Shift {record.shift}
               </span>
-              <span className={styles.modalMetaDot}/>
+              <span className={styles.modalMetaDot} />
               <span style={{ textTransform: 'uppercase' }}>{record.lot}</span>
-              <span className={styles.modalMetaDot}/>
+              <span className={styles.modalMetaDot} />
               <span style={{ color: 'var(--text-400)' }}>{record.smpl}</span>
             </div>
           </div>
@@ -110,9 +110,9 @@ export default function WeightEditModal({ record, spec, onClose, onSaved, onDele
           <div className={styles.specStrip}>
             {[
               { label: 'USL', value: spec.drawingMax, cls: styles.specStripUsl },
-              { label: 'UCL', value: spec.ucl,        cls: styles.specStripUcl },
-              { label: 'CL',  value: spec.cl,         cls: styles.specStripNom },
-              { label: 'LCL', value: spec.lcl,        cls: styles.specStripLcl },
+              { label: 'UCL', value: spec.ucl, cls: styles.specStripUcl },
+              { label: 'CL', value: spec.cl, cls: styles.specStripNom },
+              { label: 'LCL', value: spec.lcl, cls: styles.specStripLcl },
               { label: 'LSL', value: spec.drawingMin, cls: styles.specStripLsl },
             ].map(cell => (
               <div key={cell.label} className={styles.specStripCell}>
@@ -173,7 +173,7 @@ export default function WeightEditModal({ record, spec, onClose, onSaved, onDele
           {confirmDel && (
             <button className={topbarStyles.btnSecondary} onClick={() => setConfirmDel(false)} disabled={deleting}>Cancel</button>
           )}
-          <span style={{ flex: 1 }}/>
+          <span style={{ flex: 1 }} />
           {!confirmDel && (
             <>
               <button className={topbarStyles.btnSecondary} onClick={onClose} disabled={saving}>Cancel</button>

@@ -30,7 +30,7 @@ const BASE_URL = config.apiServer
 // เหตุผล: เวลา User กดเปลี่ยนเงื่อนไข (เช่น เปลี่ยน Dropdown รัวๆ) Request เก่าที่ยังโหลดไม่เสร็จควรถูกยกเลิก (Cancel)
 // เพื่อไม่ให้มันเอาข้อมูลเก่ามาแสดงทับข้อมูลใหม่ signal นี้จะทำงานคู่กับ AbortController ในฝั่ง React
 async function apiFetch<T>(
-  path:    string,
+  path: string,
   options: RequestInit = {},
   signal?: AbortSignal,
 ): Promise<T> {
@@ -100,10 +100,10 @@ export async function fetchParameters(
 }
 
 export async function fetchMachines(
-  modelId:   number,
-  process:   string,
+  modelId: number,
+  process: string,
   parameter: string,
-  signal?:   AbortSignal,
+  signal?: AbortSignal,
 ): Promise<MachineOption[]> {
   const qs = new URLSearchParams({ modelId: String(modelId), process, parameter })
   const res = await apiFetch<{ data: MachineOption[] }>(`/api/inline/filters/machines?${qs}`, {}, signal)
@@ -111,10 +111,10 @@ export async function fetchMachines(
 }
 
 export async function fetchShifts(
-  specId:    number,
+  specId: number,
   startDate: string,
-  endDate:   string,
-  signal?:   AbortSignal,
+  endDate: string,
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const qs = new URLSearchParams({ specId: String(specId), startDate, endDate })
   const res = await apiFetch<{ data: string[] }>(`/api/inline/filters/shifts?${qs}`, {}, signal)
@@ -136,29 +136,29 @@ export async function fetchSpec(specId: number, signal?: AbortSignal): Promise<I
 // ============================================================
 
 export interface FetchDataParams {
-  specId:    number
+  specId: number
   startDate: string
-  endDate:   string
-  shift?:    string
-  useReal?:  boolean
+  endDate: string
+  shift?: string
+  useReal?: boolean
 }
 
 export interface FetchDataResult {
-  data:   RawDataPoint[]
+  data: RawDataPoint[]
   isReal: boolean
-  count:  number
+  count: number
 }
 
 export async function fetchInlineData(
-  params:  FetchDataParams,
+  params: FetchDataParams,
   signal?: AbortSignal,
 ): Promise<FetchDataResult> {
   const qs = new URLSearchParams({
-    specId:    String(params.specId),
+    specId: String(params.specId),
     startDate: params.startDate,
-    endDate:   params.endDate,
+    endDate: params.endDate,
   })
-  
+
   // append ค่าที่มีโอกาสเป็น undefined อย่างปลอดภัย
   if (params.shift) qs.append('shift', params.shift)
   if (params.useReal !== undefined) qs.append('useReal', String(params.useReal))
@@ -178,7 +178,7 @@ export interface UpsertPayload {
 export async function updateInlineRow(id: number, values: UpsertPayload): Promise<RawDataPoint> {
   const res = await apiFetch<{ data: RawDataPoint }>(`/api/inline/data/${id}`, {
     method: 'PUT',
-    body:   JSON.stringify(values),
+    body: JSON.stringify(values),
   })
   return res.data
 }
@@ -188,16 +188,16 @@ export async function deleteInlineRow(id: number): Promise<void> {
 }
 
 export interface InsertPayload extends UpsertPayload {
-  specId:   number
+  specId: number
   dateTime: string
-  lotMO:    string
-  shift:    string
+  lotMO: string
+  shift: string
 }
 
 export async function insertInlineRow(payload: InsertPayload): Promise<RawDataPoint> {
   const res = await apiFetch<{ data: RawDataPoint }>('/api/inline/data', {
     method: 'POST',
-    body:   JSON.stringify(payload),
+    body: JSON.stringify(payload),
   })
   return res.data
 }

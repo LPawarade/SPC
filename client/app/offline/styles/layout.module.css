@@ -7,7 +7,9 @@
   overflow-x: hidden;
 }
 
-.bgGrid { display: none; }
+.bgGrid {
+  display: none;
+}
 
 .main {
   flex: 1;
@@ -40,8 +42,14 @@
   text-align: center;
   letter-spacing: .04em;
 }
-.emptyState strong { color: var(--text-500); font-weight: 600; }
+
+.emptyState strong {
+  color: var(--text-500);
+  font-weight: 600;
+}
 
 @media (max-width: 900px) {
-  .main { padding: var(--sp-4); }
+  .main {
+    padding: var(--sp-4);
+  }
 }

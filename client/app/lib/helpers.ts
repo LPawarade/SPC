@@ -92,17 +92,17 @@ export function useChartColors(theme: string): ChartColors {
   return useMemo(() => {
     const dark = theme === 'dark'
     return {
-      grid:    dark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)',
-      axis:    dark ? '#52525b' : '#cbd5e1',
-      accent:  dark ? '#60a5fa' : '#1a56db',
+      grid: dark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)',
+      axis: dark ? '#52525b' : '#cbd5e1',
+      accent: dark ? '#60a5fa' : '#1a56db',
       success: dark ? '#34d399' : '#059669',
       warning: dark ? '#fbbf24' : '#d97706',
-      error:   dark ? '#f87171' : '#dc2626',
+      error: dark ? '#f87171' : '#dc2626',
       // WHY: แยก cl และ rCl ออกจากกัน
       // ของเดิม rCl ใช้สีเดียวกับ cl ทำให้ดูกราฟ X-bar กับ R-chart พร้อมกันแล้วสับสน
       // cl  → เขียว: แทน center line บน X-bar chart (ค่าเฉลี่ยที่ต้องการ)
       // rCl → น้ำเงิน: แทน center line บน R-chart (ค่า range เฉลี่ย)
-      cl:  dark ? '#4ade80' : '#16a34a',
+      cl: dark ? '#4ade80' : '#16a34a',
       rCl: dark ? '#60a5fa' : '#1a56db',
     }
   }, [theme])
@@ -123,17 +123,17 @@ export function useChartColors(theme: string): ChartColors {
  */
 export function filtersToParams(f: InlineFilters, useReal?: boolean): URLSearchParams {
   const p = new URLSearchParams()
-  if (f.typeId)      p.set('typeId',      String(f.typeId))
-  if (f.typeName)    p.set('typeName',    f.typeName)
-  if (f.modelId)     p.set('modelId',     String(f.modelId))
-  if (f.modelName)   p.set('modelName',   f.modelName)
+  if (f.typeId) p.set('typeId', String(f.typeId))
+  if (f.typeName) p.set('typeName', f.typeName)
+  if (f.modelId) p.set('modelId', String(f.modelId))
+  if (f.modelName) p.set('modelName', f.modelName)
   if (f.processName) p.set('processName', f.processName)
-  if (f.parameter)   p.set('parameter',   f.parameter)
-  if (f.machine)     p.set('machine',     f.machine)
-  if (f.specId)      p.set('specId',      String(f.specId))
-  if (f.startDate)   p.set('startDate',   f.startDate)
-  if (f.endDate)     p.set('endDate',     f.endDate)
-  if (f.shift)       p.set('shift',       f.shift)
+  if (f.parameter) p.set('parameter', f.parameter)
+  if (f.machine) p.set('machine', f.machine)
+  if (f.specId) p.set('specId', String(f.specId))
+  if (f.startDate) p.set('startDate', f.startDate)
+  if (f.endDate) p.set('endDate', f.endDate)
+  if (f.shift) p.set('shift', f.shift)
   // WHY: persist useReal ใน URL เพื่อให้ state ถูกต้องหลัง refresh
   // ถ้าไม่เก็บ URL user ที่เปิด real data จะกลับมาเห็น fake data ทุกครั้งที่ refresh
   if (useReal) p.set('useReal', 'true')
@@ -142,17 +142,17 @@ export function filtersToParams(f: InlineFilters, useReal?: boolean): URLSearchP
 
 export function paramsToFilters(p: URLSearchParams): InlineFilters {
   return {
-    typeId:      p.get('typeId')      ? +p.get('typeId')!      : undefined,
-    typeName:    p.get('typeName')    ?? undefined,
-    modelId:     p.get('modelId')     ? +p.get('modelId')!     : undefined,
-    modelName:   p.get('modelName')   ?? undefined,
+    typeId: p.get('typeId') ? +p.get('typeId')! : undefined,
+    typeName: p.get('typeName') ?? undefined,
+    modelId: p.get('modelId') ? +p.get('modelId')! : undefined,
+    modelName: p.get('modelName') ?? undefined,
     processName: p.get('processName') ?? undefined,
-    parameter:   p.get('parameter')   ?? undefined,
-    machine:     p.get('machine')     ?? undefined,
-    specId:      p.get('specId')      ? +p.get('specId')!      : undefined,
-    startDate:   p.get('startDate')   ?? undefined,
-    endDate:     p.get('endDate')     ?? undefined,
-    shift:       p.get('shift')       ?? undefined,
+    parameter: p.get('parameter') ?? undefined,
+    machine: p.get('machine') ?? undefined,
+    specId: p.get('specId') ? +p.get('specId')! : undefined,
+    startDate: p.get('startDate') ?? undefined,
+    endDate: p.get('endDate') ?? undefined,
+    shift: p.get('shift') ?? undefined,
   }
 }
 

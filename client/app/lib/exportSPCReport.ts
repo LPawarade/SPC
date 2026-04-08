@@ -15,62 +15,62 @@ import type { ChartDataPoint, InlineSpec, InlineFilters } from './spcTypes'
 // ── AIAG / ISO SPC Color Palette ─────────────────────────────────────────
 const C = {
   // Brand / Corporate
-  headerBg:    '0F172A',   // Slate-900
-  headerFg:    'FFFFFF',
-  accentBlue:  '1A56DB',   // Primary accent
-  accentFg:    'FFFFFF',
+  headerBg: '0F172A',   // Slate-900
+  headerFg: 'FFFFFF',
+  accentBlue: '1A56DB',   // Primary accent
+  accentFg: 'FFFFFF',
 
   // Section headers
-  sectionBg:   '1E3A5F',   // Deep navy
-  sectionFg:   'FFFFFF',
+  sectionBg: '1E3A5F',   // Deep navy
+  sectionFg: 'FFFFFF',
 
   // Sub-headers
-  subBg:       'EFF6FF',   // Blue-50
-  subFg:       '1E40AF',   // Blue-800
+  subBg: 'EFF6FF',   // Blue-50
+  subFg: '1E40AF',   // Blue-800
 
   // Control limits — AIAG color standard
-  uslLsl:      'FEE2E2',   // Red-100 bg   (spec limits)
-  uslLslBdr:   'DC2626',   // Red-600
-  uslLslTxt:   '991B1B',   // Red-800
+  uslLsl: 'FEE2E2',   // Red-100 bg   (spec limits)
+  uslLslBdr: 'DC2626',   // Red-600
+  uslLslTxt: '991B1B',   // Red-800
 
-  uclLcl:      'FEF3C7',   // Amber-100 bg (control limits)
-  uclLclBdr:   'D97706',   // Amber-600
-  uclLclTxt:   '92400E',   // Amber-800
+  uclLcl: 'FEF3C7',   // Amber-100 bg (control limits)
+  uclLclBdr: 'D97706',   // Amber-600
+  uclLclTxt: '92400E',   // Amber-800
 
-  cl:          'EEF2FF',   // Indigo-50 bg (center line)
-  clBdr:       '6366F1',   // Indigo-500
-  clTxt:       '3730A3',   // Indigo-800
+  cl: 'EEF2FF',   // Indigo-50 bg (center line)
+  clBdr: '6366F1',   // Indigo-500
+  clTxt: '3730A3',   // Indigo-800
 
   // Data rows
-  rowOdd:      'F8FAFC',   // Slate-50
-  rowEven:     'FFFFFF',
-  rowOoc:      'FFF1F2',   // Rose-50   — Out of Control
-  rowOocBdr:   'FCA5A5',
-  rowOocTxt:   'DC2626',
-  rowWarn:     'FFFBEB',   // Amber-50  — Warning
-  rowWarnTxt:  'D97706',
+  rowOdd: 'F8FAFC',   // Slate-50
+  rowEven: 'FFFFFF',
+  rowOoc: 'FFF1F2',   // Rose-50   — Out of Control
+  rowOocBdr: 'FCA5A5',
+  rowOocTxt: 'DC2626',
+  rowWarn: 'FFFBEB',   // Amber-50  — Warning
+  rowWarnTxt: 'D97706',
 
   // KPI
-  kpiGreen:    'ECFDF5',   // Emerald-50
+  kpiGreen: 'ECFDF5',   // Emerald-50
   kpiGreenBdr: '059669',
-  kpiAmber:    'FFFBEB',
+  kpiAmber: 'FFFBEB',
   kpiAmberBdr: 'D97706',
-  kpiRed:      'FFF1F2',
-  kpiRedBdr:   'DC2626',
+  kpiRed: 'FFF1F2',
+  kpiRedBdr: 'DC2626',
 
   // Borders / Misc
-  border:      'CBD5E1',   // Slate-300
-  borderDark:  '64748B',   // Slate-500
-  text:        '0F172A',
-  textMuted:   '64748B',
-  textLight:   '94A3B8',
-  white:       'FFFFFF',
-  tableBg:     'F1F5F9',   // Slate-100
+  border: 'CBD5E1',   // Slate-300
+  borderDark: '64748B',   // Slate-500
+  text: '0F172A',
+  textMuted: '64748B',
+  textLight: '94A3B8',
+  white: 'FFFFFF',
+  tableBg: 'F1F5F9',   // Slate-100
 
   // Status chips (text color)
-  ok:          '059669',
-  warn:        'D97706',
-  ooc:         'DC2626',
+  ok: '059669',
+  warn: 'D97706',
+  ooc: 'DC2626',
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -97,11 +97,11 @@ function formatDateTime(raw: string | undefined): string {
   if (!raw) return ''
   const d = new Date(raw)
   if (isNaN(d.getTime())) return raw ?? ''
-  const dd   = String(d.getDate()).padStart(2, '0')
-  const mm   = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
   const yyyy = d.getFullYear()
-  const hh   = String(d.getHours()).padStart(2, '0')
-  const min  = String(d.getMinutes()).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const min = String(d.getMinutes()).padStart(2, '0')
   return `${dd}/${mm}/${yyyy} ${hh}:${min}`
 }
 
@@ -111,14 +111,14 @@ function computeR(d: ChartDataPoint): number {
 
 function getXBarStatus(avg: number, spec: InlineSpec): 'ok' | 'warn' | 'ooc' {
   if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
-  if (avg > spec.UCL    || avg < spec.LCL)   return 'ooc'
+  if (avg > spec.UCL || avg < spec.LCL) return 'ooc'
   const warn = (spec.UCL - spec.LCL) / 6
   if (avg > spec.UCL - warn || avg < spec.LCL + warn) return 'warn'
   return 'ok'
 }
 
 function getRStatus(r: number, spec: InlineSpec): 'ok' | 'warn' | 'ooc' {
-  if (r > spec.R_UCL)        return 'ooc'
+  if (r > spec.R_UCL) return 'ooc'
   if (r > spec.R_UCL * 0.8) return 'warn'
   return 'ok'
 }
@@ -127,17 +127,17 @@ function computeCpk(data: ChartDataPoint[], spec: InlineSpec): number {
   if (data.length === 0) return 0
   const xBarBar = data.reduce((s, d) => s + d.Avg, 0) / data.length
   const sValues = data.map(d => {
-    const vals     = [d.X1, d.X2, d.X3, d.X4, d.X5]
-    const mean     = vals.reduce((a, b) => a + b, 0) / 5
+    const vals = [d.X1, d.X2, d.X3, d.X4, d.X5]
+    const mean = vals.reduce((a, b) => a + b, 0) / 5
     const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / 4
     return Math.sqrt(variance)
   })
-  const sBar  = sValues.reduce((a, b) => a + b, 0) / sValues.length
+  const sBar = sValues.reduce((a, b) => a + b, 0) / sValues.length
   const sigma = sBar / 0.9400
   if (sigma === 0) return 0
   return Math.min(
     (spec.MaxVal - xBarBar) / (3 * sigma),
-    (xBarBar    - spec.MinVal) / (3 * sigma),
+    (xBarBar - spec.MinVal) / (3 * sigma),
   )
 }
 
@@ -159,56 +159,56 @@ function cpkColor(cpk: number): [string, string] {
 function styleCell(
   cell: ExcelJS.Cell,
   opts: {
-    bold?:         boolean
-    italic?:       boolean
-    size?:         number
-    fg?:           string   // font color
-    bg?:           string   // fill color
-    align?:        ExcelJS.Alignment['horizontal']
-    valign?:       ExcelJS.Alignment['vertical']
-    wrap?:         boolean
-    borders?:      Partial<ExcelJS.Borders>
-    numFmt?:       string
-    fontName?:     string
+    bold?: boolean
+    italic?: boolean
+    size?: number
+    fg?: string   // font color
+    bg?: string   // fill color
+    align?: ExcelJS.Alignment['horizontal']
+    valign?: ExcelJS.Alignment['vertical']
+    wrap?: boolean
+    borders?: Partial<ExcelJS.Borders>
+    numFmt?: string
+    fontName?: string
   },
 ) {
   cell.font = {
-    name:   opts.fontName ?? 'Arial',
-    bold:   opts.bold   ?? false,
+    name: opts.fontName ?? 'Arial',
+    bold: opts.bold ?? false,
     italic: opts.italic ?? false,
-    size:   opts.size   ?? 10,
-    color:  opts.fg ? rgb(opts.fg) : rgb(C.text),
+    size: opts.size ?? 10,
+    color: opts.fg ? rgb(opts.fg) : rgb(C.text),
   }
   if (opts.bg) cell.fill = fill(opts.bg)
   cell.alignment = {
-    horizontal: opts.align  ?? 'left',
-    vertical:   opts.valign ?? 'middle',
-    wrapText:   opts.wrap   ?? false,
+    horizontal: opts.align ?? 'left',
+    vertical: opts.valign ?? 'middle',
+    wrapText: opts.wrap ?? false,
   }
   if (opts.borders) cell.border = opts.borders
-  if (opts.numFmt)  cell.numFmt = opts.numFmt
+  if (opts.numFmt) cell.numFmt = opts.numFmt
 }
 
 // ── Main export function ──────────────────────────────────────────────────
 
 export interface SPCReportOptions {
-  data:      ChartDataPoint[]
-  spec:      InlineSpec
-  filters:   InlineFilters
-  isReal?:   boolean
+  data: ChartDataPoint[]
+  spec: InlineSpec
+  filters: InlineFilters
+  isReal?: boolean
 }
 
 export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   const { data, spec, filters, isReal = false } = opts
   const wb = new ExcelJS.Workbook()
 
-  wb.creator  = 'SPC System — Inline Dashboard'
-  wb.created  = new Date()
+  wb.creator = 'SPC System — Inline Dashboard'
+  wb.created = new Date()
   wb.modified = new Date()
   wb.properties.date1904 = false
 
-  const cpk     = computeCpk(data, spec)
-  const avgVal  = data.length > 0 ? data.reduce((s, d) => s + d.Avg, 0) / data.length : 0
+  const cpk = computeCpk(data, spec)
+  const avgVal = data.length > 0 ? data.reduce((s, d) => s + d.Avg, 0) / data.length : 0
   const [cpkBg, cpkBdr] = cpkColor(cpk)
   const reportDate = new Date().toLocaleDateString('th-TH', {
     year: 'numeric', month: 'long', day: 'numeric',
@@ -220,39 +220,39 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   // ══════════════════════════════════════════════════════════════════════════
   const ws = wb.addWorksheet('SPC Report', {
     pageSetup: {
-      paperSize:   9,   // A4
+      paperSize: 9,   // A4
       orientation: 'landscape',
-      fitToPage:   true,
-      fitToWidth:  1,
+      fitToPage: true,
+      fitToWidth: 1,
       fitToHeight: 0,
-      margins:     { left: 0.5, right: 0.5, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 },
+      margins: { left: 0.5, right: 0.5, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 },
     },
     headerFooter: {
       oddHeader: `&L&"Arial,Bold"&10SPC INLINE MONITORING REPORT&R&"Arial,Regular"&8${dataType} · Generated: ${reportDate}`,
-      oddFooter:  '&L&"Arial,Regular"&8© SPC System — Inline Dashboard&R&"Arial,Regular"&8Page &P of &N',
+      oddFooter: '&L&"Arial,Regular"&8© SPC System — Inline Dashboard&R&"Arial,Regular"&8Page &P of &N',
     },
     views: [{ state: 'normal', showGridLines: false }],
   })
 
   // ── Column widths ─────────────────────────────────────────────────────────
   ws.columns = [
-    { key: 'A', width: 4  },   // A  row index
+    { key: 'A', width: 4 },   // A  row index
     { key: 'B', width: 18 },   // B  date/time
     { key: 'C', width: 14 },   // C  lot/mo
-    { key: 'D', width: 7  },   // D  shift
-    { key: 'E', width: 9  },   // E  x1
-    { key: 'F', width: 9  },   // F  x2
-    { key: 'G', width: 9  },   // G  x3
-    { key: 'H', width: 9  },   // H  x4
-    { key: 'I', width: 9  },   // I  x5
+    { key: 'D', width: 7 },   // D  shift
+    { key: 'E', width: 9 },   // E  x1
+    { key: 'F', width: 9 },   // F  x2
+    { key: 'G', width: 9 },   // G  x3
+    { key: 'H', width: 9 },   // H  x4
+    { key: 'I', width: 9 },   // I  x5
     { key: 'J', width: 10 },   // J  x-bar avg
     { key: 'K', width: 10 },   // K  R range
     { key: 'L', width: 14 },   // L  xbar status
     { key: 'M', width: 14 },   // M  r status
-    { key: 'N', width: 4  },   // N  spacer
+    { key: 'N', width: 4 },   // N  spacer
     { key: 'O', width: 14 },   // O  spec key
     { key: 'P', width: 12 },   // P  spec value
-    { key: 'Q', width: 3  },   // Q  spacer
+    { key: 'Q', width: 3 },   // Q  spacer
     { key: 'R', width: 14 },   // R  kpi key
     { key: 'S', width: 12 },   // S  kpi value
   ]
@@ -293,7 +293,7 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   ws.mergeCells(`A${row}:S${row}`)
   const stripe = ws.getCell(`A${row}`)
   stripe.value = ''
-  stripe.fill  = fill(C.accentBlue)
+  stripe.fill = fill(C.accentBlue)
   ws.getRow(row).height = 3
   row++
 
@@ -430,7 +430,7 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
     spec.R_CL.toFixed(2),
     spec.Unit ?? '—',
   ]
-  const limBgs  = ['', C.uslLsl, C.uclLcl, C.cl, C.uclLcl, C.cl, C.rowOdd]
+  const limBgs = ['', C.uslLsl, C.uclLcl, C.cl, C.uclLcl, C.cl, C.rowOdd]
   const limBdrs = ['', C.uslLslBdr, C.uclLclBdr, C.clBdr, C.uclLclBdr, C.clBdr, C.border]
   const limTxts = ['', C.uslLslTxt, C.uclLclTxt, C.clTxt, C.uclLclTxt, C.clTxt, C.text]
 
@@ -464,7 +464,7 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   const headerRow = ws.getRow(row)
   headerRow.height = 18
   colHeaders.forEach((h, i) => {
-    const col  = String.fromCharCode(65 + i)
+    const col = String.fromCharCode(65 + i)
     const cell = ws.getCell(`${col}${row}`)
     cell.value = h
     styleCell(cell, {
@@ -478,10 +478,10 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   // Data rows
   data.forEach((d, idx) => {
     const xbarStatus = getXBarStatus(d.Avg, spec)
-    const rStatus    = getRStatus(d.r ?? computeR(d), spec)
-    const rVal       = d.r ?? computeR(d)
-    const isOoc      = xbarStatus === 'ooc' || rStatus === 'ooc'
-    const isWarn     = !isOoc && (xbarStatus === 'warn' || rStatus === 'warn')
+    const rStatus = getRStatus(d.r ?? computeR(d), spec)
+    const rVal = d.r ?? computeR(d)
+    const isOoc = xbarStatus === 'ooc' || rStatus === 'ooc'
+    const isWarn = !isOoc && (xbarStatus === 'warn' || rStatus === 'warn')
 
     const rowBg = isOoc ? C.rowOoc : isWarn ? C.rowWarn : idx % 2 === 0 ? C.rowOdd : C.rowEven
 
@@ -494,21 +494,21 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
       d.Avg,
       rVal,
       xbarStatus === 'ooc' ? '⚠ OOC' : xbarStatus === 'warn' ? '△ Warn' : '✓ OK',
-      rStatus    === 'ooc' ? '⚠ OOC' : rStatus    === 'warn' ? '△ Warn' : '✓ OK',
+      rStatus === 'ooc' ? '⚠ OOC' : rStatus === 'warn' ? '△ Warn' : '✓ OK',
     ]
 
     const dataRowObj = ws.getRow(row)
     dataRowObj.height = 16
 
     values.forEach((v, i) => {
-      const col  = String.fromCharCode(65 + i)
+      const col = String.fromCharCode(65 + i)
       const cell = ws.getCell(`${col}${row}`)
       cell.value = v
 
       // Base style
       let fg = C.text
       if (i === 11) fg = xbarStatus === 'ooc' ? C.ooc : xbarStatus === 'warn' ? C.warn : C.ok
-      if (i === 12) fg = rStatus    === 'ooc' ? C.ooc : rStatus    === 'warn' ? C.warn : C.ok
+      if (i === 12) fg = rStatus === 'ooc' ? C.ooc : rStatus === 'warn' ? C.warn : C.ok
 
       // Out-of-spec individual X values
       if (i >= 4 && i <= 8) {
@@ -517,13 +517,13 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
       }
 
       styleCell(cell, {
-        size:    i === 0 ? 8 : 9,
+        size: i === 0 ? 8 : 9,
         fg,
-        bg:      rowBg,
-        bold:    i === 9 || i === 10 || isOoc,
-        align:   i >= 4 ? 'center' : 'left',
+        bg: rowBg,
+        bold: i === 9 || i === 10 || isOoc,
+        align: i >= 4 ? 'center' : 'left',
         borders: border(C.border, 'hair'),
-        numFmt:  i >= 4 && i <= 10 ? '0.00' : undefined,
+        numFmt: i >= 4 && i <= 10 ? '0.00' : undefined,
         fontName: i >= 4 && i <= 10 ? 'Courier New' : 'Arial',
       })
     })
@@ -537,9 +537,9 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   totLbl.value = `TOTAL: ${data.length} subgroups`
   styleCell(totLbl, { bold: true, size: 9, fg: C.white, bg: C.headerBg, borders: border(C.borderDark) })
 
-  const oocCount  = data.filter(d => getXBarStatus(d.Avg, spec) === 'ooc').length
+  const oocCount = data.filter(d => getXBarStatus(d.Avg, spec) === 'ooc').length
   const warnCount = data.filter(d => getXBarStatus(d.Avg, spec) === 'warn').length
-  const okCount   = data.length - oocCount - warnCount
+  const okCount = data.length - oocCount - warnCount
 
   ws.mergeCells(`D${row}:F${row}`)
   ws.getCell(`D${row}`).value = `✓ OK: ${okCount}`
@@ -562,8 +562,8 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   })
 
   wsX.columns = [
-    { width: 5  }, { width: 18 }, { width: 13 }, { width: 7 },
-    { width: 9  }, { width: 9  }, { width: 9  }, { width: 9 }, { width: 9 },
+    { width: 5 }, { width: 18 }, { width: 13 }, { width: 7 },
+    { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 },
     { width: 11 }, { width: 11 }, { width: 10 }, { width: 16 }, { width: 30 },
   ]
 
@@ -581,7 +581,7 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
 
   wsX.mergeCells(`A${rx}:N${rx}`)
   wsX.getCell(`A${rx}`).value = ''
-  wsX.getCell(`A${rx}`).fill  = fill(C.accentBlue)
+  wsX.getCell(`A${rx}`).fill = fill(C.accentBlue)
   wsX.getRow(rx).height = 3; rx++
 
   rx++ // spacer
@@ -596,21 +596,21 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   rx++
 
   data.forEach((d, idx) => {
-    const vals       = [d.X1, d.X2, d.X3, d.X4, d.X5]
-    const mean       = vals.reduce((a, b) => a + b, 0) / 5
-    const variance   = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / 4
-    const stdDev     = Math.sqrt(variance)
-    const sigmaPos   = (spec.UCL - mean) / ((spec.UCL - spec.LCL) / 6)
-    const status     = getXBarStatus(d.Avg, spec)
-    const isOoc      = status === 'ooc'
-    const isWarn     = status === 'warn'
-    const rowBg      = isOoc ? C.rowOoc : isWarn ? C.rowWarn : idx % 2 === 0 ? C.rowOdd : C.rowEven
+    const vals = [d.X1, d.X2, d.X3, d.X4, d.X5]
+    const mean = vals.reduce((a, b) => a + b, 0) / 5
+    const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / 4
+    const stdDev = Math.sqrt(variance)
+    const sigmaPos = (spec.UCL - mean) / ((spec.UCL - spec.LCL) / 6)
+    const status = getXBarStatus(d.Avg, spec)
+    const isOoc = status === 'ooc'
+    const isWarn = status === 'warn'
+    const rowBg = isOoc ? C.rowOoc : isWarn ? C.rowWarn : idx % 2 === 0 ? C.rowOdd : C.rowEven
 
     let violation = ''
     if (d.Avg > spec.MaxVal) violation = `ABOVE USL (${spec.MaxVal.toFixed(2)}) by ${(d.Avg - spec.MaxVal).toFixed(2)}`
     else if (d.Avg < spec.MinVal) violation = `BELOW LSL (${spec.MinVal.toFixed(2)}) by ${(spec.MinVal - d.Avg).toFixed(2)}`
-    else if (d.Avg > spec.UCL)   violation = `Above UCL (${spec.UCL.toFixed(2)}) by ${(d.Avg - spec.UCL).toFixed(2)}`
-    else if (d.Avg < spec.LCL)   violation = `Below LCL (${spec.LCL.toFixed(2)}) by ${(spec.LCL - d.Avg).toFixed(2)}`
+    else if (d.Avg > spec.UCL) violation = `Above UCL (${spec.UCL.toFixed(2)}) by ${(d.Avg - spec.UCL).toFixed(2)}`
+    else if (d.Avg < spec.LCL) violation = `Below LCL (${spec.LCL.toFixed(2)}) by ${(spec.LCL - d.Avg).toFixed(2)}`
 
     const rowValues = [
       idx + 1, formatDateTime(d.label), d.LotMO, d.Shift,
@@ -649,7 +649,7 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
 
   wsR.columns = [
     { width: 5 }, { width: 18 }, { width: 13 }, { width: 7 },
-    { width: 9 }, { width: 9  }, { width: 9  }, { width: 9 }, { width: 9 },
+    { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 }, { width: 9 },
     { width: 11 }, { width: 11 }, { width: 16 }, { width: 28 },
   ]
 
@@ -681,12 +681,12 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   rr++
 
   data.forEach((d, idx) => {
-    const rVal   = d.r ?? computeR(d)
-    const rPct   = spec.R_UCL > 0 ? (rVal / spec.R_UCL) * 100 : 0
+    const rVal = d.r ?? computeR(d)
+    const rPct = spec.R_UCL > 0 ? (rVal / spec.R_UCL) * 100 : 0
     const status = getRStatus(rVal, spec)
-    const isOoc  = status === 'ooc'
+    const isOoc = status === 'ooc'
     const isWarn = status === 'warn'
-    const rowBg  = isOoc ? C.rowOoc : isWarn ? C.rowWarn : idx % 2 === 0 ? C.rowOdd : C.rowEven
+    const rowBg = isOoc ? C.rowOoc : isWarn ? C.rowWarn : idx % 2 === 0 ? C.rowOdd : C.rowEven
 
     let violation = ''
     if (rVal > spec.R_UCL) violation = `ABOVE R-UCL (${spec.R_UCL.toFixed(2)}) by ${(rVal - spec.R_UCL).toFixed(2)}`
@@ -764,17 +764,17 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
     rs++
 
     oocRows.forEach((d, idx) => {
-      const rVal   = d.r ?? computeR(d)
-      const xs     = getXBarStatus(d.Avg, spec)
-      const rs2    = getRStatus(rVal, spec)
+      const rVal = d.r ?? computeR(d)
+      const xs = getXBarStatus(d.Avg, spec)
+      const rs2 = getRStatus(rVal, spec)
       wsS.getRow(rs).height = 15
 
       let action = ''
       if (d.Avg > spec.MaxVal) action = 'STOP — Exceeds USL. Quarantine product. Notify supervisor.'
       else if (d.Avg < spec.MinVal) action = 'STOP — Below LSL. Quarantine product. Notify supervisor.'
       else if (rVal > spec.R_UCL) action = 'Check machine variation. Review fixture & tooling.'
-      else if (d.Avg > spec.UCL)  action = 'Process drifting high. Adjust process parameter.'
-      else if (d.Avg < spec.LCL)  action = 'Process drifting low. Adjust process parameter.'
+      else if (d.Avg > spec.UCL) action = 'Process drifting high. Adjust process parameter.'
+      else if (d.Avg < spec.LCL) action = 'Process drifting low. Adjust process parameter.'
 
       const rowData = [
         idx + 1,
@@ -797,7 +797,7 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
         const cell = wsS.getCell(rs, i + 1)
         cell.value = v
         let fg = C.text
-        if (i === 6) fg = xs  === 'ooc' ? C.ooc : C.ok
+        if (i === 6) fg = xs === 'ooc' ? C.ooc : C.ok
         if (i === 7) fg = rs2 === 'ooc' ? C.ooc : C.ok
         if (i >= 8 && i <= 12) {
           const num = parseFloat(String(v))
@@ -826,10 +826,10 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   wsS.getRow(rs).height = 18; rs++
 
   const cpkGuide = [
-    ['Cpk ≥ 1.67', '≥ 5σ',  'Six Sigma Capable',  'World-class. Reduce inspection frequency.',    C.kpiGreen,  C.kpiGreenBdr],
-    ['Cpk ≥ 1.33', '≥ 4σ',  'Capable',             'Meets AIAG Tier-1 standard. Monitor routinely.', C.kpiGreen,  C.kpiGreenBdr],
-    ['Cpk ≥ 1.00', '≥ 3σ',  'Marginally Capable',  'Meets minimum. Tighten control. Audit required.', C.kpiAmber,  C.kpiAmberBdr],
-    ['Cpk < 1.00', '< 3σ',  'Not Capable',          'STOP. 100% inspection. Corrective action NOW.',   C.kpiRed,    C.kpiRedBdr],
+    ['Cpk ≥ 1.67', '≥ 5σ', 'Six Sigma Capable', 'World-class. Reduce inspection frequency.', C.kpiGreen, C.kpiGreenBdr],
+    ['Cpk ≥ 1.33', '≥ 4σ', 'Capable', 'Meets AIAG Tier-1 standard. Monitor routinely.', C.kpiGreen, C.kpiGreenBdr],
+    ['Cpk ≥ 1.00', '≥ 3σ', 'Marginally Capable', 'Meets minimum. Tighten control. Audit required.', C.kpiAmber, C.kpiAmberBdr],
+    ['Cpk < 1.00', '< 3σ', 'Not Capable', 'STOP. 100% inspection. Corrective action NOW.', C.kpiRed, C.kpiRedBdr],
   ]
 
   const guideHeaders = ['Cpk Range', 'Sigma', 'Classification', 'Action Required', '', '', '', '', '', '', '', '', '', '']
@@ -863,16 +863,16 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   ws.views = [{ state: 'normal', showGridLines: false }]
 
   // ── Generate and trigger download ─────────────────────────────────────────
-  const buffer  = await wb.xlsx.writeBuffer()
-  const blob    = new Blob([buffer], {
+  const buffer = await wb.xlsx.writeBuffer()
+  const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   })
-  const url     = URL.createObjectURL(blob)
-  const a       = document.createElement('a')
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
   const process = filters.processName?.replace(/[^a-zA-Z0-9]/g, '_') ?? 'SPC'
-  const param   = filters.parameter?.replace(/[^a-zA-Z0-9]/g, '_') ?? 'Report'
-  const date    = new Date().toISOString().slice(0, 10)
-  a.href     = url
+  const param = filters.parameter?.replace(/[^a-zA-Z0-9]/g, '_') ?? 'Report'
+  const date = new Date().toISOString().slice(0, 10)
+  a.href = url
   a.download = `SPC_Report_${process}_${param}_${date}.xlsx`
   document.body.appendChild(a)
   a.click()

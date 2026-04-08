@@ -20,10 +20,10 @@ import { ChartDataPoint, InlineSpec, InlineFilters } from '@/app/lib/spcTypes'
 import { exportSPCReport } from '@/app/lib/exportSPCReport'
 
 interface ExportButtonProps {
-  data:     ChartDataPoint[]
-  spec:     InlineSpec | null
-  filters:  InlineFilters
-  isReal?:  boolean
+  data: ChartDataPoint[]
+  spec: InlineSpec | null
+  filters: InlineFilters
+  isReal?: boolean
   disabled?: boolean
 }
 
@@ -33,25 +33,25 @@ type ExportState = 'idle' | 'loading' | 'done' | 'error'
 // Uses the same CSS variable system as the rest of the dashboard
 
 const BASE: React.CSSProperties = {
-  position:      'relative',
-  display:       'inline-flex',
-  alignItems:    'center',
-  gap:           6,
-  height:        28,
-  padding:       '0 12px',
-  border:        '1px solid',
-  borderRadius:  6,
-  fontFamily:    'var(--font-mono)',
-  fontSize:      10,
-  fontWeight:    700,
+  position: 'relative',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  height: 28,
+  padding: '0 12px',
+  border: '1px solid',
+  borderRadius: 6,
+  fontFamily: 'var(--font-mono)',
+  fontSize: 10,
+  fontWeight: 700,
   letterSpacing: '.08em',
   textTransform: 'uppercase' as const,
-  cursor:        'pointer',
-  whiteSpace:    'nowrap' as const,
-  transition:    'all 120ms ease-out',
-  outline:       'none',
-  userSelect:    'none' as const,
-  overflow:      'hidden',
+  cursor: 'pointer',
+  whiteSpace: 'nowrap' as const,
+  transition: 'all 120ms ease-out',
+  outline: 'none',
+  userSelect: 'none' as const,
+  overflow: 'hidden',
 }
 
 // ── Micro spinner SVG ─────────────────────────────────────────────────────
@@ -118,34 +118,34 @@ function getStateStyle(state: ExportState, hover: boolean): React.CSSProperties 
     case 'loading':
       return {
         ...BASE,
-        borderColor:     'var(--accent-400)',
-        background:      'var(--accent-50)',
-        color:           'var(--accent-700)',
-        cursor:          'wait',
-        animation:       'spc-flash 1.4s ease-in-out infinite',
+        borderColor: 'var(--accent-400)',
+        background: 'var(--accent-50)',
+        color: 'var(--accent-700)',
+        cursor: 'wait',
+        animation: 'spc-flash 1.4s ease-in-out infinite',
       }
     case 'done':
       return {
         ...BASE,
-        borderColor:     '#059669',
-        background:      '#ECFDF5',
-        color:           '#065F46',
+        borderColor: '#059669',
+        background: '#ECFDF5',
+        color: '#065F46',
       }
     case 'error':
       return {
         ...BASE,
-        borderColor:     '#DC2626',
-        background:      '#FFF1F2',
-        color:           '#991B1B',
+        borderColor: '#DC2626',
+        background: '#FFF1F2',
+        color: '#991B1B',
       }
     default:
       return {
         ...BASE,
-        borderColor:     hover ? 'var(--accent-400)' : 'var(--border-default)',
-        background:      hover ? 'var(--accent-50)'  : 'var(--surface-0)',
-        color:           hover ? 'var(--accent-800)' : 'var(--text-500)',
-        transform:       hover ? 'translateY(-1px)'  : 'none',
-        boxShadow:       hover ? '0 2px 6px rgba(26,86,219,.12)' : 'none',
+        borderColor: hover ? 'var(--accent-400)' : 'var(--border-default)',
+        background: hover ? 'var(--accent-50)' : 'var(--surface-0)',
+        color: hover ? 'var(--accent-800)' : 'var(--text-500)',
+        transform: hover ? 'translateY(-1px)' : 'none',
+        boxShadow: hover ? '0 2px 6px rgba(26,86,219,.12)' : 'none',
       }
   }
 }
@@ -154,8 +154,8 @@ function getStateStyle(state: ExportState, hover: boolean): React.CSSProperties 
 export default function ExportButton({
   data, spec, filters, isReal = false, disabled = false,
 }: ExportButtonProps) {
-  const [state,   setState]   = useState<ExportState>('idle')
-  const [hover,   setHover]   = useState(false)
+  const [state, setState] = useState<ExportState>('idle')
+  const [hover, setHover] = useState(false)
   const [tooltip, setTooltip] = useState('')
 
   ensureKeyframes()
@@ -181,17 +181,17 @@ export default function ExportButton({
   const isDisabled = disabled || !spec || data.length === 0 || state === 'loading'
 
   const label: Record<ExportState, string> = {
-    idle:    'Export to Excel',
+    idle: 'Export to Excel',
     loading: 'Exporting…',
-    done:    'Downloaded',
-    error:   'Error',
+    done: 'Downloaded',
+    error: 'Error',
   }
 
   const icon: Record<ExportState, React.ReactNode> = {
-    idle:    <ExcelIcon />,
+    idle: <ExcelIcon />,
     loading: <Spinner />,
-    done:    <CheckIcon />,
-    error:   <WarnIcon />,
+    done: <CheckIcon />,
+    error: <WarnIcon />,
   }
 
   return (
@@ -203,7 +203,7 @@ export default function ExportButton({
         style={{
           ...getStateStyle(state, hover && !isDisabled),
           opacity: isDisabled && state === 'idle' ? .38 : 1,
-          cursor:  isDisabled && state !== 'loading' ? 'not-allowed' : undefined,
+          cursor: isDisabled && state !== 'loading' ? 'not-allowed' : undefined,
           pointerEvents: state === 'loading' ? 'none' : 'auto',
         }}
         onMouseEnter={() => setHover(true)}
@@ -218,20 +218,20 @@ export default function ExportButton({
         {/* Hover tooltip — data count chip */}
         {hover && state === 'idle' && !isDisabled && (
           <span style={{
-            position:      'absolute',
-            top:           -26,
-            right:         0,
-            background:    'var(--surface-0)',
-            border:        '1px solid var(--border-default)',
-            borderRadius:  5,
-            padding:       '2px 7px',
-            fontSize:      9,
-            fontWeight:    700,
-            color:         'var(--text-500)',
+            position: 'absolute',
+            top: -26,
+            right: 0,
+            background: 'var(--surface-0)',
+            border: '1px solid var(--border-default)',
+            borderRadius: 5,
+            padding: '2px 7px',
+            fontSize: 9,
+            fontWeight: 700,
+            color: 'var(--text-500)',
             letterSpacing: '.06em',
-            whiteSpace:    'nowrap',
-            boxShadow:     '0 2px 6px rgba(0,0,0,.08)',
-            zIndex:        10,
+            whiteSpace: 'nowrap',
+            boxShadow: '0 2px 6px rgba(0,0,0,.08)',
+            zIndex: 10,
             pointerEvents: 'none',
             textTransform: 'none',
           }}>
@@ -243,10 +243,10 @@ export default function ExportButton({
       {/* Result tooltip */}
       {tooltip && (
         <span style={{
-          fontSize:      9,
-          fontWeight:    700,
+          fontSize: 9,
+          fontWeight: 700,
           letterSpacing: '.05em',
-          color:         state === 'error' ? '#DC2626' : '#059669',
+          color: state === 'error' ? '#DC2626' : '#059669',
           textTransform: 'none',
         }}>
           {tooltip}

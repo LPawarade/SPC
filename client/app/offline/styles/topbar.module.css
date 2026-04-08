@@ -24,7 +24,11 @@
   opacity: .3;
 }
 
-.brand { display: flex; align-items: center; gap: var(--sp-3); }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
 
 .brandName {
   font-family: var(--font-sans);
@@ -42,7 +46,11 @@
   letter-spacing: .06em;
 }
 
-.topRight { display: flex; align-items: center; gap: var(--sp-2); }
+.topRight {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
 
 /* DB toggle — icon only, color changes by state */
 .dbToggle {
@@ -58,11 +66,13 @@
   cursor: pointer;
   transition: all var(--dur-base) var(--ease-out);
 }
+
 .dbToggle:hover {
   border-color: var(--border-default);
   color: var(--text-700);
   background: var(--surface-1);
 }
+
 .dbToggleReal {
   border-color: var(--ok-border);
   color: var(--ok-700);
@@ -71,7 +81,8 @@
 
 /* Icon btn */
 .iconBtn {
-  width: 32px; height: 32px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -82,6 +93,7 @@
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
 }
+
 .iconBtn:hover {
   border-color: var(--border-default);
   color: var(--text-700);
@@ -99,8 +111,10 @@
   border: 1px solid var(--border-subtle);
   background: var(--surface-1);
 }
+
 .avatar {
-  width: 24px; height: 24px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--r-sm);
   background: var(--accent-800);
   display: flex;
@@ -113,7 +127,10 @@
   letter-spacing: 0;
   flex-shrink: 0;
 }
-[data-theme='dark'] .avatar { background: var(--accent-600); }
+
+[data-theme='dark'] .avatar {
+  background: var(--accent-600);
+}
 
 .userName {
   font-size: 0.875rem;
@@ -130,10 +147,26 @@
   padding: 1px 6px;
   border-radius: var(--r-xs);
 }
-.pillAdmin { color: var(--accent-800); background: var(--accent-50); }
-.pillProd  { color: var(--ok-700);     background: var(--ok-50);     }
-[data-theme='dark'] .pillAdmin { color: var(--accent-700); background: rgba(96,165,250,.12); }
-[data-theme='dark'] .pillProd  { color: var(--ok-600);     background: rgba(74,222,128,.10); }
+
+.pillAdmin {
+  color: var(--accent-800);
+  background: var(--accent-50);
+}
+
+.pillProd {
+  color: var(--ok-700);
+  background: var(--ok-50);
+}
+
+[data-theme='dark'] .pillAdmin {
+  color: var(--accent-700);
+  background: rgba(96, 165, 250, .12);
+}
+
+[data-theme='dark'] .pillProd {
+  color: var(--ok-600);
+  background: rgba(74, 222, 128, .10);
+}
 
 /* Logout */
 .logoutBtn {
@@ -151,6 +184,7 @@
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
 }
+
 .logoutBtn:hover {
   border-color: var(--crit-border);
   color: var(--crit-700);
@@ -175,12 +209,17 @@
   transition: all var(--dur-fast) var(--ease-out);
   white-space: nowrap;
 }
+
 .btnPrimary:hover:not(:disabled) {
   background: var(--accent-700);
   border-color: var(--accent-700);
   box-shadow: var(--e-2);
 }
-.btnPrimary:disabled { opacity: .4; cursor: not-allowed; }
+
+.btnPrimary:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
 
 .btnSecondary {
   display: inline-flex;
@@ -198,12 +237,17 @@
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
 }
+
 .btnSecondary:hover:not(:disabled) {
   border-color: var(--border-strong);
   color: var(--text-700);
   background: var(--surface-1);
 }
-.btnSecondary:disabled { opacity: .4; cursor: not-allowed; }
+
+.btnSecondary:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
 
 .btnDanger {
   display: inline-flex;
@@ -221,16 +265,35 @@
   cursor: pointer;
   transition: all var(--dur-fast) var(--ease-out);
 }
+
 .btnDanger:hover:not(:disabled) {
   background: var(--crit-50);
   border-color: var(--crit-600);
 }
-.btnDanger:disabled    { opacity: .4; cursor: not-allowed; }
-.btnDangerConfirm      { background: var(--crit-50) !important; font-weight: 700 !important; }
 
-@keyframes spin { to { transform: rotate(360deg); } }
-.spinIcon { animation: spin .8s linear infinite; }
+.btnDanger:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+.btnDangerConfirm {
+  background: var(--crit-50) !important;
+  font-weight: 700 !important;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinIcon {
+  animation: spin .8s linear infinite;
+}
 
 @media (max-width: 900px) {
-  .topBar { padding: 0 var(--sp-4); height: 50px; }
+  .topBar {
+    padding: 0 var(--sp-4);
+    height: 50px;
+  }
 }

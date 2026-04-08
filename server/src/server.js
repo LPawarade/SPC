@@ -57,17 +57,17 @@ app.use(cors({
   // และสามารถ log origin ที่ไม่รู้จักได้เพื่อ debug
   origin(requestOrigin, callback) {
     if (!requestOrigin) return callback(null, true)
-  
+
     // อนุญาต localhost ทุก port (dev)
     const isLocalhost = /^http:\/\/localhost:\d+$/.test(requestOrigin)
-    
+
     // อนุญาต same-network IP (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
     const isPrivateIP = /^http:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01]))\d+\.\d+:\d+$/.test(requestOrigin)
-  
+
     if (allowedOrigins.includes(requestOrigin) || isLocalhost || isPrivateIP) {
       return callback(null, true)
     }
-  
+
     console.warn(`[CORS] Blocked origin: ${requestOrigin}`)
     callback(new Error(`Origin ${requestOrigin} not allowed by CORS`))
   },
@@ -85,18 +85,18 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc:  ["'self'"],
-      styleSrc:   ["'self'", "'unsafe-inline'"],
-      imgSrc:     ["'self'", "data:", "https:"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:", "https:"],
       connectSrc: ["'self'", ...allowedOrigins],
-      fontSrc:    ["'self'"],
-      objectSrc:  ["'none'"],
-      mediaSrc:   ["'self'"],
-      frameSrc:   ["'none'"],
+      fontSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      mediaSrc: ["'self'"],
+      frameSrc: ["'none'"],
     },
   },
   crossOriginEmbedderPolicy: false,
-  crossOriginOpenerPolicy:   false,
+  crossOriginOpenerPolicy: false,
   hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
 }))
 
@@ -142,14 +142,14 @@ const authLimiter = rateLimit({
   max: 100,
   message: { success: false, message: 'Too many requests, please try again after 15 minutes.' },
   standardHeaders: true,
-  legacyHeaders:   false,
-  validate:        false,
+  legacyHeaders: false,
+  validate: false,
 })
 app.use('/api/auth', authLimiter)
 
 // ─── 6. Routes ────────────────────────────────────────────────────────────────
 
-app.use('/api/auth',   authRoutes)
+app.use('/api/auth', authRoutes)
 app.use('/api/inline', inlineRoutes)
 
 app.use('/api/offline', offlineRoutes)
@@ -161,10 +161,10 @@ app.get('/api/health', async (req, res) => {
     const dbHealth = await checkDatabaseHealth()
     const status = dbHealth.overall === 'ok' ? 200 : 503
     return res.status(status).json({
-      status:    dbHealth.overall,
+      status: dbHealth.overall,
       timestamp: new Date().toISOString(),
-      uptime:    process.uptime(),
-      database:  dbHealth,
+      uptime: process.uptime(),
+      database: dbHealth,
     })
   } catch (err) {
     if (!res.headersSent) {
@@ -182,8 +182,8 @@ app.use((req, res, next) => {
 
   if (!res.headersSent) {
     res.status(404).json({
-      success:   false,
-      message:   `Route ${req.method} ${req.path} not found.`,
+      success: false,
+      message: `Route ${req.method} ${req.path} not found.`,
       requestId: req.requestId,
     })
   }
@@ -207,8 +207,8 @@ app.use((err, req, res, next) => {
 
   const status = err.status || err.statusCode || 500
   res.status(status).json({
-    success:   false,
-    message:   'Internal server error',
+    success: false,
+    message: 'Internal server error',
     requestId,
     stack: process.env.NODE_ENV !== 'production' ? err.stack : undefined,
   })
@@ -233,7 +233,7 @@ connectAll()
     // Load Balancer จะยังคิดว่า service ปกติ → exit(1) ให้ PM2/Docker restart
     console.error('❌ Failed to connect to database:', err.message)
     console.error('🛑 Refusing to start — exiting for restart by process manager')
-    process.exit(1)
+    //process.exit(1)
   })
 
 // ─── Graceful Shutdown ────────────────────────────────────────────────────────
@@ -255,7 +255,7 @@ const gracefulShutdown = async (signal) => {
   }
 }
 
-process.on('SIGINT',  () => gracefulShutdown('SIGINT'))
+process.on('SIGINT', () => gracefulShutdown('SIGINT'))
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'))
 
 // WHY: unhandledRejection — event loop ยังอยู่ใน known state

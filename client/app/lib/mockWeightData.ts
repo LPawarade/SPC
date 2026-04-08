@@ -1,61 +1,61 @@
 // mockWeightData.ts -- SPC System / Offline / Weight Amount
 // Matches actual I-MR Control Chart screenshot exactly
 
-export type WeightShift     = 'A' | 'B' | 'C'
+export type WeightShift = 'A' | 'B' | 'C'
 export type WeightJudgement = 'OK' | 'NG'
 
 export interface WeightSpec {
-  product:    string
-  parameter:  string
-  model:      string
-  mcNo:       string
-  unit:       string
+  product: string
+  parameter: string
+  model: string
+  mcNo: string
+  unit: string
   // Drawing spec
   drawingMax: number   // Max (USL)
   drawingAvg: number   // Avg (Nominal)
   drawingMin: number   // Min (LSL)
   // Chart limits
-  ucl:        number   // I-Chart UCL
-  cl:         number   // I-Chart CL
-  lcl:        number   // I-Chart LCL
-  mrUcl:      number   // MR-Chart UCL
-  mrCl:       number   // MR-Chart CL
-  frequency:  string   // Sampling frequency
+  ucl: number   // I-Chart UCL
+  cl: number   // I-Chart CL
+  lcl: number   // I-Chart LCL
+  mrUcl: number   // MR-Chart UCL
+  mrCl: number   // MR-Chart CL
+  frequency: string   // Sampling frequency
 }
 
 export interface WeightRecord {
-  id:         number
-  date:       string        // 'YYYY-MM-DD'
-  shift:      WeightShift
-  time:       string        // 'HH:mm:ss'
-  value:      number        // Individual measurement (mg)
-  mr:         number        // Moving Range
-  lot:        string
-  smpl:       string        // Sample ID e.g. 'TJ293'
-  judgement:  WeightJudgement
+  id: number
+  date: string        // 'YYYY-MM-DD'
+  shift: WeightShift
+  time: string        // 'HH:mm:ss'
+  value: number        // Individual measurement (mg)
+  mr: number        // Moving Range
+  lot: string
+  smpl: string        // Sample ID e.g. 'TJ293'
+  judgement: WeightJudgement
 }
 
 export interface WeightDataset {
-  spec:    WeightSpec
+  spec: WeightSpec
   records: WeightRecord[]
 }
 
 // Spec -- from actual screenshot
 export const WEIGHT_SPEC: WeightSpec = {
-  product:    'FDB Unit',
-  parameter:  'Adhesive amount',
-  model:      'Oil Amount after Oil fill',
-  mcNo:       'Adhesive amount',
-  unit:       'mg',
+  product: 'FDB Unit',
+  parameter: 'Adhesive amount',
+  model: 'Oil Amount after Oil fill',
+  mcNo: 'Adhesive amount',
+  unit: 'mg',
   drawingMax: 0.050,
   drawingAvg: 0.030,
   drawingMin: 0.010,
-  ucl:        0.022,
-  cl:         0.017,
-  lcl:        0.012,
-  mrUcl:      0.007,
-  mrCl:       0.004,
-  frequency:  '1 time / every 2 hrs',
+  ucl: 0.022,
+  cl: 0.017,
+  lcl: 0.012,
+  mrUcl: 0.007,
+  mrCl: 0.004,
+  frequency: '1 time / every 2 hrs',
 }
 
 function isOK(v: number): WeightJudgement {
@@ -109,12 +109,12 @@ const RAW: Array<[string, WeightShift, string, number, string, string]> = [
 
 export const WEIGHT_RECORDS: WeightRecord[] = RAW.map(
   ([date, shift, time, value, lot, smpl], i) => ({
-    id:        i + 1,
+    id: i + 1,
     date,
-    shift:     shift as WeightShift,
+    shift: shift as WeightShift,
     time,
     value,
-    mr:        i === 0 ? 0 : Math.abs(value - RAW[i - 1][3]),
+    mr: i === 0 ? 0 : Math.abs(value - RAW[i - 1][3]),
     lot,
     smpl,
     judgement: isOK(value),
@@ -122,7 +122,7 @@ export const WEIGHT_RECORDS: WeightRecord[] = RAW.map(
 )
 
 export const MOCK_WEIGHT: WeightDataset = {
-  spec:    WEIGHT_SPEC,
+  spec: WEIGHT_SPEC,
   records: WEIGHT_RECORDS,
 }
 
@@ -130,9 +130,9 @@ export const MOCK_WEIGHT: WeightDataset = {
 export function computeWeightCpk(records: WeightRecord[]): number {
   if (records.length < 2) return 0
   const values = records.map(r => r.value)
-  const xBar   = values.reduce((a, b) => a + b, 0) / values.length
-  const mrBar  = records.slice(1).reduce((a, r) => a + r.mr, 0) / (records.length - 1)
-  const sigma  = mrBar / 1.128
+  const xBar = values.reduce((a, b) => a + b, 0) / values.length
+  const mrBar = records.slice(1).reduce((a, r) => a + r.mr, 0) / (records.length - 1)
+  const sigma = mrBar / 1.128
   if (sigma === 0) return 0
   return Math.min(
     (WEIGHT_SPEC.drawingMax - xBar) / (3 * sigma),

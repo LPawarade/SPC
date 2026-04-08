@@ -17,18 +17,18 @@ export interface SelectOption {
 }
 
 interface FilterSelectProps {
-  value:        string | number | undefined
-  onChange:     (value: string) => void
-  options:      SelectOption[]
+  value: string | number | undefined
+  onChange: (value: string) => void
+  options: SelectOption[]
   placeholder?: string
-  disabled?:    boolean
-  className?:   string
+  disabled?: boolean
+  className?: string
 }
 
 interface DropdownPos {
-  top:    number
-  left:   number
-  width:  number
+  top: number
+  left: number
+  width: number
   openUp: boolean
 }
 
@@ -44,16 +44,16 @@ export default function FilterSelect({
   disabled = false,
   className = '',
 }: FilterSelectProps) {
-  const id     = useId()
+  const id = useId()
   const listId = `${id}-list`
 
-  const [open,    setOpen]    = useState(false)
+  const [open, setOpen] = useState(false)
   const [focused, setFocused] = useState<number>(-1)
-  const [pos,     setPos]     = useState<DropdownPos | null>(null)
+  const [pos, setPos] = useState<DropdownPos | null>(null)
   const mounted = typeof window !== 'undefined'
 
-  const triggerRef   = useRef<HTMLButtonElement>(null)
-  const listRef      = useRef<HTMLUListElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
   const normalizedValue = norm(value)
@@ -69,17 +69,17 @@ export default function FilterSelect({
   const calcPos = useCallback(() => {
     const trigger = triggerRef.current
     if (!trigger) return
-    const rect       = trigger.getBoundingClientRect()
-    const viewH      = window.innerHeight
+    const rect = trigger.getBoundingClientRect()
+    const viewH = window.innerHeight
     const spaceBelow = viewH - rect.bottom - 8
     const spaceAbove = rect.top - 8
-    const dropH      = Math.min(options.length * 36 + 16, 220)
-    const openUp     = spaceBelow < dropH && spaceAbove >= Math.min(dropH, 120)
-    const actualH    = openUp ? Math.min(dropH, spaceAbove) : Math.min(dropH, spaceBelow)
+    const dropH = Math.min(options.length * 36 + 16, 220)
+    const openUp = spaceBelow < dropH && spaceAbove >= Math.min(dropH, 120)
+    const actualH = openUp ? Math.min(dropH, spaceAbove) : Math.min(dropH, spaceBelow)
     setPos({
-      top:    openUp ? rect.top - actualH - 4 : rect.bottom + 4,
-      left:   rect.left,
-      width:  rect.width,
+      top: openUp ? rect.top - actualH - 4 : rect.bottom + 4,
+      left: rect.left,
+      width: rect.width,
       openUp,
     })
   }, [options.length])
@@ -176,37 +176,37 @@ export default function FilterSelect({
 
   const dropdown = open && pos && mounted
     ? createPortal(
-        <ul
-          ref={listRef}
-          id={listId}
-          role="listbox"
-          className={s.list}
-          style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width, zIndex: 9999 }}
-        >
-          {options.map((opt, i) => {
-            const isSelected = i === selectedIndex
-            const isFocused  = focused === i
-            return (
-              <li
-                key={`${String(opt.value)}-${i}`}
-                role="option"
-                aria-selected={isSelected}
-                className={[s.option, isSelected ? s.optionSelected : '', isFocused ? s.optionFocused : ''].filter(Boolean).join(' ')}
-                onMouseEnter={() => setFocused(i)}
-                onMouseDown={e => handleOptionMouseDown(e, opt)}
-              >
-                {isSelected && (
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={s.checkIcon}>
-                    <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                )}
-                <span>{opt.label}</span>
-              </li>
-            )
-          })}
-        </ul>,
-        document.body,
-      )
+      <ul
+        ref={listRef}
+        id={listId}
+        role="listbox"
+        className={s.list}
+        style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width, zIndex: 9999 }}
+      >
+        {options.map((opt, i) => {
+          const isSelected = i === selectedIndex
+          const isFocused = focused === i
+          return (
+            <li
+              key={`${String(opt.value)}-${i}`}
+              role="option"
+              aria-selected={isSelected}
+              className={[s.option, isSelected ? s.optionSelected : '', isFocused ? s.optionFocused : ''].filter(Boolean).join(' ')}
+              onMouseEnter={() => setFocused(i)}
+              onMouseDown={e => handleOptionMouseDown(e, opt)}
+            >
+              {isSelected && (
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={s.checkIcon}>
+                  <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+              <span>{opt.label}</span>
+            </li>
+          )
+        })}
+      </ul>,
+      document.body,
+    )
     : null
 
   return (
@@ -229,7 +229,7 @@ export default function FilterSelect({
             {selected ? selected.label : placeholder}
           </span>
           <svg className={`${s.chevron} ${open ? s.chevronOpen : ''}`} width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true">
-            <path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            <path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
       </div>

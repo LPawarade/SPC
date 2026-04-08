@@ -8,10 +8,10 @@ const { jwt: jwtConfig } = require('../../../config')
 
 // ─── JWT CONFIG ───────────────────────────────────────────────────────────────
 const JWT_CONFIG = {
-  secret:    jwtConfig.secret,
+  secret: jwtConfig.secret,
   expiresIn: jwtConfig.expiresIn || '8h',
-  issuer:    'spc-system',
-  audience:  'spc-client',
+  issuer: 'spc-system',
+  audience: 'spc-client',
 }
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
@@ -34,7 +34,7 @@ function parseExpirationToMs(expiresIn) {
   }
 
   const value = parseInt(match[1], 10)
-  const unit  = match[2]
+  const unit = match[2]
 
   // WHY: map แต่ละ unit ออกมาชัดเจนแทนการใช้ object lookup
   // เพื่อให้อ่านเข้าใจได้ทันทีว่าแต่ละ case คิดยังไง
@@ -60,7 +60,7 @@ const loginSchema = z.object({
 // ─── ROLE MAPPING ─────────────────────────────────────────────────────────────
 function mapRightsToRole(rights) {
   const r = (rights || '').toLowerCase()
-  if (r === 'admin')      return 'admin'
+  if (r === 'admin') return 'admin'
   if (r === 'supervisor') return 'supervisor'
   return 'viewer'
 }
@@ -76,12 +76,12 @@ async function validateCredentials(username, password) {
   if (!row || row.LoginStatus !== 1) return null
 
   return {
-    id:         row.ID,
-    username:   row.Username,
-    fullname:   row.Fullname,
-    rights:     row.Rights,
-    role:       mapRightsToRole(row.Rights),
-    section:    row.Section,
+    id: row.ID,
+    username: row.Username,
+    fullname: row.Fullname,
+    rights: row.Rights,
+    role: mapRightsToRole(row.Rights),
+    section: row.Section,
     subsection: row.Subsection,
   }
 }
@@ -121,22 +121,22 @@ router.post('/login', async (req, res) => {
     // ทำให้ cookie และ JWT หมดอายุพร้อมกันเสมอเมื่อแก้ config
     res.cookie('spc_token', token, {
       httpOnly: true,
-      secure:   process.env.NODE_ENV === 'production',
+      secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge:   COOKIE_MAX_AGE_MS,
-      path:     '/',
+      maxAge: COOKIE_MAX_AGE_MS,
+      path: '/',
     })
 
     return res.json({
       success: true,
       message: 'Login successful.',
       user: {
-        id:         user.id,
-        username:   user.username,
-        fullname:   user.fullname,
-        role:       user.role,
-        rights:     user.rights,
-        section:    user.section,
+        id: user.id,
+        username: user.username,
+        fullname: user.fullname,
+        role: user.role,
+        rights: user.rights,
+        section: user.section,
         subsection: user.subsection,
       },
       // WHY: ไม่ส่ง token กลับใน response body บน production
@@ -155,9 +155,9 @@ router.post('/login', async (req, res) => {
 router.post('/logout', (req, res) => {
   res.clearCookie('spc_token', {
     httpOnly: true,
-    secure:   process.env.NODE_ENV === 'production',
+    secure: process.env.NODE_ENV === 'production',
     sameSite: 'strict',
-    path:     '/',
+    path: '/',
   })
   return res.json({ success: true, message: 'Logged out successfully.' })
 })
@@ -177,7 +177,7 @@ router.get('/me', async (req, res) => {
     if (!token) return res.status(401).json({ success: false, message: 'Authentication required.' })
 
     const decoded = jwt.verify(token, JWT_CONFIG.secret, {
-      issuer:   JWT_CONFIG.issuer,
+      issuer: JWT_CONFIG.issuer,
       audience: JWT_CONFIG.audience,
     })
 

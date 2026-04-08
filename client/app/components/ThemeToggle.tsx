@@ -12,7 +12,7 @@ import styles from './styles/ThemeToggle.module.css'
 // ผลลัพธ์: false บน SSR, true หลัง hydrate — ไม่มี setState เลย
 function useIsMounted() {
   return useSyncExternalStore(
-    () => () => {},   // subscribe noop
+    () => () => { },   // subscribe noop
     () => true,       // client snapshot
     () => false,      // server snapshot
   )

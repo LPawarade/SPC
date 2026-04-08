@@ -6,13 +6,13 @@ type Theme = 'light' | 'dark'
 
 interface ThemeContextValue {
   theme: Theme
-  
+
   toggle: () => void
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: 'light',
-  toggle: () => {},
+  toggle: () => { },
 })
 
 function resolveInitialTheme(): Theme {

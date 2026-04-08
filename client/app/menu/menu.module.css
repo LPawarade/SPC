@@ -3,277 +3,290 @@
    ใช้ CSS variables จาก globals.css ทั้งหมด
    ============================================ */
 
-   .root {
-    min-height: 100vh;
-    background: var(--bg-page);
-    font-family: var(--font-sans);
-    display: flex;
-    flex-direction: column;
-    position: relative;
-    overflow: hidden;
-    transition: background 0.35s ease;
+.root {
+  min-height: 100vh;
+  background: var(--bg-page);
+  font-family: var(--font-sans);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.35s ease;
+}
+
+.bgGrid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+  pointer-events: none;
+}
+
+/* ── Top Bar ── */
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 40px;
+  background: var(--topbar-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--topbar-border);
+  position: relative;
+  z-index: 10;
+  transition: background 0.35s, border-color 0.35s;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+}
+
+.brandName {
+  font-family: var(--font-sans);
+  font-size: 1.125rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  transition: color 0.35s;
+}
+
+.topRight {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.userBadge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: var(--bg-subtle);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  transition: all 0.35s;
+}
+
+.avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  color: #fff;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.userName {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  transition: color 0.35s;
+}
+
+.rolePill {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.pillAdmin {
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+
+.pillProd {
+  background: var(--success-subtle);
+  color: var(--success);
+}
+
+.logoutBtn {
+  padding: 6px 14px;
+  background: transparent;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.logoutBtn:hover {
+  border-color: var(--text-primary);
+  color: var(--bg-page);
+  background: var(--text-primary);
+}
+
+/* ── Main ── */
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 40px;
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Cards ── */
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+  width: 100%;
+  max-width: 700px;
+}
+
+.card {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 28px 24px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--shadow-card);
+  animation: cardIn 0.4s ease both;
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
   }
-  
-  .bgGrid {
-    position: absolute;
-    inset: 0;
-    background-image:
-      linear-gradient(var(--grid-line) 1px, transparent 1px),
-      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-    background-size: 32px 32px;
-    pointer-events: none;
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
-  
-  /* ── Top Bar ── */
-  .topBar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px 40px;
-    background: var(--topbar-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--topbar-border);
-    position: relative;
-    z-index: 10;
-    transition: background 0.35s, border-color 0.35s;
-  }
-  
-  .brand {
-    display: flex;
-    align-items: center;
-  }
-  
-  .brandName {
-    font-family: var(--font-sans);
-    font-size: 1.125rem;
-    font-weight: 500;
-    letter-spacing: 0.18em;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    transition: color 0.35s;
-  }
-  
-  .topRight {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  
-  .userBadge {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 12px;
-    background: var(--bg-subtle);
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    transition: all 0.35s;
-  }
-  
-  .avatar {
-    width: 22px;
-    height: 22px;
-    border-radius: 5px;
-    background: var(--accent);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.75rem;
-    color: #fff;
-    font-weight: 600;
-    flex-shrink: 0;
-  }
-  
-  .userName {
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--text-primary);
-    transition: color 0.35s;
-  }
-  
-  .rolePill {
-    font-family: var(--font-sans);
-    font-size: 0.75rem;
-    font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding: 2px 7px;
-    border-radius: 4px;
-  }
-  
-  .pillAdmin {
-    background: var(--accent-subtle);
-    color: var(--accent);
-  }
-  
-  .pillProd {
-    background: var(--success-subtle);
-    color: var(--success);
-  }
-  
-  .logoutBtn {
-    padding: 6px 14px;
-    background: transparent;
-    border: 1.5px solid var(--border);
-    border-radius: 8px;
-    font-family: var(--font-sans);
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-  
-  .logoutBtn:hover {
-    border-color: var(--text-primary);
-    color: var(--bg-page);
-    background: var(--text-primary);
-  }
-  
-  /* ── Main ── */
-  .main {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 60px 40px;
-    position: relative;
-    z-index: 1;
-  }
-  
-  /* ── Cards ── */
-  .cardGrid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 20px;
-    width: 100%;
-    max-width: 700px;
-  }
-  
-  .card {
-    background: var(--bg-surface);
-    border: 1.5px solid var(--border);
-    border-radius: 16px;
-    padding: 28px 24px;
-    cursor: pointer;
-    transition: all 0.25s ease;
-    position: relative;
-    overflow: hidden;
-    text-align: left;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    box-shadow: var(--shadow-card);
-    animation: cardIn 0.4s ease both;
-  }
-  
-  @keyframes cardIn {
-    from { opacity: 0; transform: translateY(20px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-  
-  /* top accent bar */
-  .card::before {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 3px;
-    background: transparent;
-    transition: background 0.25s;
-  }
-  
-  .card:hover {
-    border-color: var(--border-strong);
-    box-shadow: var(--shadow-hover);
-    transform: translateY(-3px);
-  }
-  
-  .card_inline:hover::before { background: var(--accent); }
-  /* เดิม: .card_offline:hover::before { background: var(--success); } */
-  /* ปิดออก เพราะ offline disabled แล้ว hover ไม่เกิด */
-  
-  /* ── Icon ── */
-  .iconWrap {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    transition: all 0.35s;
-  }
-  
-  .icon_inline {
-    background: var(--accent-subtle);
-    border: 1px solid var(--accent-glow);
-    color: var(--accent);
-  }
-  
-  .icon_offline {
-    background: var(--success-subtle);
-    border: 1px solid rgba(0, 168, 85, 0.15);
-    color: var(--success);
-  }
-  
-  .cardTitle {
-    font-size: 1.25rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    letter-spacing: -0.02em;
-    line-height: 1.25;
-    margin: 0;
-    transition: color 0.35s;
-  }
-  
-  /* ── Arrow ── */
-  .arrowWrap {
-    margin-top: auto;
-    display: flex;
-    justify-content: flex-end;
-  }
-  
-  .arrow {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    border: 1.5px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.875rem;
-    color: var(--text-muted);
-    transition: all 0.25s;
-  }
-  
-  .card:hover .arrow {
-    border-color: var(--text-primary);
-    background: var(--text-primary);
-    color: var(--bg-surface);
-    transform: translateX(2px);
-  }
-  
-  /* ── Coming Soon badge (เพิ่มใหม่) ── */
-  /* เดิม: ไม่มี — แสดง → ทุก card */
-  .comingSoon {
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 3px 10px;
-    opacity: 0.7;
-  }
-  
-  /* ── Card Disabled (เพิ่มใหม่) ── */
-  /* เดิม: ไม่มี — card ทุกใบกดได้ */
- /* เดิม: ไม่มี */
+}
+
+/* top accent bar */
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: transparent;
+  transition: background 0.25s;
+}
+
+.card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-hover);
+  transform: translateY(-3px);
+}
+
+.card_inline:hover::before {
+  background: var(--accent);
+}
+
+/* เดิม: .card_offline:hover::before { background: var(--success); } */
+/* ปิดออก เพราะ offline disabled แล้ว hover ไม่เกิด */
+
+/* ── Icon ── */
+.iconWrap {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.35s;
+}
+
+.icon_inline {
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-glow);
+  color: var(--accent);
+}
+
+.icon_offline {
+  background: var(--success-subtle);
+  border: 1px solid rgba(0, 168, 85, 0.15);
+  color: var(--success);
+}
+
+.cardTitle {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 0;
+  transition: color 0.35s;
+}
+
+/* ── Arrow ── */
+.arrowWrap {
+  margin-top: auto;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.arrow {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  transition: all 0.25s;
+}
+
+.card:hover .arrow {
+  border-color: var(--text-primary);
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  transform: translateX(2px);
+}
+
+/* ── Coming Soon badge (เพิ่มใหม่) ── */
+/* เดิม: ไม่มี — แสดง → ทุก card */
+.comingSoon {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  opacity: 0.7;
+}
+
+/* ── Card Disabled (เพิ่มใหม่) ── */
+/* เดิม: ไม่มี — card ทุกใบกดได้ */
+/* เดิม: ไม่มี */
 .cardDisabled {
-  opacity: 0.35 !important;  /* !important กัน browser override บน disabled button */
+  opacity: 0.35 !important;
+  /* !important กัน browser override บน disabled button */
   cursor: not-allowed;
   pointer-events: none;
   filter: grayscale(0.5);
@@ -283,10 +296,18 @@
 .cardDisabled:disabled {
   opacity: 0.35 !important;
 }
-  
-  /* ── Responsive ── */
-  @media (max-width: 600px) {
-    .cardGrid { grid-template-columns: 1fr; }
-    .topBar   { padding: 14px 20px; }
-    .main     { padding: 40px 20px; }
+
+/* ── Responsive ── */
+@media (max-width: 600px) {
+  .cardGrid {
+    grid-template-columns: 1fr;
   }
+
+  .topBar {
+    padding: 14px 20px;
+  }
+
+  .main {
+    padding: 40px 20px;
+  }
+}
