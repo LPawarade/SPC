@@ -6,8 +6,8 @@
 
 import { useEffect, useState } from 'react'
 import { updateInlineRow, deleteInlineRow } from '@/app/lib/api'
-import type { ChartDataPoint, InlineSpec } from '@/app/lib/spcTypes'
-import { getXBarStatus, getRStatus } from '@/app/lib/helpers'  // ← เพิ่ม import
+import type { ChartDataPoint, InlineSpec } from '@/app/lib/inlineTypes'
+import { getXBarStatus, getRStatus } from '@/app/lib/inlineHelpers'  // ← เพิ่ม import
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from './styles/EditModal.module.css'
 

@@ -22,7 +22,7 @@ import {
   type DailyShift, type RefrigDailyRecord, type RefrigDailySpec,
   getAvgTemp,
 } from '@/app/lib/offlineTypes'
-import { useChartColors } from '@/app/lib/helpers'
+import { useChartColors } from '@/app/lib/inlineHelpers'
 import layoutStyles from '../styles/layout.module.css'
 import topbarStyles from '../styles/topbar.module.css'
 import filterStyles from '../styles/filter.module.css'
@@ -30,22 +30,22 @@ import specStyles from '@/app/components/styles/spec.module.css'
 import chartStyles from '../styles/chart.module.css'
 import tableStyles from '../styles/table.module.css'
 import config from '@/config'
-import TempEditModal from '../temperature/TempEditModal'
+import TempEditModal from '@/app/components/TempEditModal'
 import DailyEditModal from '../refrigerator/DailyEditModal'
 import SettingOfflinePage from '@/app/components/SettingOfflinePage'
 import { useOfflineSpec } from '@/app/lib/useOfflineSpec'
 import { useOfflineData } from '@/app/lib/useOfflineData'
-
-// ── Daily Spec (placeholder รอ SP จากทีม) ─────────────────────────────────
-const REFRIG_DAILY_SPEC: RefrigDailySpec = {
-  machineNo: '',
-  specMax: 0,
-  specMin: 0,
-  upperControl: 0,
-  control: 0,
-  lowerControl: 0,
-  unit: '°C',
-}
+// STEP 1: import shared utilities แทน local duplicates
+import {
+  fmtDate, fmtTime, formatMonthDisplay, getLast12Months,
+  formatChartLabel, readParam, syncUrl,
+} from '@/app/lib/offlineUtils'
+import {
+  excelFill, excelFont,
+  writeReportHeader, writeMetaRows, writeColumnHeaders,
+  getRowBgArgb, getStatusArgb, downloadWorkbook,
+} from '@/app/lib/excelBuilder'
+import { OfflineDot, DailyDot } from '@/app/components/OfflineDot'
 
 // ── Types ─────────────────────────────────────────────────────────────────
 interface TrendChartPoint {
@@ -58,49 +58,6 @@ const STATUS_COLOR: Record<TempStatus, string> = { ok: '#059669', warn: '#d97706
 type DailyDotPayload = { judge: string; shift: string; time: string; temp: number; label: string; id: number }
 type TabMode = 'trend' | 'daily'
 
-// ── Helpers ───────────────────────────────────────────────────────────────
-function fmtDate(d: string): string { const [y, m, dd] = d.split('-'); return `${dd}/${m}/${y}` }
-function fmtTime(t: string): string { return t.slice(0, 5) }
-function formatMonthDisplay(ym: string): string {
-  if (!ym) return ''
-  const [y, m] = ym.split('-')
-  const names = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  return `${names[parseInt(m)]} ${y}`
-}
-function formatTrendLabel(date: string, time: string): string {
-  const [, mo, d] = date.split('-'); const [h, min] = time.split(':')
-  return `${d}/${mo} ${h}:${min}`
-}
-
-function getLast12Months(): string[] {
-  const months: string[] = []
-  const now = new Date()
-  for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    months.push(`${y}-${m}`)
-  }
-  return months
-}
-
-// ── URL helpers ────────────────────────────────────────────────────────────
-function readUrlFilters() {
-  if (typeof window === 'undefined') return {
-    tab: 'trend' as TabMode, tMonth: '', tMachineNo: '',
-    dDate: '', dShift: 'ALL' as DailyShift | 'ALL',
-    dMachineNo: '',
-  }
-  const p = new URLSearchParams(window.location.search)
-  return {
-    tab: (p.get('tab') ?? 'trend') as TabMode,
-    tMonth: p.get('tMonth') ?? '',
-    tMachineNo: p.get('tMachineNo') ?? '',
-    dDate: p.get('dDate') ?? '',
-    dShift: (p.get('dShift') ?? 'ALL') as DailyShift | 'ALL',
-    dMachineNo: p.get('dMachineNo') ?? '',
-  }
-}
 // ── Excel Export (Trend) ──────────────────────────────────────────────────
 async function exportTrendExcel(records: TempRecord[], spec: TempSpec, month: string) {
   const ExcelJS = (await import('exceljs')).default
@@ -111,34 +68,40 @@ async function exportTrendExcel(records: TempRecord[], spec: TempSpec, month: st
     views: [{ state: 'normal', showGridLines: false }],
   })
   ws.columns = [{ width: 14 }, { width: 10 }, { width: 12 }, { width: 12 }, { width: 16 }]
-  const fill = (hex: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: hex } })
-  const fnt = (hex: string, bold = false, size = 9) => ({ color: { argb: hex }, bold, size })
-  ws.mergeCells('A1:E1')
-  Object.assign(ws.getCell('A1'), { value: 'REFRIGERATOR TEMPERATURE TREND REPORT', font: fnt('FFFFFFFF', true, 14), fill: fill('FF0F172A'), alignment: { horizontal: 'center', vertical: 'middle' } })
-  ws.getRow(1).height = 28
-    ;[['Process', spec.process], ['M/C No', spec.machineNo], ['Period', formatMonthDisplay(month)], ['USL', `${spec.max} ${spec.unit}`], ['UCL', `${spec.ucl} ${spec.unit}`], ['CL', `${spec.cl} ${spec.unit}`], ['LCL', `${spec.lcl} ${spec.unit}`], ['LSL', `${spec.min} ${spec.unit}`]].forEach(([k, v], i) => {
-      const row = ws.getRow(i + 2); row.getCell(1).value = k; row.getCell(1).font = fnt('FF64748B', true); row.getCell(2).value = v; row.getCell(2).font = fnt('FF0F172A'); row.height = 16
-    })
-  const hRow = ws.getRow(11); hRow.height = 18
-    ;['Date', 'Time', `Temp (${spec.unit})`, 'Judgement', 'Status'].forEach((h, i) => {
-      const c = ws.getCell(`${['A', 'B', 'C', 'D', 'E'][i]}11`)
-      c.value = h; c.font = fnt('FFFFFFFF', true); c.fill = fill('FF1E3A5F'); c.alignment = { horizontal: 'center', vertical: 'middle' }
-    })
+
+  // STEP 4: ใช้ shared helpers แทน inline duplicates
+  writeReportHeader(ws, 'REFRIGERATOR TEMPERATURE TREND REPORT', 'E')
+
+  writeMetaRows(ws, [
+    ['Process', spec.process],
+    ['M/C No', spec.machineNo],
+    ['Period', formatMonthDisplay(month)],
+    ['USL', `${spec.max} ${spec.unit}`],
+    ['UCL', `${spec.ucl} ${spec.unit}`],
+    ['CL', `${spec.cl} ${spec.unit}`],
+    ['LCL', `${spec.lcl} ${spec.unit}`],
+    ['LSL', `${spec.min} ${spec.unit}`],
+  ])
+
+  writeColumnHeaders(ws, ['Date', 'Time', `Temp (${spec.unit})`, 'Judgement', 'Status'])
+
   records.forEach((rec, idx) => {
-    const st = getTempStatus(rec.temp, spec); const rNum = idx + 12; const row = ws.getRow(rNum); row.height = 15
-    const bg = st === 'ooc' ? 'FFFFF1F2' : st === 'warn' ? 'FFFFFBEB' : idx % 2 === 0 ? 'FFF8FAFC' : 'FFFFFFFF'
+    const st = getTempStatus(rec.temp, spec)
+    const rNum = idx + 12
+    const row = ws.getRow(rNum)
+    row.height = 15
+    const bg = getRowBgArgb(st, idx)
     const vals = [rec.date, rec.time, rec.temp, rec.judgement, st.toUpperCase()]
       ;['A', 'B', 'C', 'D', 'E'].forEach((col, i) => {
-        const c = ws.getCell(`${col}${rNum}`); c.value = vals[i]; c.fill = fill(bg)
-        c.font = fnt(i === 4 ? (st === 'ooc' ? 'FFDC2626' : st === 'warn' ? 'FFD97706' : 'FF059669') : 'FF0F172A', i === 4)
+        const c = ws.getCell(`${col}${rNum}`)
+        c.value = vals[i]
+        c.fill = excelFill(bg)
+        c.font = excelFont(i === 4 ? getStatusArgb(st) : 'FF0F172A', i === 4)
         c.alignment = { horizontal: i >= 2 ? 'center' : 'left', vertical: 'middle' }
       })
   })
-  const buffer = await wb.xlsx.writeBuffer()
-  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-  const url = URL.createObjectURL(blob); const a = document.createElement('a')
-  a.href = url; a.download = `Refrigerator_Trend_${spec.machineNo}_${month}.xlsx`
-  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url)
+
+  await downloadWorkbook(wb, `Refrigerator_Trend_${spec.machineNo}_${month}.xlsx`)
 }
 
 // ── Tooltip — Trend ───────────────────────────────────────────────────────
@@ -157,7 +120,7 @@ function TrendTooltip({ active, payload, spec }: { active?: boolean; payload?: A
         {([{ label: 'USL', val: spec.max, color: '#be123c' }, { label: 'UCL', val: spec.ucl, color: '#b45309' }, { label: 'CL', val: spec.cl, color: '#16a34a' }, { label: 'LCL', val: spec.lcl, color: '#b45309' }, { label: 'LSL', val: spec.min, color: '#be123c' }] as const).map(row => (
           <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
             <span style={{ color: row.color, fontWeight: 700 }}>{row.label}</span>
-            <span style={{ color: 'var(--text-400)', fontVariantNumeric: 'tabular-nums' }}>{row.val.toFixed(1)}</span>
+            <span style={{ color: 'var(--text-400)', fontVariantNumeric: 'tabular-nums' }}>{row.val !== null ? row.val.toFixed(1) : '---'}</span>
           </div>
         ))}
       </div>
@@ -181,32 +144,6 @@ function DailyTooltip({ active, payload }: { active?: boolean; payload?: Array<{
         <span style={{ fontSize: 22, fontWeight: 800, color: isNG ? '#dc2626' : 'var(--accent-600)', fontVariantNumeric: 'tabular-nums' }}>{d.temp.toFixed(2)}</span>
       </div>
     </div>
-  )
-}
-
-// ── Dots ──────────────────────────────────────────────────────────────────
-function TrendDot({ cx, cy, payload, isAdmin, onDotClick }: { cx?: number; cy?: number; payload?: TrendChartPoint; isAdmin?: boolean; onDotClick?: (id: number) => void }) {
-  if (!cx || !cy || !payload) return null
-  const fill = STATUS_COLOR[payload.status]; const r = payload.status === 'ooc' ? 6 : payload.status === 'warn' ? 4.5 : 4
-  return (
-    <g style={{ cursor: isAdmin ? 'pointer' : 'default', outline: 'none' }} onClick={() => isAdmin && onDotClick?.(payload.id)} tabIndex={-1}>
-      {payload.status === 'ooc' && <circle cx={cx} cy={cy} r={r + 5} fill="none" stroke={fill} strokeWidth={1} strokeOpacity={0.35} />}
-      <circle cx={cx} cy={cy} r={r + 3} fill={fill} fillOpacity={0.12} />
-      <circle cx={cx} cy={cy} r={r} fill={fill} stroke="#fff" strokeWidth={1.5} />
-    </g>
-  )
-}
-
-function DailyDot({ cx, cy, payload, isAdmin, onDotClick }: { cx?: number; cy?: number; payload?: DailyDotPayload; isAdmin?: boolean; onDotClick?: (id: number) => void }) {
-  if (!cx || !cy || !payload) return null
-  const isNG = payload.judge === 'NG'
-  const shiftFill: Record<string, string> = { A: '#2563eb', B: '#7c3aed', C: '#0891b2' }
-  const fill = isNG ? '#dc2626' : (shiftFill[payload.shift] ?? '#059669'); const r = isNG ? 5 : 3
-  return (
-    <g style={{ cursor: isAdmin ? 'pointer' : 'default', outline: 'none' }} onClick={() => isAdmin && onDotClick?.(payload.id)} tabIndex={-1}>
-      {isNG && <circle cx={cx} cy={cy} r={r + 5} fill="none" stroke={fill} strokeWidth={1} strokeOpacity={0.35} />}
-      <circle cx={cx} cy={cy} r={r} fill={fill} stroke="#fff" strokeWidth={1.5} />
-    </g>
   )
 }
 
@@ -242,42 +179,52 @@ export default function RefrigeratorPage() {
   const [dLoading, setDLoading] = useState(false)
   const [dRecords, setDRecords] = useState<RefrigDailyRecord[]>([])
 
-  // WHY: อ่าน tab/month/date จาก URL ตอน init — รีเฟรชแล้วได้ค่าเดิม
-  const [tab, setTab] = useState<TabMode>(() => readUrlFilters().tab)
-  const [tMonth, setTMonth] = useState<string>(() => readUrlFilters().tMonth)
-  const [tMachineNo, setTMachineNo] = useState<string>(() => readUrlFilters().tMachineNo)
-  const [dDate, setDDate] = useState<string>(() => readUrlFilters().dDate)
-  const [dShift, setDShift] = useState<DailyShift | 'ALL'>(() => readUrlFilters().dShift)
-  const [dMachineNo, setDMachineNo] = useState<string>(() => readUrlFilters().dMachineNo ?? '')
+  // STEP 2: ใช้ readParam แทน readUrlFilters
+  // WHY: 'trend' และ 'ALL' เป็น UX default ที่ valid ไม่ใช่ hardcode data
+  const [tab, setTab] = useState<TabMode>(() => readParam('tab', 'trend') as TabMode)
+  const [tMonth, setTMonth] = useState<string>(() => readParam('tMonth'))
+  const [tMachineNo, setTMachineNo] = useState<string>(() => readParam('tMachineNo'))
+  const [dDate, setDDate] = useState<string>(() => readParam('dDate'))
+  const [dShift, setDShift] = useState<DailyShift | 'ALL'>(() => readParam('dShift', 'ALL') as DailyShift | 'ALL')
+  const [dMachineNo, setDMachineNo] = useState<string>(() => readParam('dMachineNo'))
 
   // ── custom hooks ──────────────────────────────────────────────────────
   const isAdmin = role === 'admin'
   const { findSpec, loading: specLoading, refetchSpec, specs } = useOfflineSpec('Frige')
-
   const { fetchData } = useOfflineData()
 
   // ── useMemo ───────────────────────────────────────────────────────────
   const trendMonths = useMemo(() => getLast12Months(), [])
 
-  // RefrigeratorPage.tsx
   const trendSpec = useMemo((): TempSpec => {
     const found = findSpec(tMachineNo)
     return {
       process: found?.ProcessName ?? 'Frige',
       machineNo: tMachineNo ?? '',
       model: found?.ModelCoreName ?? '',
-      // WHY: ตู้เย็นเก็บค่าติดลบ MaxVal = -38 (น้อยกว่าในแง่ absolute แต่ "อุ่นกว่า")
-      // getTempStatus ใช้ temp > spec.max → OOC ดังนั้น max ต้องเป็นค่าที่มากกว่า (น้อยติดลบน้อยกว่า)
-      // MaxVal = -38, MinVal = -48 → max=-38, min=-48 → temp > -38 = OOC ✓, temp < -48 = OOC ✓
-      max: found?.MaxVal ?? 0,   // -38  ← USL (ถูกแล้ว อย่าสลับ)
-      ucl: found?.UCL ?? 0,   // -41
-      cl: found?.CL ?? 0,   // -43
-      lcl: found?.LCL ?? 0,   // -45
-      min: found?.MinVal ?? 0,  // -48  ← LSL (ถูกแล้ว อย่าสลับ)
+      max: found?.MaxVal ?? 0,
+      ucl: found?.UCL ?? 0,
+      cl: found?.CL ?? 0,
+      lcl: found?.LCL ?? 0,
+      min: found?.MinVal ?? 0,
       unit: found?.Unit ?? '°C',
     }
   }, [findSpec, tMachineNo])
 
+  const dailySpec = useMemo((): TempSpec => {
+    const found = findSpec(dMachineNo)
+    return {
+      process: found?.ProcessName ?? 'Frige',
+      machineNo: dMachineNo ?? '',
+      model: found?.ModelCoreName ?? '',
+      max: found?.MaxVal ?? 0,
+      ucl: found?.UCL ?? 0,
+      cl: found?.CL ?? 0,
+      lcl: found?.LCL ?? 0,
+      min: found?.MinVal ?? 0,
+      unit: found?.Unit ?? '°C',
+    }
+  }, [findSpec, dMachineNo])
 
   const trendMachineOptions = useMemo(() =>
     specs.map(s => ({ value: s.Machine, label: s.Machine })),
@@ -299,8 +246,7 @@ export default function RefrigeratorPage() {
     const storedUser = sessionStorage.getItem('spc_user') ?? ''
     if (!storedRole) { router.replace('/login'); return }
     setRole(storedRole); setUser(storedUser)
-    const url = readUrlFilters()
-    if (!url.tMonth && trendMonths.length > 0) setTMonth(trendMonths[0])
+    if (!readParam('tMonth') && trendMonths.length > 0) setTMonth(trendMonths[0])
     setReady(true)
   }, [router, trendMonths])
 
@@ -310,25 +256,29 @@ export default function RefrigeratorPage() {
     if (!dMachineNo && specs.length > 0) setDMachineNo(specs[0].Machine)
   }, [specs])
 
-  // ── URL sync ───────────────────────────────────────────────────────────
+  // STEP 3: ใช้ syncUrl แทน manual replaceState
   useEffect(() => {
     if (!ready) return
-    const params = new URLSearchParams()
-    params.set('tab', tab)
-    if (tMonth) params.set('tMonth', tMonth)
-    if (tMachineNo) params.set('tMachineNo', tMachineNo)
-    if (dDate) params.set('dDate', dDate)
-    if (dMachineNo) params.set('dMachineNo', dMachineNo)
-    if (dShift && dShift !== 'ALL') params.set('dShift', dShift)
-    const newUrl = `${window.location.pathname}?${params.toString()}`
-    const currUrl = `${window.location.pathname}${window.location.search}`
-    if (newUrl !== currUrl) window.history.replaceState(null, '', newUrl)
-  }, [tab, tMonth, tMachineNo, dDate, dShift, ready])
+    syncUrl({
+      tab,
+      tMonth,
+      tMachineNo,
+      dDate,
+      dShift: dShift !== 'ALL' ? dShift : undefined,
+      dMachineNo,
+    })
+  }, [tab, tMonth, tMachineNo, dDate, dShift, dMachineNo, ready])
 
   // ── Reset เมื่อ filter เปลี่ยน ─────────────────────────────────────────
   useEffect(() => { setTApplied(false); setTRecords([]) }, [tMonth])
   useEffect(() => { setDApplied(false); setDRecords([]) }, [dDate, dShift])
 
+
+  useEffect(() => {
+    if (!ready || !specs.length || !tMachineNo) return
+    if (tab === 'trend' && tApplied) handleTrendApply()
+    if (tab === 'daily' && dApplied) handleDailyApply()
+  }, [isReal])
   // ── Apply ─────────────────────────────────────────────────────────────
   const handleTrendApply = useCallback(async () => {
     if (!tMonth) return
@@ -345,32 +295,25 @@ export default function RefrigeratorPage() {
       if (!found?.SpecOfflineID) throw new Error('Not Found SpecOfflineID For This Machine')
 
       const rows = await fetchData(
-
         {
           process: 'Frige',
           specId: found.SpecOfflineID,
-          monthlyOrDaily: 'Monthly',   // ← เพิ่ม
-          month: Number(m),   // ← เพิ่ม
-          year: Number(y),   // ← เพิ่ม
-          // ลบ startDate / endDate ออก (Frige Monthly ไม่ใช้)
+          monthlyOrDaily: 'Monthly',
+          month: Number(m),
+          year: Number(y),
+          useReal: isReal,
         },
         ctrl.signal
       )
-      // console.log('RAW rows:', rows)
-      // console.log('rows[0] keys:', rows[0] ? Object.keys(rows[0]) : 'empty')
-      // console.log('avg values:', rows.map(r => r.avg))
-      // console.log('x1 values:', rows.map(r => r.x1))
-      // console.log('rows[0] raw object:', JSON.stringify(rows[0]))
-      // console.log('rows[1] raw object:', JSON.stringify(rows[1]))
 
       const mapped: TempRecord[] = rows
         .filter(row => row.avg !== null && row.avg !== undefined)
-        .map((row, index) => {                    // ✅ เพิ่ม index
+        .map((row, index) => {
           const raw = String(row.dateTime)
           const [datePart, timePart] = raw.includes('T') ? raw.split('T') : raw.split(' ')
           const temp = Number(row.avg)
           return {
-            id: row.id ?? index + 1,        // ✅ fallback ถ้า id เป็น null
+            id: row.id ?? index + 1,
             date: datePart.slice(0, 10),
             time: (timePart ?? '00:00:00').slice(0, 8),
             temp,
@@ -390,36 +333,34 @@ export default function RefrigeratorPage() {
     } finally {
       setTLoading(false)
     }
-  }, [tMonth, tMachineNo, findSpec, fetchData, trendSpec])
+  }, [tMonth, tMachineNo, isReal, findSpec, fetchData, trendSpec])
 
   const handleDailyApply = useCallback(async () => {
-    if (!dDate) return
-
+    if (!dDate || !dMachineNo) return
+  
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
-
+  
     setDLoading(true)
     setRealError(null)
     try {
       const found = findSpec(dMachineNo)
       if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
-
+  
       const rows = await fetchData(
         {
           process: 'Frige',
           specId: found.SpecOfflineID,
           monthlyOrDaily: 'Daily',
-          startDate: dDate,          // YYYY-MM-DD
-          endDate: dDate,            // วันเดียวกัน = Daily
+          startDate: dDate,
+          endDate: dDate,
           shift: dShift !== 'ALL' ? dShift : undefined,
+          useReal: isReal,
         },
         ctrl.signal
       )
-
-      // แทนที่ตรง mapped ใน handleDailyApply
-      const dailySpec = found  // ใช้ found จาก findSpec(dMachineNo) ที่ดึงมาแล้ว
-
+  
       const mapped: RefrigDailyRecord[] = rows
         .filter(row => row.avg !== null)
         .map((row, index) => {
@@ -432,13 +373,13 @@ export default function RefrigeratorPage() {
             time: (timePart ?? '00:00:00').slice(0, 8),
             shift: (row.shift ?? 'A') as DailyShift,
             temp,
-            judge: (temp >= (dailySpec.MinVal ?? 0) && temp <= (dailySpec.MaxVal ?? 0)
+            judge: (temp >= (found.MinVal ?? 0) && temp <= (found.MaxVal ?? 0)
               ? 'OK' : 'NG') as 'OK' | 'NG',
             mcNo: dMachineNo,
           }
         })
         .sort((a, b) => a.time.localeCompare(b.time))
-
+  
       setDRecords(mapped)
       setDApplied(true)
     } catch (e) {
@@ -448,12 +389,9 @@ export default function RefrigeratorPage() {
     } finally {
       setDLoading(false)
     }
-  }, [dDate, dShift, dMachineNo, findSpec, fetchData])
-
-
+  }, [dDate, dShift, dMachineNo, isReal, findSpec, fetchData])
 
   // ── Auto-apply on rehydrate ────────────────────────────────────────────
-  // WHY: รีเฟรชหน้า → URL มีข้อมูล → auto-apply ทันที
   useEffect(() => {
     if (!ready) return
     if (!specs.length) return
@@ -479,8 +417,8 @@ export default function RefrigeratorPage() {
     try {
       await fetch(`${config.apiServer}/api/auth/logout`, {
         method: 'POST',
-        credentials: 'include', // ✅ Browser จะแนบ httpOnly cookie ให้เอง
-        headers: { 'Content-Type': 'application/json' }, // ✅ ลบ Authorization ออก
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
       })
     } catch { /* ignore */ }
     finally {
@@ -537,14 +475,16 @@ export default function RefrigeratorPage() {
   }, [tRecords, trendSpec, tMonth])
 
   // ── Derived ───────────────────────────────────────────────────────────
+  // STEP 6: ใช้ formatChartLabel แทน formatTrendLabel
   const tChartData = useMemo((): TrendChartPoint[] => tRecords.map(r => ({
-    label: formatTrendLabel(r.date, r.time), temp: r.temp,
-    status: getTempStatus(r.temp, trendSpec), rawDate: r.date, rawTime: r.time, id: r.id,
+    label: formatChartLabel(r.date, r.time),
+    temp: r.temp,
+    status: getTempStatus(r.temp, trendSpec),
+    rawDate: r.date, rawTime: r.time, id: r.id,
   })), [tRecords, trendSpec])
 
   const tDomain = useMemo((): [number, number] => {
     if (!tChartData.length) {
-      // แก้: ใช้ trendSpec จริงแทน hard code
       const pad = (trendSpec.max - trendSpec.min) * 0.08 || 2
       return [trendSpec.min - pad, trendSpec.max + pad]
     }
@@ -561,7 +501,8 @@ export default function RefrigeratorPage() {
   const tCountOoc = tRecords.filter(r => getTempStatus(r.temp, trendSpec) === 'ooc').length
 
   const dChartData = useMemo(() => dRecords.map(r => ({
-    label: fmtTime(r.time), temp: r.temp, time: r.time, shift: r.shift, judge: r.judge, id: r.id,
+    label: fmtTime(r.time), temp: r.temp, time: r.time,
+    shift: r.shift, judge: r.judge, id: r.id,
   })), [dRecords])
 
   const dDomain = useMemo((): [number, number] => {
@@ -647,11 +588,7 @@ export default function RefrigeratorPage() {
               </div>
               <div className={filterStyles.filterField}>
                 <label className={filterStyles.filterLabel}>Machine No.</label>
-                <FilterSelect
-                  value={tMachineNo}
-                  options={trendMachineOptions}
-                  onChange={v => setTMachineNo(v)}
-                />
+                <FilterSelect value={tMachineNo} options={trendMachineOptions} onChange={v => setTMachineNo(v)} />
               </div>
             </div>
             <div className={filterStyles.filterActions}>
@@ -711,7 +648,6 @@ export default function RefrigeratorPage() {
               </section>
             )}
 
-          {/* Chart + Table — ส่วนนี้ตัดออกให้กระชับ เนื้อหาเหมือนของเดิมทุกอย่าง เพิ่มแค่ handleSettingsBack */}
           {showTrendSkeleton ? <SkeletonChartSection variant="trend" /> : tApplied && tChartData.length > 0 && (
             <>
               <div className={chartStyles.chartSectionToolbar}>
@@ -760,13 +696,20 @@ export default function RefrigeratorPage() {
                         <Tooltip content={<TrendTooltip spec={trendSpec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                         <ReferenceLine y={trendSpec.max} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                         <ReferenceLine y={trendSpec.min} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                        <ReferenceLine y={trendSpec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                        <ReferenceLine y={trendSpec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                        <ReferenceLine y={trendSpec.cl} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />
+                        {trendSpec.ucl != null && <ReferenceLine y={trendSpec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                        {trendSpec.lcl != null && <ReferenceLine y={trendSpec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                        {trendSpec.cl != null && <ReferenceLine y={trendSpec.cl} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />}
                         <Area type="monotone" dataKey="temp" stroke="none" fill="url(#tGradRefrig)" dot={false} activeDot={false} legendType="none" isAnimationActive={tChartData.length < 200} />
+                        {/* STEP 5: ใช้ OfflineDot แทน TrendDot ที่นิยามใน page */}
                         <Line type="monotone" dataKey="temp" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
                           dot={(p: { cx?: number; cy?: number; payload?: TrendChartPoint }) => (
-                            <TrendDot key={`tr-${p.payload?.id}`} {...p} isAdmin={isAdmin && !isReal} onDotClick={handleDotClick} />
+                            <OfflineDot
+                              key={`tr-${p.payload?.id}`}
+                              cx={p.cx} cy={p.cy}
+                              status={p.payload?.status ?? 'ok'}
+                              isAdmin={isAdmin && !isReal}
+                              onClick={() => p.payload && handleDotClick(p.payload.id)}
+                            />
                           )}
                           activeDot={false} isAnimationActive={tChartData.length < 200}
                         />
@@ -774,7 +717,6 @@ export default function RefrigeratorPage() {
                     </ResponsiveContainer>
                   </div>
                 ) : (
-                  // Table view — เหมือนของเดิมทุกอย่าง (ตัดให้กระชับ)
                   <div className={tableStyles.wrap}>
                     <div className={tableStyles.summary}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, flexWrap: 'wrap' }}>
@@ -887,11 +829,7 @@ export default function RefrigeratorPage() {
               </div>
               <div className={filterStyles.filterField}>
                 <label className={filterStyles.filterLabel}>Machine No.</label>
-                <FilterSelect
-                  value={dMachineNo}
-                  options={specs.map(s => ({ value: s.Machine, label: s.Machine }))}
-                  onChange={v => setDMachineNo(v)}
-                />
+                <FilterSelect value={dMachineNo} options={specs.map(s => ({ value: s.Machine, label: s.Machine }))} onChange={v => setDMachineNo(v)} />
               </div>
               <div className={filterStyles.filterField}>
                 <label className={filterStyles.filterLabel}>Shift</label>
@@ -906,7 +844,6 @@ export default function RefrigeratorPage() {
             </div>
           </section>
 
-          {/* Daily Spec+Chart — เหมือนของเดิมทุกอย่าง ไม่มีการเปลี่ยนแปลง */}
           {showDailySkeleton ? (
             <><SkeletonSpecSection labels={['Spec Max', 'UCL', 'CL', 'LCL', 'Spec Min', 'Avg']} kpiLabels={['Avg Temp', 'NG / OK']} /><SkeletonChartSection variant="trend" /></>
           ) : dApplied && (<>
@@ -914,19 +851,19 @@ export default function RefrigeratorPage() {
               <div className={specStyles.specCard}>
                 <div className={specStyles.specCardHeader}>
                   <span className={specStyles.specCardTitle}>Daily Temperature Monitor</span>
-                  <span className={specStyles.specCardMeta}>{fmtDate(dDate)}</span>
+                  <span className={specStyles.specCardMeta}>{specLoading ? 'Loading…' : isReal ? 'Real' : 'Fake'} · {fmtDate(dDate)}</span>
                 </div>
                 <div className={specStyles.specCardProcess}>
-                  <span className={specStyles.specProcessName}>Refrigerator — {REFRIG_DAILY_SPEC.machineNo}</span>
-                  <span className={specStyles.specMachine}>5-min interval · {dShift === 'ALL' ? 'All Shifts' : `Shift ${dShift}`}</span>
+                  <span className={specStyles.specProcessName}>{dailySpec.process}</span>
+                  <span className={specStyles.specMachine}>{dailySpec.machineNo} · {dailySpec.model} · {dShift === 'ALL' ? 'All Shifts' : `Shift ${dShift}`}</span>
                 </div>
                 <div className={specStyles.specLimitsTable}>
                   {[
-                    { label: 'Spec-Max', value: REFRIG_DAILY_SPEC.specMax, color: '#be123c' },
-                    { label: 'UCL', value: REFRIG_DAILY_SPEC.upperControl, color: '#b45309' },
-                    { label: 'CL', value: REFRIG_DAILY_SPEC.control, color: '#059669' },
-                    { label: 'LCL', value: REFRIG_DAILY_SPEC.lowerControl, color: '#b45309' },
-                    { label: 'Spec-Min', value: REFRIG_DAILY_SPEC.specMin, color: '#be123c' },
+                    { label: 'Spec-Max', value: dailySpec.max, color: '#be123c' },
+                    { label: 'UCL', value: dailySpec.ucl, color: '#b45309' },
+                    { label: 'CL', value: dailySpec.cl, color: '#059669' },
+                    { label: 'LCL', value: dailySpec.lcl, color: '#b45309' },
+                    { label: 'Spec-Min', value: dailySpec.min, color: '#be123c' },
                     { label: 'Avg', value: dRecords.length > 0 ? dAvg : null, color: 'var(--accent-600)' },
                   ].map(c => (
                     <div key={c.label} className={specStyles.specCell}>
@@ -937,14 +874,14 @@ export default function RefrigeratorPage() {
                 </div>
                 <div className={specStyles.specCardFooter}>
                   <div className={specStyles.specSampling}><span className={specStyles.specSamplingLabel}>Records:</span><span className={specStyles.specSamplingValue}>{dRecords.length} pts</span></div>
-                  <div className={specStyles.specUnitBadge}><span className={specStyles.specUnitLabel}>Unit:</span><span className={specStyles.specUnitValue}>{REFRIG_DAILY_SPEC.unit}</span></div>
+                  <div className={specStyles.specUnitBadge}><span className={specStyles.specUnitLabel}>Unit:</span><span className={specStyles.specUnitValue}>{dailySpec.unit}</span></div>
                 </div>
               </div>
               <div className={specStyles.specCardSide}>
                 <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${dNgCnt > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`} style={{ '--kpi-bg': dNgCnt > 0 ? 'rgba(220,38,38,.06)' : 'rgba(5,150,105,.06)' } as React.CSSProperties}>
                   <span className={specStyles.kpiLabel}>Avg Temp</span>
                   <span className={specStyles.kpiValue} style={{ fontSize: '1.5rem', color: dNgCnt > 0 ? '#dc2626' : '#059669' }}>{dRecords.length > 0 ? dAvg.toFixed(2) : '---'}</span>
-                  <span className={specStyles.kpiSub} style={{ color: dNgCnt > 0 ? '#dc2626' : '#059669' }}>{REFRIG_DAILY_SPEC.unit}</span>
+                  <span className={specStyles.kpiSub} style={{ color: dNgCnt > 0 ? '#dc2626' : '#059669' }}>{dailySpec.unit}</span>
                 </div>
                 <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${dNgCnt > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`} style={{ '--kpi-bg': dNgCnt > 0 ? 'rgba(220,38,38,.06)' : 'rgba(5,150,105,.06)' } as React.CSSProperties}>
                   <span className={specStyles.kpiLabel}>{dNgCnt > 0 ? 'NG' : 'OK'}</span>
@@ -974,9 +911,9 @@ export default function RefrigeratorPage() {
                       ))}
                       <div style={{ width: 1, height: 12, background: 'var(--border-subtle)', margin: '0 4px' }} />
                       {[
-                        { color: colors.error, label: `Spec ${REFRIG_DAILY_SPEC.specMax} / ${REFRIG_DAILY_SPEC.specMin} ${REFRIG_DAILY_SPEC.unit}`, dash: true },
-                        { color: colors.warning, label: `UCL ${REFRIG_DAILY_SPEC.upperControl} / LCL ${REFRIG_DAILY_SPEC.lowerControl} ${REFRIG_DAILY_SPEC.unit}`, dash: true },
-                        { color: '#16a34a', label: `CL ${REFRIG_DAILY_SPEC.control} ${REFRIG_DAILY_SPEC.unit}`, dash: false },
+                        { color: colors.error, label: `Spec ${dailySpec.max} / ${dailySpec.min} ${dailySpec.unit}`, dash: true },
+                        { color: colors.warning, label: `UCL ${dailySpec.ucl} / LCL ${dailySpec.lcl} ${dailySpec.unit}`, dash: true },
+                        { color: '#16a34a', label: `CL ${dailySpec.cl} ${dailySpec.unit}`, dash: false },
                       ].map((item, i) => (
                         <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                           <span style={{ display: 'inline-block', width: 18, height: 0, borderTop: `2px ${item.dash ? 'dashed' : 'solid'} ${item.color}`, opacity: 0.9 }} />
@@ -1045,16 +982,22 @@ export default function RefrigeratorPage() {
                           <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 9, dy: 8, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} interval={dTickInterval} height={40} />
                           <YAxis domain={dDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={56} />
                           <Tooltip content={<DailyTooltip />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
-                          <ReferenceLine y={REFRIG_DAILY_SPEC.specMax} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                          <ReferenceLine y={REFRIG_DAILY_SPEC.specMin} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                          <ReferenceLine y={REFRIG_DAILY_SPEC.upperControl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                          <ReferenceLine y={REFRIG_DAILY_SPEC.lowerControl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                          <ReferenceLine y={REFRIG_DAILY_SPEC.control} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.6} />
+                          <ReferenceLine y={dailySpec.max} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                          <ReferenceLine y={dailySpec.min} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                          {dailySpec.ucl != null && <ReferenceLine y={dailySpec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                          {dailySpec.lcl != null && <ReferenceLine y={dailySpec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                          {dailySpec.cl != null && <ReferenceLine y={dailySpec.cl} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.6} />}
                           <Area type="monotone" dataKey="temp" stroke="none" fill="url(#dGradRefrig)" dot={false} activeDot={false} legendType="none" isAnimationActive={false} />
+                          {/* STEP 5: ใช้ DailyDot จาก OfflineDot.tsx แทน local DailyDot */}
                           <Line type="monotone" dataKey="temp" stroke={colors.accent} strokeWidth={1.5} strokeOpacity={0.9}
                             dot={(p: { cx?: number; cy?: number; payload?: DailyDotPayload }) => (
-                              <DailyDot key={`d-${p.payload?.time}`} {...p} isAdmin={isAdmin}
-                                onDotClick={id => { const rec = dRecords.find(r => r.id === id); if (rec) setEditDailyRecord(rec) }}
+                              <DailyDot
+                                key={`d-${p.payload?.time}`}
+                                cx={p.cx} cy={p.cy}
+                                judge={(p.payload?.judge ?? 'OK') as 'OK' | 'NG'}
+                                shift={p.payload?.shift ?? 'A'}
+                                isAdmin={isAdmin}
+                                onClick={() => { const rec = dRecords.find(r => r.id === p.payload?.id); if (rec) setEditDailyRecord(rec) }}
                               />
                             )}
                             activeDot={false} isAnimationActive={false}
@@ -1081,13 +1024,12 @@ export default function RefrigeratorPage() {
 
       {showSettings && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)' }}>
-          {/* WHY: ส่ง onBack={handleSettingsBack} แทน () => setShowSettings(false) */}
           <SettingOfflinePage process="Frige" onBack={handleSettingsBack} />
         </div>
       )}
 
       {editDailyRecord && (
-        <DailyEditModal record={editDailyRecord} spec={REFRIG_DAILY_SPEC} onClose={() => setEditDailyRecord(null)}
+        <DailyEditModal record={editDailyRecord} spec={dailySpec as any} onClose={() => setEditDailyRecord(null)}
           onSaved={updated => { setDRecords(prev => prev.map(r => r.id === updated.id ? updated : r)); setEditDailyRecord(null) }}
           onDelete={id => { setDRecords(prev => prev.filter(r => r.id !== id)); setEditDailyRecord(null) }}
         />

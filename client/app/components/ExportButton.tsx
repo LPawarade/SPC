@@ -16,7 +16,7 @@
 // ============================================================
 
 import { useState, useCallback } from 'react'
-import { ChartDataPoint, InlineSpec, InlineFilters } from '@/app/lib/spcTypes'
+import { ChartDataPoint, InlineSpec, InlineFilters } from '@/app/lib/inlineTypes'
 import { exportSPCReport } from '@/app/lib/exportSPCReport'
 
 interface ExportButtonProps {

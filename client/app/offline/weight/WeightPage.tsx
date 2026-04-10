@@ -2,6 +2,7 @@
 
 // WeightPage.tsx — SPC System / Offline / Weight Amount
 // เพิ่ม: URL sync (รีเฟรชแล้วไม่หาย) + handleSettingsBack (spec update ทันที)
+// [MIGRATED] ใช้ shared utilities แทน duplicated code
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -21,7 +22,19 @@ import {
   computeWeightCpk,
   type WeightRecord, type WeightShift, type WeightJudgement, type WeightSpec,
 } from '@/app/lib/offlineTypes'
-import { useChartColors } from '@/app/lib/helpers'
+import { useChartColors } from '@/app/lib/inlineHelpers'
+// ── [MIGRATED] shared utilities ───────────────────────────────────────────
+import {
+  fmtDate, fmtTime, formatMonthDisplay, getLast12Months,
+  formatChartLabel, readParam, syncUrl,
+} from '@/app/lib/offlineUtils'
+import {
+  excelFill, excelFont,
+  writeReportHeader, writeMetaRows, writeColumnHeaders,
+  getRowBgArgb, getStatusArgb, downloadWorkbook,
+} from '@/app/lib/excelBuilder'
+import { OfflineDot } from '@/app/components/OfflineDot'
+// ─────────────────────────────────────────────────────────────────────────
 import layoutStyles from '../styles/layout.module.css'
 import topbarStyles from '../styles/topbar.module.css'
 import filterStyles from '../styles/filter.module.css'
@@ -53,24 +66,14 @@ const EMPTY_DRAFT: InsertDraft = { date: '', time: '', shift: '', value: '', lot
 const SHIFT_COLOR: Record<WeightShift, string> = { A: '#0284c7', B: '#7c3aed', C: '#0f766e' }
 const STATUS_COLOR: Record<SPCStatus, string> = { ok: '#059669', warn: '#d97706', ooc: '#dc2626' }
 
-// ── Helpers ───────────────────────────────────────────────────────────────
-function formatLabel(date: string, time: string): string {
-  const d = date.split('-'); const t = time.split(':')
-  return `${d[2]}/${d[1]} ${t[0]}:${t[1]}`
-}
-function fmtDate(d: string): string { const [y, m, dd] = d.split('-'); return `${dd}/${m}/${y}` }
-function fmtTime(t: string): string { return t.slice(0, 5) }
-function formatMonthDisplay(ym: string): string {
-  if (!ym) return ''
-  const p = ym.split('-')
-  const names = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  return `${names[parseInt(p[1])]} ${p[0]}`
-}
+// ── Status helpers (process-specific — ยังอยู่ใน page) ───────────────────
 function getIStatus(val: number, s: WeightSpec): SPCStatus {
   if (val > s.drawingMax || val < s.drawingMin) return 'ooc'
-  if (val > s.ucl || val < s.lcl) return 'ooc'
-  const warn = (s.ucl - s.lcl) / 6
-  if (val > s.ucl - warn || val < s.lcl + warn) return 'warn'
+  if (s.ucl != null && s.lcl != null) {
+    if (val > s.ucl || val < s.lcl) return 'ooc'
+    const warn = (s.ucl - s.lcl) / 6
+    if (val > s.ucl - warn || val < s.lcl + warn) return 'warn'
+  }
   return 'ok'
 }
 function getMRStatus(mr: number, s: WeightSpec): SPCStatus {
@@ -79,86 +82,83 @@ function getMRStatus(mr: number, s: WeightSpec): SPCStatus {
   return 'ok'
 }
 
-function getLast12Months(): string[] {
-  const months: string[] = []
-  const now = new Date()
-  for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    months.push(`${y}-${m}`)
-  }
-  return months
-}
-
-// ── URL helpers ────────────────────────────────────────────────────────────
-function readUrlFilters() {
-  if (typeof window === 'undefined') return {
-    month: '', parameter: 'adhesive' as ParameterKey,
-    model: 'X3067', machineNo: 'WGT-001', head: 'ALL' as 'ALL' | 'A' | 'B',
-  }
-  const p = new URLSearchParams(window.location.search)
-  return {
-    month: p.get('month') ?? '',
-    parameter: (p.get('parameter') ?? 'adhesive') as ParameterKey,
-    model: p.get('model') ?? 'X3067',
-    machineNo: p.get('machineNo') ?? '',
-    head: (p.get('head') ?? 'ALL') as 'ALL' | 'A' | 'B',
-  }
-}
-
 // ── Excel export ──────────────────────────────────────────────────────────
-async function exportWeightExcel(records: WeightRecord[], spec: WeightSpec, cpk: number, avgI: number, avgMR: number, month: string, shift: string) {
+async function exportWeightExcel(
+  records: WeightRecord[], spec: WeightSpec,
+  cpk: number, avgI: number, avgMR: number,
+  month: string, shift: string,
+) {
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
   wb.creator = 'SPC System'; wb.created = new Date()
-  const fill = (hex: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: hex } })
-  const fnt = (hex: string, bold = false, size = 9) => ({ color: { argb: hex }, bold, size })
   const ws = wb.addWorksheet('I-MR Report', {
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true },
     views: [{ state: 'normal', showGridLines: false }],
   })
-  ws.columns = [{ width: 12 }, { width: 8 }, { width: 10 }, { width: 10 }, { width: 12 }, { width: 10 }, { width: 10 }, { width: 12 }, { width: 10 }]
-  ws.mergeCells('A1:I1')
-  Object.assign(ws.getCell('A1'), { value: 'I-MR CONTROL CHART -- WEIGHT AMOUNT', font: fnt('FFFFFFFF', true, 14), fill: fill('FF0F172A'), alignment: { horizontal: 'center', vertical: 'middle' } })
-  ws.getRow(1).height = 28
-    ;[
-      ['Product', spec.product], ['Parameter', spec.parameter], ['Model', spec.model],
-      ['MC No', spec.mcNo], ['Period', formatMonthDisplay(month)], ['Shift', shift || 'All'],
-      ['Sampling', spec.frequency], ['UCL', `${spec.ucl}`], ['CL', `${spec.cl}`],
-      ['LCL', `${spec.lcl}`], ['MR-UCL', `${spec.mrUcl}`], ['MR-CL', `${spec.mrCl}`],
-      ['CPK', cpk.toFixed(2)], ['Avg I', avgI.toFixed(3)], ['Avg MR', avgMR.toFixed(3)],
-    ].forEach(([k, v], i) => {
-      const col = i < 8 ? 1 : 5; const rNum = (i % 8) + 2
-      const row = ws.getRow(rNum)
-      row.getCell(col).value = k; row.getCell(col).font = fnt('FF64748B', true)
-      row.getCell(col + 1).value = v; row.getCell(col + 1).font = fnt('FF0F172A')
-      row.height = 16
-    })
-  const hRow = ws.getRow(11); hRow.height = 18
-    ;['Date', 'Shift', 'Time', 'MR', 'Lot', 'smpl', 'Value', 'Judge', 'Status'].forEach((h, i) => {
-      const cell = ws.getCell(11, i + 1)
-      cell.value = h; cell.font = fnt('FFFFFFFF', true); cell.fill = fill('FF1E3A5F')
-      cell.alignment = { horizontal: 'center', vertical: 'middle' }
-    })
-  records.forEach((rec, idx) => {
-    const st = getIStatus(rec.value, spec); const rNum = idx + 12; const row = ws.getRow(rNum); row.height = 15
-    const bg = st === 'ooc' ? 'FFFFF1F2' : st === 'warn' ? 'FFFFFBEB' : idx % 2 === 0 ? 'FFF8FAFC' : 'FFFFFFFF'
-      ;[rec.date, rec.shift, rec.time, rec.mr, rec.lot, rec.smpl, rec.value, rec.judgement, st.toUpperCase()].forEach((v, i) => {
-        const cell = ws.getCell(rNum, i + 1); cell.value = v; cell.fill = fill(bg)
-        cell.font = fnt(i === 8 ? (st === 'ooc' ? 'FFDC2626' : st === 'warn' ? 'FFD97706' : 'FF059669') : 'FF0F172A', i === 8)
-        cell.alignment = { horizontal: i >= 3 ? 'center' : 'left', vertical: 'middle' }
-        if (i === 3 || i === 6) cell.numFmt = '0.000'
-      })
+  ws.columns = [
+    { width: 12 }, { width: 8 }, { width: 10 }, { width: 10 }, { width: 12 },
+    { width: 10 }, { width: 10 }, { width: 12 }, { width: 10 },
+  ]
+
+  // [MIGRATED] writeReportHeader แทน manual merge+style
+  writeReportHeader(ws, 'I-MR CONTROL CHART -- WEIGHT AMOUNT', 'I')
+
+  // [MIGRATED] writeMetaRows แทน manual forEach (col A/B rows 2-9)
+  writeMetaRows(ws, [
+    ['Product', spec.product],
+    ['Parameter', spec.parameter],
+    ['Model', spec.model],
+    ['MC No', spec.mcNo],
+    ['Period', formatMonthDisplay(month)],
+    ['Shift', shift || 'All'],
+    ['Sampling', spec.frequency],
+    ['UCL', String(spec.ucl)],
+  ])
+  // WHY: WeightPage มี metadata มากกว่า 8 rows — กลุ่มที่ 2 เขียน col E/F
+  const metaRight: [string, string | number][] = [
+    ['CL', spec.cl ?? '—'],
+    ['LCL', spec.lcl ?? '—'],
+    ['MR-UCL', spec.mrUcl],
+    ['MR-CL', spec.mrCl],
+    ['CPK', cpk.toFixed(2)],
+    ['Avg I', avgI.toFixed(3)],
+    ['Avg MR', avgMR.toFixed(3)],
+  ]
+  metaRight.forEach(([label, value], i) => {
+    const row = ws.getRow(i + 2)
+    row.getCell(5).value = label
+    row.getCell(5).font = excelFont('FF64748B', true)
+    row.getCell(6).value = value
+    row.getCell(6).font = excelFont('FF0F172A')
+    row.height = 16
   })
-  const buffer = await wb.xlsx.writeBuffer()
-  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-  const url = URL.createObjectURL(blob); const a = document.createElement('a')
-  a.href = url; a.download = `WeightAmount_${month}_${shift || 'ALL'}.xlsx`
-  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url)
+
+  // [MIGRATED] writeColumnHeaders แทน manual forEach
+  writeColumnHeaders(ws, ['Date', 'Shift', 'Time', 'MR', 'Lot', 'smpl', 'Value', 'Judge', 'Status'])
+
+  records.forEach((rec, idx) => {
+    const st = getIStatus(rec.value, spec)
+    const rNum = idx + 12
+    const row = ws.getRow(rNum)
+    row.height = 15
+    // [MIGRATED] getRowBgArgb / getStatusArgb / excelFill / excelFont
+    const bg = getRowBgArgb(st, idx)
+    const vals = [rec.date, rec.shift, rec.time, rec.mr, rec.lot, rec.smpl, rec.value, rec.judgement, st.toUpperCase()]
+    vals.forEach((v, i) => {
+      const cell = ws.getCell(rNum, i + 1)
+      cell.value = v
+      cell.fill = excelFill(bg)
+      cell.font = excelFont(i === 8 ? getStatusArgb(st) : 'FF0F172A', i === 8)
+      cell.alignment = { horizontal: i >= 3 ? 'center' : 'left', vertical: 'middle' }
+      if (i === 3 || i === 6) cell.numFmt = '0.000'
+    })
+  })
+
+  // [MIGRATED] downloadWorkbook แทน manual blob + anchor click
+  await downloadWorkbook(wb, `WeightAmount_${month}_${shift || 'ALL'}.xlsx`)
 }
 
-// ── Tooltips ──────────────────────────────────────────────────────────────
+// ── Tooltips (process-specific — ยังอยู่ใน page) ─────────────────────────
 function ITooltip({ active, payload, spec }: { active?: boolean; payload?: Array<{ payload: IChartPoint }>; spec?: WeightSpec }) {
   if (!active || !payload?.length || !spec) return null
   const d = payload[0].payload
@@ -173,10 +173,10 @@ function ITooltip({ active, payload, spec }: { active?: boolean; payload?: Array
         <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: isOoc ? '#dc2626' : isWarn ? '#d97706' : 'var(--accent-600)' }}>{d.value.toFixed(3)}</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 10 }}>
-        {([{ label: 'UCL', val: spec.ucl, color: '#b45309' }, { label: 'CL', val: spec.cl, color: '#16a34a' }, { label: 'LCL', val: spec.lcl, color: '#b45309' }] as const).map(r => (
+        {([{ label: 'I-Max', val: spec.ucl, color: '#b45309' }, { label: 'CL', val: spec.cl, color: '#16a34a' }, { label: 'I-Min', val: spec.lcl, color: '#b45309' }] as const).map(r => (
           <div key={r.label} style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
             <span style={{ color: r.color, fontWeight: 700 }}>{r.label}</span>
-            <span style={{ color: 'var(--text-400)', fontVariantNumeric: 'tabular-nums' }}>{r.val.toFixed(3)}</span>
+            <span style={{ color: 'var(--text-400)', fontVariantNumeric: 'tabular-nums' }}>{r.val != null ? r.val.toFixed(3) : '---'}</span>
           </div>
         ))}
       </div>
@@ -196,24 +196,8 @@ function MRTooltip({ active, payload, spec }: { active?: boolean; payload?: Arra
         <span style={{ fontSize: 11, color: 'var(--text-400)' }}>MR</span>
         <span style={{ color: isOoc ? '#dc2626' : '#059669', fontWeight: 800, fontVariantNumeric: 'tabular-nums', fontSize: 14 }}>{d.mr.toFixed(3)}</span>
       </div>
-      <div style={{ color: 'var(--text-300)', fontSize: 10, marginTop: 6 }}>MR-UCL: {spec.mrUcl.toFixed(3)}&nbsp;&nbsp;MR-CL: {spec.mrCl.toFixed(3)}</div>
+      <div style={{ color: 'var(--text-300)', fontSize: 10, marginTop: 6 }}>MR-Max: {spec.mrUcl.toFixed(3)}&nbsp;&nbsp;MR-CL: {spec.mrCl.toFixed(3)}</div>
     </div>
-  )
-}
-
-function DotRenderer({ cx, cy, payload, valueKey, isAdmin, onDotClick }: {
-  cx?: number; cy?: number; payload?: IChartPoint
-  valueKey: 'value' | 'mr'; isAdmin?: boolean; onDotClick?: (id: number) => void
-}) {
-  if (!cx || !cy || !payload) return null
-  const st = valueKey === 'value' ? payload.status : payload.mrStatus
-  const fill = STATUS_COLOR[st]; const r = st === 'ooc' ? 6 : st === 'warn' ? 4.5 : 4
-  return (
-    <g style={{ cursor: isAdmin ? 'pointer' : 'default', outline: 'none' }} onClick={() => isAdmin && onDotClick?.(payload.id)} tabIndex={-1}>
-      {st === 'ooc' && <circle cx={cx} cy={cy} r={r + 5} fill="none" stroke={fill} strokeWidth={1} strokeOpacity={0.35} />}
-      <circle cx={cx} cy={cy} r={r + 3} fill={fill} fillOpacity={0.12} />
-      <circle cx={cx} cy={cy} r={r} fill={fill} stroke="#fff" strokeWidth={1.5} />
-    </g>
   )
 }
 
@@ -244,20 +228,36 @@ export default function WeightPage() {
   const [records, setRecords] = useState<WeightRecord[]>([])
   const abortRef = useRef<AbortController | null>(null)
 
-  // WHY: อ่าน filter จาก URL ตอน init — รีเฟรชแล้วได้ค่าเดิม
-  const [month, setMonth] = useState<string>(() => readUrlFilters().month)
-  const [parameter, setParameter] = useState<ParameterKey>(() => readUrlFilters().parameter)
-  const [model, setModel] = useState<string>(() => readUrlFilters().model)
-  const [machineNo, setMachineNo] = useState<string>(() => readUrlFilters().machineNo)
-  const [head, setHead] = useState<'ALL' | 'A' | 'B'>(() => readUrlFilters().head)
+  // [MIGRATED] readParam แทน readUrlFilters() — ไม่มี hardcode machineNo/model
+  const [month, setMonth] = useState<string>(() => readParam('month'))
+  const [parameter, setParameter] = useState<ParameterKey>(() => readParam('parameter', 'adhesive') as ParameterKey)
+  const [model, setModel] = useState<string>(() => readParam('model'))
+  const [machineNo, setMachineNo] = useState<string>(() => readParam('machineNo'))
+  const [head, setHead] = useState<'ALL' | 'A' | 'B'>(() => readParam('head', 'ALL') as 'ALL' | 'A' | 'B')
 
   // ── derived ───────────────────────────────────────────────────────────
   const isOil = parameter === 'oil'
   const isAdmin = role === 'admin'
 
-  // ── custom hooks ──────────────────────────────────────────────────────────
-  const { findSpec, loading: specLoading, refetchSpec, specs } = useOfflineSpec('Weight')
+  // ── custom hooks ──────────────────────────────────────────────────────
+  const specProcess = isOil ? 'Oil' : 'Adh'
+  const { findSpec, loading: specLoading, refetchSpec, specs } = useOfflineSpec(specProcess)
   const { fetchData } = useOfflineData()
+
+  // ── DEBUG เพิ่มตรงนี้เลย ──────────────────────────────────────────────────────
+  console.log('=== RENDER ===')
+  console.log('specs length:', specs.length)
+  console.log('specs:', specs)
+  console.log('specs detail:', specs.map(s => ({
+    Machine: s.Machine,
+    ModelCoreName: s.ModelCoreName,
+    ProcessName: s.ProcessName,
+  })))
+  console.log('model state:', model)
+  console.log('machineNo state:', machineNo)
+  console.log('readParam model:', readParam('model'))
+  console.log('readParam machineNo:', readParam('machineNo'))
+  // ─────────────────────────────────────────────────────────────────────────────
 
   // ── useMemo ───────────────────────────────────────────────────────────
   const spec = useMemo((): WeightSpec => {
@@ -268,23 +268,47 @@ export default function WeightPage() {
       model: found?.ModelCoreName ?? '',
       mcNo: machineNo ?? '',
       drawingMax: found?.MaxVal ?? 0,
-      drawingAvg: found?.CL ?? 0,   // ← เพิ่ม (ใช้ CL เป็น avg target)
+      drawingAvg: found?.CL ?? 0,
       drawingMin: found?.MinVal ?? 0,
-      ucl: found?.UCL ?? 0,
-      cl: found?.CL ?? 0,
-      lcl: found?.LCL ?? 0,
+      // DB returns I-Max and I-Min for I-Chart control limits, not UCL/LCL
+      ucl: found?.I_Max ?? null,
+      cl: found?.CL ?? null,
+      lcl: found?.I_Min ?? null,
       mrUcl: found?.MR_Max ?? 0,
       mrCl: found?.MR_Min ?? 0,
-      unit: found?.Unit ?? 'g',
+      unit: found?.Unit ?? 'mg',
       frequency: found?.Frequency ?? '',
     }
   }, [findSpec, machineNo])
-  // ✅ เพิ่มใน useMemo section
+
+  // [MIGRATED] getLast12Months จาก offlineUtils
   const availableMonths = useMemo(() => getLast12Months(), [])
 
   const machineOptions = useMemo(() =>
-    specs.map(s => ({ value: s.Machine, label: s.Machine })),
-    [specs])
+    specs
+      .filter(s => model === 'ALL' || s.ModelCoreName === model)
+      .map(s => ({ value: s.Machine, label: s.Machine })),
+    [specs, model])
+
+  // ✅ เพิ่มตรงนี้
+  const modelOptions = useMemo(() => {
+    const unique = [...new Set(specs.map(s => s.ModelCoreName).filter(Boolean))]
+    return [
+      { value: 'ALL', label: 'All Models' },
+      ...unique.map(m => ({ value: m, label: m })),
+    ]
+  }, [specs])
+
+  useEffect(() => {
+    if (specs.length === 0) return  // ← รอ specs โหลดเสร็จก่อน
+
+    const options = specs.filter(s => model === 'ALL' || s.ModelCoreName === model)
+    if (options.length > 0) {
+      setMachineNo(options[0].Machine)
+    } else {
+      setMachineNo('')
+    }
+  }, [model, specs])
 
   const draftValueParsed = parseFloat(draft.value)
   const draftValid = Boolean(draft.date) && Boolean(draft.time) && Boolean(draft.shift)
@@ -296,7 +320,8 @@ export default function WeightPage() {
     const storedUser = sessionStorage.getItem('spc_user') ?? ''
     if (!storedRole) { router.replace('/login'); return }
     setRole(storedRole); setUser(storedUser)
-    if (!readUrlFilters().month && availableMonths.length > 0) setMonth(availableMonths[0])
+    // [MIGRATED] readParam แทน readUrlFilters()
+    if (!readParam('month') && availableMonths.length > 0) setMonth(availableMonths[0])
     setReady(true)
   }, [router, availableMonths])
 
@@ -306,52 +331,58 @@ export default function WeightPage() {
     }
   }, [specs])
 
-  // ── URL sync ───────────────────────────────────────────────────────────
+  // [MIGRATED] syncUrl แทน manual URLSearchParams + replaceState
   useEffect(() => {
     if (!ready) return
-    const params = new URLSearchParams()
-    if (month) params.set('month', month)
-    if (parameter) params.set('parameter', parameter)
-    if (model) params.set('model', model)
-    if (machineNo) params.set('machineNo', machineNo)
-    if (head && head !== 'ALL') params.set('head', head)
-    const newUrl = `${window.location.pathname}?${params.toString()}`
-    const currUrl = `${window.location.pathname}${window.location.search}`
-    if (newUrl !== currUrl) window.history.replaceState(null, '', newUrl)
+    syncUrl({
+      month,
+      parameter,
+      model,
+      machineNo,
+      head: head !== 'ALL' ? head : undefined,
+    })
   }, [month, parameter, model, machineNo, head, ready])
 
   // ── Apply ─────────────────────────────────────────────────────────────
   const handleApply = useCallback(async () => {
     if (!month) return
-  
+
+    console.log('machineOptions:', machineOptions)
+    console.log('machineNo:', machineNo)
+    console.log('spec:', spec)
+    console.log('findSpec result:', findSpec(machineNo))
+    console.log('isReal:', isReal)
+    console.log('model:', model)
+    console.log('parameter:', parameter)
+
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
-  
+
     setLoading(true); setRealError(null)
     try {
       const [y, m] = month.split('-')
       const found = findSpec(machineNo)
       if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
-  
+
       const rows = await fetchData(
         {
-          process: isOil ? 'Oil' : 'Adh',   // ← แก้จาก 'Weight'
+          process: isOil ? 'Oil' : 'Adh',
           specId: found.SpecOfflineID,
-          month: Number(m),                  // ← เปลี่ยนจาก startDate/endDate
-          year: Number(y),                   // ← เปลี่ยนจาก startDate/endDate
+          month: Number(m),
+          year: Number(y),
           head: head !== 'ALL' ? head : undefined,
+          model: model !== 'ALL' ? model : found.ModelCoreName, // ← แก้ตรงนี้
+          useReal: isReal,
         },
         ctrl.signal
       )
-  
+
       const mapped: WeightRecord[] = rows
         .filter(row => row.avg !== null)
         .map(row => {
           const raw = String(row.dateTime)
-          const [datePart, timePart] = raw.includes('T')
-            ? raw.split('T')
-            : raw.split(' ')
+          const [datePart, timePart] = raw.includes('T') ? raw.split('T') : raw.split(' ')
           const date = datePart.slice(0, 10)
           const time = (timePart ?? '00:00:00').slice(0, 8)
           const val = row.avg as number
@@ -367,10 +398,8 @@ export default function WeightPage() {
             judgement: (val >= spec.drawingMin && val <= spec.drawingMax ? 'OK' : 'NG') as WeightJudgement,
           }
         })
-        .sort((a, b) =>
-          a.date.localeCompare(b.date) || a.time.localeCompare(b.time)
-        )
-  
+        .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+
       setRecords(recalcMR(mapped))
       setApplied(true)
     } catch (e) {
@@ -378,7 +407,7 @@ export default function WeightPage() {
     } finally {
       setLoading(false)
     }
-  }, [month, head, machineNo, isOil, findSpec, fetchData, spec])  // ← เพิ่ม isOil ใน deps
+  }, [month, head, machineNo, isOil, isReal, findSpec, fetchData, spec])
 
   // ── Auto-apply on rehydrate ────────────────────────────────────────────
   useEffect(() => {
@@ -464,16 +493,25 @@ export default function WeightPage() {
   }, [records, spec, month])
 
   // ── Derived ───────────────────────────────────────────────────────────
+  // [MIGRATED] formatChartLabel แทน formatLabel
   const chartData = useMemo((): IChartPoint[] => records.map(rec => ({
-    label: formatLabel(rec.date, rec.time), value: rec.value, mr: rec.mr,
-    status: getIStatus(rec.value, spec), mrStatus: getMRStatus(rec.mr, spec),
-    rawDate: rec.date, rawTime: rec.time, shift: rec.shift,
-    lot: rec.lot, smpl: rec.smpl, id: rec.id,
+    label: formatChartLabel(rec.date, rec.time),
+    value: rec.value,
+    mr: rec.mr,
+    status: getIStatus(rec.value, spec),
+    mrStatus: getMRStatus(rec.mr, spec),
+    rawDate: rec.date,
+    rawTime: rec.time,
+    shift: rec.shift,
+    lot: rec.lot,
+    smpl: rec.smpl,
+    id: rec.id,
   })), [records, spec])
 
   const cpk = useMemo(() => computeWeightCpk(records, spec), [records, spec])
   const avgI = useMemo(() => records.length > 0 ? records.reduce((s, r) => s + r.value, 0) / records.length : 0, [records])
   const avgMR = useMemo(() => records.length > 1 ? records.slice(1).reduce((s, r) => s + r.mr, 0) / (records.length - 1) : 0, [records])
+
   const iDomain = useMemo((): [number, number] => {
     if (chartData.length === 0) {
       const pad = (spec.drawingMax - spec.drawingMin) * 0.08 || 0.005
@@ -532,23 +570,28 @@ export default function WeightPage() {
           <div className={filterStyles.filterGrid} style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Parameter</label>
-              <FilterSelect value={parameter} options={[{ value: 'adhesive', label: 'Adhesive amount' }, { value: 'oil', label: 'Oil Amount after Oil fill' }]} onChange={v => { setParameter(v as ParameterKey); setHead('ALL') }} />
+              <FilterSelect
+                value={parameter}
+                options={[
+                  { value: 'adhesive', label: 'Adhesive amount' },
+                  { value: 'oil', label: 'Oil Amount after Oil fill' },
+                ]}
+                onChange={v => setParameter(v as ParameterKey)}
+              />
             </div>
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Model</label>
-              <FilterSelect value={model} options={[{ value: 'ALL', label: 'All Models' }, { value: 'X3067', label: 'X3067' }, { value: 'X3092', label: 'X3092' }]} onChange={v => setModel(v)} />
+              {/* ✅ เปลี่ยนจาก hardcode เป็น modelOptions */}
+              <FilterSelect value={model} options={modelOptions} onChange={v => setModel(v)} />
             </div>
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Machine No.</label>
-              <FilterSelect
-                value={machineNo}
-                options={machineOptions}
-                onChange={v => setMachineNo(v)}
-              />
+              <FilterSelect value={machineNo} options={machineOptions} onChange={v => setMachineNo(v)} />
             </div>
             <div style={{ gridColumn: '1 / span 2', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'inherit' }}>
               <div className={filterStyles.filterField}>
                 <label className={filterStyles.filterLabel}>Month</label>
+                {/* [MIGRATED] formatMonthDisplay จาก offlineUtils */}
                 <FilterSelect value={month} options={availableMonths.map(m => ({ value: m, label: formatMonthDisplay(m) }))} onChange={v => setMonth(v)} />
               </div>
               {isOil ? (
@@ -574,7 +617,7 @@ export default function WeightPage() {
           <section className={specStyles.specSection}>
             <div className={specStyles.specCard} style={{ padding: '10px 14px' }}>
               <div className={specStyles.specCardHeader}>
-                <span className={specStyles.specCardTitle}>I-MR Control Chart</span>
+                <span className={specStyles.specCardTitle}>I-MR Control Chart {isOil ? '(Oil)' : '(Adhesive)'}</span>
                 <span className={specStyles.specCardMeta}>{specLoading ? 'Loading…' : isReal ? 'Real' : 'Fake'}</span>
               </div>
               <div className={specStyles.specCardProcess}>
@@ -584,11 +627,11 @@ export default function WeightPage() {
               <div className={specStyles.specLimitsTable}>
                 {[
                   { label: 'USL', value: spec.drawingMax, color: '#be123c' },
-                  { label: 'UCL', value: spec.ucl, color: '#b45309' },
+                  { label: 'I-Max', value: spec.ucl, color: '#b45309' },
                   { label: 'CL', value: spec.cl, color: '#059669' },
-                  { label: 'LCL', value: spec.lcl, color: '#b45309' },
+                  { label: 'I-Min', value: spec.lcl, color: '#b45309' },
                   { label: 'LSL', value: spec.drawingMin, color: '#be123c' },
-                  { label: 'MR-UCL', value: spec.mrUcl, color: '#b45309' },
+                  { label: 'MR-Max', value: spec.mrUcl, color: '#b45309' },
                 ].map(cell => (
                   <div key={cell.label} className={specStyles.specCell}>
                     <span className={specStyles.specCellLabel}>{cell.label}</span>
@@ -633,6 +676,7 @@ export default function WeightPage() {
             <div className={chartStyles.chartSectionToolbar}>
               <div className={chartStyles.chartSectionMeta}>
                 <span className={chartStyles.chartSectionTitle}>I-MR Control Chart</span>
+                {/* [MIGRATED] formatMonthDisplay จาก offlineUtils */}
                 <span className={chartStyles.chartSectionSub}>{chartData.length} records · {spec.parameter} · {formatMonthDisplay(month)}</span>
               </div>
               <button type="button" onClick={handleExport} disabled={exporting || records.length === 0}
@@ -683,9 +727,16 @@ export default function WeightPage() {
                       {spec.lcl != null && <ReferenceLine y={spec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
                       {spec.cl != null && <ReferenceLine y={spec.cl} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />}
                       <Area type="monotone" dataKey="value" stroke="none" fill="url(#iGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
+                      {/* [MIGRATED] OfflineDot — .status สำหรับ I-chart */}
                       <Line type="monotone" dataKey="value" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
                         dot={(p: { cx?: number; cy?: number; payload?: IChartPoint }) => (
-                          <DotRenderer key={`i-${p.payload?.id}`} {...p} valueKey="value" isAdmin={isAdmin && !isReal} onDotClick={handleDotClick} />
+                          <OfflineDot
+                            key={`i-${p.payload?.id}`}
+                            cx={p.cx} cy={p.cy}
+                            status={p.payload?.status ?? 'ok'}
+                            isAdmin={isAdmin && !isReal}
+                            onClick={() => p.payload && handleDotClick(p.payload.id)}
+                          />
                         )}
                         activeDot={false} isAnimationActive={chartData.length < 200}
                       />
@@ -733,6 +784,7 @@ export default function WeightPage() {
                           const rowBg = rec.judgement === 'NG' ? tableStyles.rowOoc : st === 'warn' ? tableStyles.rowWarn : ''
                           return (
                             <tr key={rec.id} className={[tableStyles.row, i % 2 === 1 ? tableStyles.rowEven : '', rowBg].filter(Boolean).join(' ')} onClick={() => setConfirmDelId(null)} onDoubleClick={() => isAdmin && !isReal && setEditRecord(rec)}>
+                              {/* [MIGRATED] fmtDate / fmtTime จาก offlineUtils */}
                               <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(rec.date)}</td>
                               <td className={tableStyles.td} style={{ textAlign: 'center', fontWeight: 700, color: SHIFT_COLOR[rec.shift] }}>{rec.shift}</td>
                               <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(rec.time)}</td>
@@ -815,7 +867,7 @@ export default function WeightPage() {
                   <div className={chartStyles.chartLegend}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                       <span style={{ display: 'inline-block', width: 22, height: 0, borderTop: `2px dashed ${colors.warning}`, opacity: 0.9 }} />
-                      <span style={{ fontSize: 10, color: 'var(--text-500)', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>UCL {spec.mrUcl}</span>
+                      <span style={{ fontSize: 10, color: 'var(--text-500)', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>MR-Max {spec.mrUcl}</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                       <span style={{ display: 'inline-block', width: 22, height: 0, borderTop: '2px solid #16a34a', opacity: 0.9 }} />
@@ -840,9 +892,16 @@ export default function WeightPage() {
                       <ReferenceLine y={spec.mrCl} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.55} />
                       <ReferenceLine y={0} stroke={colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
                       <Area type="monotone" dataKey="mr" stroke="none" fill="url(#mrGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
+                      {/* [MIGRATED] OfflineDot — .mrStatus สำหรับ MR-chart */}
                       <Line type="monotone" dataKey="mr" stroke="#0891b2" strokeWidth={2.5} strokeOpacity={0.95}
                         dot={(p: { cx?: number; cy?: number; payload?: IChartPoint }) => (
-                          <DotRenderer key={`mr-${p.payload?.id}`} {...p} valueKey="mr" isAdmin={isAdmin && !isReal} onDotClick={handleDotClick} />
+                          <OfflineDot
+                            key={`mr-${p.payload?.id}`}
+                            cx={p.cx} cy={p.cy}
+                            status={p.payload?.mrStatus ?? 'ok'}
+                            isAdmin={isAdmin && !isReal}
+                            onClick={() => p.payload && handleDotClick(p.payload.id)}
+                          />
                         )}
                         activeDot={false} isAnimationActive={chartData.length < 200}
                       />
@@ -855,7 +914,10 @@ export default function WeightPage() {
         )}
 
         {applied && chartData.length === 0 && !loading && (
-          <div className={layoutStyles.emptyState}><p>No records found for {formatMonthDisplay(month)}</p></div>
+          <div className={layoutStyles.emptyState}>
+            {/* [MIGRATED] formatMonthDisplay จาก offlineUtils */}
+            <p>No records found for {formatMonthDisplay(month)}</p>
+          </div>
         )}
 
       </main>
@@ -868,7 +930,6 @@ export default function WeightPage() {
 
       {showSettings && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)' }}>
-          {/* WHY: ส่ง onBack={handleSettingsBack} แทน () => setShowSettings(false) */}
           <SettingOfflinePage process="Weight" onBack={handleSettingsBack} />
         </div>
       )}

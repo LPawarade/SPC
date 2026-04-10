@@ -1,165 +1,66 @@
 // server/src/routes/offline.js
+'use strict'
+
 const express = require('express')
 const router = express.Router()
 const { z } = require('zod')
-const jwt = require('jsonwebtoken')
 const { masterPool, qcPool, sql } = require('../db')
 
-const config = require('../../../config')
-const JWT_SECRET = config.jwt.secret
+const { attachAuth, requireAdmin, getUserId } = require('../lib/session')
+const {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  handleServerError,
+  logAudit,
+  serializeRow,
+  isValidDate,
+  sanitizeString,
+  sanitizeNumber,
+  deduplicateByKey,
+  createCache,
+} = require('../lib/utils')
 
-// ─── SERVER SETUP & TIMEZONE ──────────────────────────────────────────────────
-// WHY: mssql driver แปลง DateTime จาก DB โดยอิง local time ของเครื่อง Server
-// ถ้ารันบน Docker ที่เป็น UTC เวลาที่ดึงออกมาจะเพี้ยน 7 ชั่วโมงทันที
-// (ปัญหาเดียวกับ inline.js — ต้องทำทุกไฟล์ที่แตะ DateTime จาก DB)
-if (!process.env.TZ) {
-  process.env.TZ = config.timezone || 'Asia/Bangkok'
-}
-
-const TZ_OFFSET = '+07:00'
-
-// ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const CACHE_TTL_MS = 5 * 60 * 1000
-const DEFAULT_PAGE_SIZE = 100
-const MAX_PAGE_SIZE = 500
-
-// ─── ERROR HANDLING ───────────────────────────────────────────────────────────
-function handleServerError(res, err, context) {
-  console.error(`[offline] ${context}:`, err?.message || err, err?.stack || '')
-  const message = process.env.NODE_ENV === 'production'
-    ? 'An internal server error occurred. Please contact support.'
-    : err?.message || String(err)
-  return res.status(500).json({ success: false, message })
-}
-
-// ─── AUTH HELPERS ─────────────────────────────────────────────────────────────
-
-// WHY: อ่าน token จาก cookie ก่อน แล้วค่อย fallback ไป Authorization header
-//
-// ปัญหาของโค้ดเดิม (offline.js):
-//   const token = (req.headers.authorization ?? '').replace('Bearer ', '')
-//   อ่านได้แค่ Authorization header เท่านั้น แต่ api.ts ส่ง token ผ่าน httpOnly cookie
-//   ด้วย credentials: 'include' ซึ่งไม่ได้ส่ง Authorization header มาด้วย
-//   ผลคือ token เป็น '' ทุก request → jwt.verify('') throw → role = null เสมอ
-//   → requireAdmin ปฏิเสธทุก request แม้แต่ admin จริงๆ
-//
-// WHY: fallback ไป Authorization header ไว้เผื่อ:
-//   - เรียกผ่าน Postman หรือ server-to-server ที่ไม่มี cookie
-//   - script หรือ integration ที่ใช้ Bearer token โดยตรง
-function decodeToken(req) {
-  try {
-    // WHY: ลำดับ priority: cookie ก่อน, header ทีหลัง
-    // cookie มาจาก browser ที่ผ่าน CORS + credentials: 'include' → น่าเชื่อถือกว่า
-    const cookieToken = req.cookies?.spc_token ?? ''
-    const headerToken = (req.headers?.authorization ?? '').replace('Bearer ', '')
-    const token = cookieToken || headerToken
-
-    if (!token) return null
-    if (!JWT_SECRET) {
-      console.error('[AUTH ERROR] JWT_SECRET is not configured!')
-      return null
-    }
-
-    const decoded = jwt.verify(token, JWT_SECRET)
-    return {
-      role: decoded.role ?? null,
-      userId: decoded.userId ?? null,
-    }
-  } catch {
-    return null
-  }
-}
-
-// WHY: getRole / getUserId ยังมีไว้ให้ route handler ที่ต้องการค่าเดียว
-// ถ้าต้องการทั้ง role + userId ในครั้งเดียวให้ใช้ decodeToken() แทน
-// เพื่อลด jwt.verify() (cryptographic operation) จาก 2 ครั้งเป็น 1 ครั้ง
-function getRole(req) { return decodeToken(req)?.role ?? null }
-function getUserId(req) { return decodeToken(req)?.userId ?? null }
-
-function requireAdmin(req, res, next) {
-  const role = getRole(req)
-  if (role !== 'admin' && role !== 'supervisor')
-    return res.status(403).json({ success: false, message: 'Permission denied.' })
-  next()
-}
-
-// ─── AUDIT LOGGING ────────────────────────────────────────────────────────────
-// WHY: เรียก decodeToken() ครั้งเดียวแล้วดึงทั้ง userId และ role ออกมาพร้อมกัน
-// โค้ดเดิมเรียก getUserId() + getRole() แยกกัน = jwt.verify() 2 ครั้งต่อ 1 log
-// jwt.verify() ทำ cryptographic signature check ทุกครั้ง → เปลืองแม้ไฟล์นี้จะไม่ใช่ hotspot
-// pattern เดียวกับที่ inline.js ใช้ → อ่านโค้ดข้ามไฟล์ได้ง่ายขึ้น
-function logAudit(req, action, detail) {
-  const decoded = decodeToken(req)
-  const timestamp = new Date().toISOString()
-  console.log(`[AUDIT] ${timestamp} | User: ${decoded?.userId} | Role: ${decoded?.role} | Action: ${action} | ${detail}`)
-}
-
-// ─── TIMEZONE HELPERS ─────────────────────────────────────────────────────────
-// WHY: ไฟล์เดิมไม่มี serializeRow เลย → GET /data คืน r.DateTime ดิบๆ
-// Node.js จะ serialize Date object เป็น ISO string ใน UTC โดยอัตโนมัติ
-// ถ้า DB เก็บเวลาไทย (UTC+7) แล้ว Driver อ่านออกมาเป็น Date object
-// JSON.stringify จะแปลงเป็น UTC → client เห็นเวลาเพี้ยนไป 7 ชั่วโมง
-// ใช้ getUTC* เพื่อดึง bit ดิบออกมาแล้วติด +07:00 เอง → ถูกต้องเสมอ
-function serializeRow(row) {
-  const out = {}
-  for (const [key, val] of Object.entries(row)) {
-    if (val instanceof Date) {
-      const YYYY = val.getUTCFullYear()
-      const MM = String(val.getUTCMonth() + 1).padStart(2, '0')
-      const DD = String(val.getUTCDate()).padStart(2, '0')
-      const hh = String(val.getUTCHours()).padStart(2, '0')
-      const mm = String(val.getUTCMinutes()).padStart(2, '0')
-      const ss = String(val.getUTCSeconds()).padStart(2, '0')
-      out[key] = `${YYYY}-${MM}-${DD}T${hh}:${mm}:${ss}${TZ_OFFSET}`
-    } else {
-      out[key] = val
-    }
-  }
-  return out
-}
-
-// ─── INPUT SANITIZATION ───────────────────────────────────────────────────────
-function sanitizeString(str, maxLength = 100) {
-  if (!str || typeof str !== 'string') return ''
-  return str.trim().substring(0, maxLength)
-}
-
-function sanitizeNumber(num, min = null, max = null) {
-  const parsed = parseInt(num, 10)
-  if (isNaN(parsed)) return null
-  if (min !== null && parsed < min) return null
-  if (max !== null && parsed > max) return null
-  return parsed
-}
-
-// ─── CACHE ────────────────────────────────────────────────────────────────────
-// key = 'sp_Spec_SPC_Offline_Oven' | 'Frige' | 'Weight'
-const specCache = {
-  _store: new Map(),
-  get(key) {
-    const entry = this._store.get(key)
-    if (!entry) return null
-    if (Date.now() > entry.expiresAt) {
-      this._store.delete(key)
-      return null
-    }
-    return entry.data
-  },
-  set(key, data) {
-    this._store.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS })
-  },
-  clear() {
-    this._store.clear()
-    console.log('[CACHE] Offline cache cleared')
-  },
-  delete(key) {
-    this._store.delete(key)
-    console.log(`[CACHE] Offline cache key "${key}" deleted`)
-  },
-}
+// ─── MIDDLEWARE ───────────────────────────────────────────────────────────────
+router.use(attachAuth)
 
 // ─── VALID PROCESS KEYWORDS ───────────────────────────────────────────────────
-const VALID_PROCESSES = ['Oven', 'Frige', 'Weight']
+
+// WHY: SPEC_PROCESSES ใช้กับ sp_Spec_SPC_Offline โดยตรง
+// DATA_PROCESSES ใช้กับ sp_SPC_Offline_Data_F_Get
+// ALL_SPEC_PROCESSES ใช้กับ route validation ที่รองรับ Adh/Oil ด้วย
+//
+// Adh/Oil เป็น sub-process ของ Weight:
+//   - sp_Spec_SPC_Offline รับแค่ Weight (ไม่รู้จัก Adh/Oil)
+//   - ต้องแปลง Adh/Oil → Weight ก่อนเรียก SP
+//   - แต่ sp_SPC_Offline_Data_F_Get รับ Adh/Oil โดยตรง
+const SPEC_PROCESSES = ['Oven', 'Frige', 'Weight']
+const DATA_PROCESSES = ['Frige', 'Adh', 'Oil', 'Oven']
+const ALL_SPEC_PROCESSES = ['Oven', 'Frige', 'Weight', 'Adh', 'Oil']
+
+// ─── CACHE ────────────────────────────────────────────────────────────────────
+const specCache = createCache('offline-spec')
+
+// ─── NORMALIZE RECORDSETS ─────────────────────────────────────────────────────
+// WHY: sp_Spec_SPC_Offline คืน recordsets ต่างกันตาม process
+//
+// Frige/Oven  → 5 recordsets: [Types, Models, Machines, Spec, Specs]
+// Weight(Adh/Oil) → 3 recordsets: [Machines, Spec, Specs]
+//   → ไม่มี Types/Models เพราะ Weight ไม่มี Type filter ใน UI
+//
+// WHY pad เป็น 5 sets: ให้ทุก handler ใช้ index [0..4] เหมือนกันได้เลย
+// ไม่ต้อง if/else ใน handler แต่ละตัว
+// function normalizeRecordsets(process, recordsets) {
+//   if (process === 'Adh' || process === 'Oil') {
+//     return [
+//       [],                  // [0] Types   — ไม่มีใน Weight SP
+//       [],                  // [1] Models  — ไม่มีใน Weight SP
+//       recordsets[0] ?? [], // [2] Machines
+//       recordsets[1] ?? [], // [3] Spec (single row by ID)
+//       recordsets[2] ?? [], // [4] Specs (full list)
+//     ]
+//   }
+//   return recordsets
+// }
 
 async function getOfflineRecordsets(process) {
   const CACHE_KEY = `sp_Spec_SPC_Offline_${process}`
@@ -170,20 +71,22 @@ async function getOfflineRecordsets(process) {
     .input('Process', sql.NVarChar(100), process)
     .execute('dbo.sp_Spec_SPC_Offline')
 
-  const recordsets = result.recordsets
-  specCache.set(CACHE_KEY, recordsets)
-  return recordsets
+  //console.log('recordsets count:', result.recordsets.length)
+  result.recordsets.forEach((rs, i) => {
+   // console.log(`recordsets[${i}] length:`, rs.length, 'first row keys:', rs[0] ? Object.keys(rs[0]) : [])
+  })
+
+  // ✅ เพิ่ม return และลบ normalizeRecordsets ออก เพราะ SP คืน 5 recordsets ครบแล้ว
+  const normalized = result.recordsets  // ← ไม่ต้อง normalize แล้ว SP คืนครบ
+  specCache.set(CACHE_KEY, normalized)
+  return normalized  // ← ลืม return นี้!
 }
 
-// ─── VALIDATION SCHEMAS (Zod) ─────────────────────────────────────────────────
-
-// WHY: hoist specUpdateSchema ออกมา define ระดับ module แทนที่จะสร้างใหม่ทุก request
-// โค้ดเดิมวาง z.object({...}) ไว้ข้างใน router.put('/spec/:id', ...) handler
-// ทำให้ Node.js allocate object ใหม่ทุกครั้งที่มี request เข้ามา
-// Zod schema เป็น immutable ไม่มี state → ไม่มีเหตุผลต้องสร้างซ้ำเลย
+// ─── VALIDATION SCHEMAS ───────────────────────────────────────────────────────
 const specUpdateSchema = z.object({
   MaxVal: z.number({ invalid_type_error: 'MaxVal must be a number' }).optional(),
   MinVal: z.number({ invalid_type_error: 'MinVal must be a number' }).optional(),
+  // WHY: UCL/CL/LCL nullable เพราะ Oven ไม่มีใน DB
   UCL: z.number({ invalid_type_error: 'UCL must be a number' }).nullable().optional(),
   CL: z.number({ invalid_type_error: 'CL must be a number' }).nullable().optional(),
   LCL: z.number({ invalid_type_error: 'LCL must be a number' }).nullable().optional(),
@@ -194,8 +97,9 @@ const specUpdateSchema = z.object({
   Unit: z.string().max(10).optional(),
   Frequency: z.string().max(50).optional(),
   Reason: z.string().min(1, 'Reason for change is required').max(2000),
-  process: z.enum(['Oven', 'Frige', 'Weight'], {
-    errorMap: () => ({ message: `process must be one of: ${VALID_PROCESSES.join(', ')}` }),
+  // WHY: เพิ่ม Adh/Oil เพราะ WeightPage ส่ง process=Adh หรือ Oil ตอน PUT
+  process: z.enum(['Oven', 'Frige', 'Weight', 'Adh', 'Oil'], {
+    errorMap: () => ({ message: `process must be one of: ${ALL_SPEC_PROCESSES.join(', ')}` }),
   }),
 })
 
@@ -204,8 +108,15 @@ const specUpdateSchema = z.object({
 // GET /api/offline/filters/types?process=Oven
 router.get('/filters/types', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
-  if (!VALID_PROCESSES.includes(process))
-    return res.status(400).json({ success: false, message: `process must be one of: ${VALID_PROCESSES.join(', ')}` })
+
+  // WHY: เปลี่ยนเป็น ALL_SPEC_PROCESSES
+  // Adh/Oil จะได้ [] กลับไปเพราะ recordsets[0] = [] จาก normalize
+  // ไม่ return 400 เพราะ frontend อาจถามได้และรับ empty array ได้
+  if (!ALL_SPEC_PROCESSES.includes(process))
+    return res.status(400).json({
+      success: false,
+      message: `process must be one of: ${ALL_SPEC_PROCESSES.join(', ')}`,
+    })
 
   try {
     logAudit(req, 'GET_OFFLINE_FILTERS_TYPES', `process: ${process}`)
@@ -225,8 +136,13 @@ router.get('/filters/models', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
   const typeId = sanitizeNumber(req.query.typeId, 1, 99999)
 
-  if (!VALID_PROCESSES.includes(process))
-    return res.status(400).json({ success: false, message: `process must be one of: ${VALID_PROCESSES.join(', ')}` })
+  // WHY: เปลี่ยนเป็น ALL_SPEC_PROCESSES
+  // Adh/Oil จะได้ [] กลับไปเพราะ recordsets[1] = [] จาก normalize
+  if (!ALL_SPEC_PROCESSES.includes(process))
+    return res.status(400).json({
+      success: false,
+      message: `process must be one of: ${ALL_SPEC_PROCESSES.join(', ')}`,
+    })
 
   try {
     logAudit(req, 'GET_OFFLINE_FILTERS_MODELS', `process: ${process}, typeId: ${typeId ?? 'all'}`)
@@ -234,14 +150,10 @@ router.get('/filters/models', async (req, res) => {
     let rows = recordsets[1] ?? []
     if (typeId) rows = rows.filter(r => r.ModelTypeID === typeId)
 
-    const seen = new Set()
-    const data = rows
-      .filter(r => seen.has(r.FullModelName) ? false : seen.add(r.FullModelName))
-      .map(r => ({
-        ModelCoreID: r.ModelCoreID,
-        FullModelName: r.FullModelName,
-      }))
-
+    const data = deduplicateByKey(rows, 'FullModelName', r => ({
+      ModelCoreID: r.ModelCoreID,
+      FullModelName: r.FullModelName,
+    }))
     res.json({ success: true, data })
   } catch (err) {
     handleServerError(res, err, 'GET /offline/filters/models')
@@ -251,8 +163,14 @@ router.get('/filters/models', async (req, res) => {
 // GET /api/offline/filters/machines?process=Oven
 router.get('/filters/machines', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
-  if (!VALID_PROCESSES.includes(process))
-    return res.status(400).json({ success: false, message: `process must be one of: ${VALID_PROCESSES.join(', ')}` })
+
+  // WHY: เปลี่ยนเป็น ALL_SPEC_PROCESSES
+  // Adh/Oil มี Machines recordset (index 2 หลัง normalize) → ต้องดึงได้
+  if (!ALL_SPEC_PROCESSES.includes(process))
+    return res.status(400).json({
+      success: false,
+      message: `process must be one of: ${ALL_SPEC_PROCESSES.join(', ')}`,
+    })
 
   try {
     logAudit(req, 'GET_OFFLINE_FILTERS_MACHINES', `process: ${process}`)
@@ -275,8 +193,12 @@ router.get('/spec', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
   const specId = sanitizeNumber(req.query.specId, 1, 99999)
 
-  if (!VALID_PROCESSES.includes(process))
-    return res.status(400).json({ success: false, message: `process must be one of: ${VALID_PROCESSES.join(', ')}` })
+  // WHY: เปลี่ยนเป็น ALL_SPEC_PROCESSES รองรับ Adh/Oil
+  if (!ALL_SPEC_PROCESSES.includes(process))
+    return res.status(400).json({
+      success: false,
+      message: `process must be one of: ${ALL_SPEC_PROCESSES.join(', ')}`,
+    })
   if (!specId)
     return res.status(400).json({ success: false, message: 'specId required (must be a valid number)' })
 
@@ -293,9 +215,11 @@ router.get('/spec', async (req, res) => {
         SpecOfflineID: raw.ID,
         ProcessName: raw.ProcessName,
         MaxVal: raw.Max,
-        UCL: raw.UCL,
-        CL: raw.CL,
-        LCL: raw.LCL,
+        // WHY: Oven ไม่มี UCL/CL/LCL ใน DB → คืน null แทน 0
+        // ป้องกัน frontend แสดง 0.000 และป้องกัน getTempStatus coerce null → 0
+        UCL: raw.UCL ?? null,
+        CL: raw.CL ?? null,
+        LCL: raw.LCL ?? null,
         MinVal: raw.Min,
         I_Max: raw['I-Max'],
         I_Min: raw['I-Min'],
@@ -313,8 +237,13 @@ router.get('/spec', async (req, res) => {
 // GET /api/offline/specs?process=Oven
 router.get('/specs', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
-  if (!VALID_PROCESSES.includes(process))
-    return res.status(400).json({ success: false, message: `process must be one of: ${VALID_PROCESSES.join(', ')}` })
+
+  // WHY: เปลี่ยนเป็น ALL_SPEC_PROCESSES รองรับ Adh/Oil
+  if (!ALL_SPEC_PROCESSES.includes(process))
+    return res.status(400).json({
+      success: false,
+      message: `process must be one of: ${ALL_SPEC_PROCESSES.join(', ')}`,
+    })
 
   try {
     logAudit(req, 'GET_OFFLINE_SPECS', `process: ${process}`)
@@ -322,13 +251,13 @@ router.get('/specs', async (req, res) => {
     const data = (recordsets[4] ?? []).map(r => ({
       SpecOfflineID: r.ID,
       Type: r.Type,
-      ModelCoreName: r.ModelCoreName,
+      ModelCoreName: r.ModelCoreName ?? r.ModelName ?? r.Model ?? null, // ← เพิ่ม fallback
       ProcessName: r.ProcessName,
       Machine: r.Machine,
       MaxVal: r.Max,
-      UCL: r.UCL,
-      CL: r.CL,
-      LCL: r.LCL,
+      UCL: r.UCL ?? null,
+      CL: r.CL ?? null,
+      LCL: r.LCL ?? null,
       MinVal: r.Min,
       I_Max: r['I-Max'],
       I_Min: r['I-Min'],
@@ -351,7 +280,6 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
   if (!specId)
     return res.status(400).json({ success: false, message: 'Invalid spec ID' })
 
-  // WHY: ใช้ specUpdateSchema ที่ hoist ออกไปแล้ว ไม่สร้างใหม่ใน handler
   const parsed = specUpdateSchema.safeParse(req.body)
   if (!parsed.success) {
     const message = parsed.error.errors.map(e => e.message).join(', ')
@@ -364,6 +292,7 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
   if (body.MaxVal !== undefined && body.MinVal !== undefined && body.MinVal >= body.MaxVal)
     return res.status(422).json({ success: false, message: 'MinVal must be less than MaxVal' })
 
+  // WHY: skip UCL/CL/LCL order check ถ้า null (Oven ไม่มี control limits)
   if (body.UCL != null && body.CL != null && body.LCL != null) {
     if (!(body.LCL < body.CL && body.CL < body.UCL))
       return res.status(422).json({ success: false, message: 'Control limits must be ordered: LCL < CL < UCL' })
@@ -390,15 +319,22 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
       .input('UpdateBy', sql.Int, userId)
       .execute('dbo.sp_Spec_SPC_Offline_Config_Update')
 
-    // WHY: clear เฉพาะ cache ของ process ที่เพิ่งแก้ ไม่ clear ทั้งหมด
-    // เช่น แก้ Oven ไม่ควรทำให้ cache ของ Frige และ Weight หาย
-    // เพราะ cache แต่ละ process ถูก key แยกกัน: sp_Spec_SPC_Offline_Oven ฯลฯ
+    // WHY: clear cache ตาม process ที่แก้
+    // Adh/Oil share SP เดียวกับ Weight → ต้อง clear ทั้งคู่
     specCache.delete(`sp_Spec_SPC_Offline_${body.process}`)
 
-    // WHY: SP บาง process (Oven/Weight) ไม่ return recordset → ถือว่า success ถ้าไม่ throw
+    if (body.process === 'Adh' || body.process === 'Oil') {
+      // WHY: Adh/Oil ใช้ SP เดียวกับ Weight
+      // แก้ Adh → Weight SP data เปลี่ยน → clear Weight cache ด้วย
+      specCache.delete('sp_Spec_SPC_Offline_Weight')
+    } else if (body.process === 'Weight') {
+      // WHY: แก้ Weight → Adh และ Oil ที่ใช้ SP เดียวกันก็เปลี่ยนด้วย
+      specCache.delete('sp_Spec_SPC_Offline_Adh')
+      specCache.delete('sp_Spec_SPC_Offline_Oil')
+    }
+
     const row = result.recordset?.[0] ?? null
     return res.json({ success: true, data: row })
-
   } catch (err) {
     if (err?.number === 50000 || err?.message?.includes('not found'))
       return res.status(404).json({ success: false, message: err.message })
@@ -406,50 +342,148 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
   }
 })
 
+// ─── SECTION 3b: DATA CRUD (Fake only) ───────────────────────────────────────
+
+// POST /api/offline/data
+router.post('/data', requireAdmin, async (req, res) => {
+  const { process, specId, dateTime, shift, avg } = req.body
+  if (!process || !specId || !dateTime || !avg)
+    return res.status(400).json({ success: false, message: 'process, specId, dateTime, avg required' })
+
+  try {
+    logAudit(req, 'POST_OFFLINE_DATA', `process: ${process}, specId: ${specId}`)
+
+    const result = await qcPool.request()
+      .input('Process', sql.NVarChar(50), process)
+      .input('SpecOfflineID', sql.Int, specId)
+      .input('DateTime', sql.NVarChar(30), dateTime)
+      .input('Shift', sql.NVarChar(10), shift ?? null)
+      .input('Avg', sql.Decimal(10, 4), Number(avg))
+      .execute('dbo.sp_SPC_Offline_Data_F_Insert')
+
+    const row = result.recordset?.[0] ?? null
+    res.status(201).json({ success: true, data: row })
+  } catch (err) {
+    if (err?.message?.includes('sp_SPC_Offline_Data_F_Insert'))
+      return res.status(501).json({
+        success: false,
+        message: 'sp_SPC_Offline_Data_F_Insert not found — SP ยังไม่ได้สร้าง',
+      })
+    handleServerError(res, err, 'POST /offline/data')
+  }
+})
+
+// PUT /api/offline/data/:id
+router.put('/data/:id', requireAdmin, async (req, res) => {
+  const recordId = sanitizeNumber(req.params.id, 1, 99999999)
+  if (!recordId)
+    return res.status(400).json({ success: false, message: 'Invalid record ID' })
+
+  const { avg } = req.body
+  if (avg === undefined)
+    return res.status(400).json({ success: false, message: 'avg required' })
+
+  try {
+    logAudit(req, 'PUT_OFFLINE_DATA', `id: ${recordId}, avg: ${avg}`)
+
+    const result = await qcPool.request()
+      .input('ID', sql.Int, recordId)
+      .input('Avg', sql.Decimal(10, 4), Number(avg))
+      .execute('dbo.sp_SPC_Offline_Data_F_Update')
+
+    if (result.recordset?.length === 0)
+      return res.status(404).json({ success: false, message: 'Record not found' })
+
+    const row = result.recordset?.[0] ?? null
+    res.json({ success: true, data: row })
+  } catch (err) {
+    if (err?.message?.includes('sp_SPC_Offline_Data_F_Update'))
+      return res.status(501).json({
+        success: false,
+        message: 'sp_SPC_Offline_Data_F_Update not found — SP ยังไม่ได้สร้าง',
+      })
+    handleServerError(res, err, `PUT /offline/data/${recordId}`)
+  }
+})
+
+// DELETE /api/offline/data/:id
+router.delete('/data/:id', requireAdmin, async (req, res) => {
+  const recordId = sanitizeNumber(req.params.id, 1, 99999999)
+  if (!recordId)
+    return res.status(400).json({ success: false, message: 'Invalid record ID' })
+
+  try {
+    logAudit(req, 'DELETE_OFFLINE_DATA', `id: ${recordId}`)
+
+    await qcPool.request()
+      .input('ID', sql.Int, recordId)
+      .execute('dbo.sp_SPC_Offline_Data_F_Delete')
+
+    res.json({ success: true, message: 'Deleted successfully' })
+  } catch (err) {
+    if (err?.message?.includes('sp_SPC_Offline_Data_F_Delete'))
+      return res.status(501).json({
+        success: false,
+        message: 'sp_SPC_Offline_Data_F_Delete not found — SP ยังไม่ได้สร้าง',
+      })
+    handleServerError(res, err, `DELETE /offline/data/${recordId}`)
+  }
+})
+
 // ─── SECTION 3: DATA ──────────────────────────────────────────────────────────
 
-// GET /api/offline/data?process=Weight&specId=1&startDate=2026-03-01&endDate=2026-03-31&head=A
-// GET /api/offline/data
+// WHY: แยก adapter function ออกมาจาก .map() ใน handler
+// SP แต่ละ process คืน column ชื่อต่างกัน (Avg vs Value)
+// TODO: แก้ SP ให้คืน column ชื่อเดียวกันทุก process แล้วลบ adapter นี้
+function normalizeDataRow(s) {
+  return {
+    id: s.ID ?? s.id ?? null,
+    dateTime: s.DateTime ?? s.dateTime ?? null,
+    lotMOID: s.LotMOID ?? s.lotMOID ?? null,
+    lotMO: s.LotMO ?? s.lotMO ?? null,
+    shift: s.Shift ?? s.shift ?? null,
+    specOfflineID: s.SpecOfflineID ?? s.specOfflineID ?? null,
+    head: s.Head ?? s.head ?? null,
+    x1: s.X1 ?? s.x1 ?? null,
+    x2: s.X2 ?? s.x2 ?? null,
+    x3: s.X3 ?? s.x3 ?? null,
+    x4: s.X4 ?? s.x4 ?? null,
+    x5: s.X5 ?? s.x5 ?? null,
+    avg: s.Avg ?? s.avg ?? s.Value ?? s.value ?? s.Temp ?? s.temp ?? s.Temperature ?? s.temperature ?? null,
+  }
+}
+
+// GET /api/offline/data?process=Weight&specId=1&startDate=2026-03-01&endDate=2026-03-31
 router.get('/data', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
   const specId = sanitizeNumber(req.query.specId, 1, 99999)
   const monthlyOrDaily = req.query.monthlyOrDaily
     ? sanitizeString(req.query.monthlyOrDaily, 50)
     : null
-  // Daily / Oven mode
-  const startDate = req.query.startDate
-    ? sanitizeString(req.query.startDate, 10)
-    : null
-  const endDate = req.query.endDate
-    ? sanitizeString(req.query.endDate, 10)
-    : null
-  // Monthly mode
-  const month = req.query.month
-    ? sanitizeNumber(req.query.month, 1, 12)
-    : null
-  const year = req.query.year
-    ? sanitizeNumber(req.query.year, 2000, 2100)
-    : null
-  // Optional
-  const shift = req.query.shift
-    ? sanitizeString(req.query.shift, 10)
-    : null
-  const head = req.query.head
-    ? sanitizeString(req.query.head, 50)
-    : null
+  const startDate = req.query.startDate ? sanitizeString(req.query.startDate, 10) : null
+  const endDate = req.query.endDate ? sanitizeString(req.query.endDate, 10) : null
+  const month = req.query.month ? sanitizeNumber(req.query.month, 1, 12) : null
+  const year = req.query.year ? sanitizeNumber(req.query.year, 2000, 2100) : null
+  const shift = req.query.shift ? sanitizeString(req.query.shift, 10) : null
+  const head = req.query.head ? sanitizeString(req.query.head, 50) : null
+  const useReal = req.query.useReal === 'true'
+  const model = req.query.model ? sanitizeString(req.query.model, 100) : null
 
-  // ─── VALIDATION ───────────────────────────────────────────────────────────
+  // ─── VALIDATION ─────────────────────────────────────────────────────────────
 
-  const VALID_PROCESSES_DATA = ['Frige', 'Adh', 'Oil', 'Oven']
-
-  if (!VALID_PROCESSES_DATA.includes(process))
+  if (!DATA_PROCESSES.includes(process))
     return res.status(400).json({
       success: false,
-      message: `process must be one of: ${VALID_PROCESSES_DATA.join(', ')}`,
+      message: `process must be one of: ${DATA_PROCESSES.join(', ')}`,
     })
 
   if (!specId)
     return res.status(400).json({ success: false, message: 'specId required' })
+
+  if (startDate && !isValidDate(startDate))
+    return res.status(400).json({ success: false, message: 'Invalid startDate format. Use YYYY-MM-DD' })
+  if (endDate && !isValidDate(endDate))
+    return res.status(400).json({ success: false, message: 'Invalid endDate format. Use YYYY-MM-DD' })
 
   // Frige → ต้องมี monthlyOrDaily
   if (process === 'Frige') {
@@ -470,23 +504,37 @@ router.get('/data', async (req, res) => {
       })
   }
 
-  // Weight (Adh / Oil) → ต้องมี month + year
+  // Adh / Oil (Weight sub-process) → ต้องมี month + year
   if (process === 'Adh' || process === 'Oil') {
     if (!month || !year)
       return res.status(400).json({
         success: false,
-        message: 'month and year required for Weight process',
+        message: 'month and year required for Adh/Oil process',
       })
   }
 
-  // Oven → ต้องมี startDate + endDate
-  if (process === 'Oven') {
-    if (!startDate || !endDate)
+  // Oven → แยก validation ตาม useReal
+// Oven → แยก validation ตาม useReal
+if (process === 'Oven') {
+  if (useReal) {
+    if (!month || !year)
       return res.status(400).json({
         success: false,
-        message: 'startDate and endDate required for Oven',
+        message: 'month and year required for Oven real data',
+      })
+  } else {
+    // WHY: Fake ใช้ month/year เหมือน Real เพราะ SP รับ Monthly mode เหมือนกัน
+    if (!month || !year)
+      return res.status(400).json({
+        success: false,
+        message: 'month and year required for Oven fake data',
       })
   }
+}
+
+  // Permission check สำหรับ real data
+  if (useReal && !['admin', 'supervisor'].includes(req.auth?.role))
+    return res.status(403).json({ success: false, message: 'Permission denied for real data.' })
 
   const page = sanitizeNumber(req.query.page, 1, 99999) || 1
   const limit = Math.min(
@@ -499,50 +547,72 @@ router.get('/data', async (req, res) => {
       req, 'GET_OFFLINE_DATA',
       `process: ${process}, specId: ${specId}, ` +
       `mode: ${monthlyOrDaily ?? 'n/a'}, ` +
-      `date: ${startDate ?? month + '/' + year}~${endDate ?? ''}, ` +
+      `date: ${startDate ?? `${month}/${year}`}~${endDate ?? ''}, ` +
       `shift: ${shift ?? 'all'}, head: ${head ?? 'all'}, ` +
-      `page: ${page}, limit: ${limit}`,
+      `page: ${page}, limit: ${limit}, useReal: ${useReal}`
     )
 
-    const result = await qcPool.request()
-      .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
-      .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
-      .input('SpecOfflineID', sql.Int, specId)
-      .input('Process', sql.NVarChar(50), process)
-      .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
-      .input('Month', sql.Int, month ?? null)
-      .input('Year', sql.Int, year ?? null)
-      .input('Shift', sql.NVarChar(10), shift ?? null)
-      .input('Head', sql.NVarChar(50), head ?? null)
-      .execute('dbo.sp_SPC_Offline_Data_F_Get')
+    let result
+    if (useReal) {
+      if (process === 'Oven') {
+        result = await qcPool.request()
+          .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? 'Monthly')
+          .input('Month',          sql.Int,          month ?? null)
+          .input('Year',           sql.Int,          year ?? null)
+          .input('SpecOfflineID',  sql.Int,          specId)
+          .execute('dbo.sp_SPC_Offline_Data_R_Oven_Get')
+      } else if (process === 'Oil') {
+        return res.status(501).json({ success: false, message: 'Real data for Oil is not yet implemented.' })
+      } else if (process === 'Frige') {
+        result = await qcPool.request()
+          .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
+          .input('Month',          sql.Int,          month ?? null)
+          .input('Year',           sql.Int,          year ?? null)
+          .input('StartDate',      sql.DateTime,     startDate ? new Date(startDate) : null)
+          .input('EndDate',        sql.DateTime,     endDate   ? new Date(endDate)   : null)
+          .execute('dbo.sp_SPC_Offline_Data_R_Freezer_Get')
+      } else if (process === 'Adh') {
+        if (!model) return res.status(400).json({ success: false, message: 'model required for Adh real data' })
+    
+        result = await qcPool.request()
+          .input('Model', sql.NVarChar(100), model)
+          .input('Month', sql.Int,          month)
+          .input('Year',  sql.Int,          year)
+          .execute('dbo.sp_SPC_Offline_Data_R_ADH_Get')
+    
+        result.recordset = result.recordset.filter(r =>
+          new RegExp(`^${model}[LR]?$`).test(r.Model ?? '') &&
+          r.Value != null &&
+          r.Value !== 0 &&
+          r.Lot !== 'NP'
+        )
+      }
+    } else {
+      // Fake Data
+      result = await qcPool.request()
+        .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
+        .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
+        .input('SpecOfflineID', sql.Int, specId)
+        .input('Process', sql.NVarChar(50), process)
+        .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
+        .input('Month', sql.Int, month ?? null)
+        .input('Year', sql.Int, year ?? null)
+        .input('Shift', sql.NVarChar(10), shift ?? null)
+        .input('Head', sql.NVarChar(50), head ?? null)
+        .execute('dbo.sp_SPC_Offline_Data_F_Get')
+    }
 
+    // ⚠️ NODE-SIDE PAGINATION — TODO: เพิ่ม @Offset และ @Limit ใน SP
     const total = result.recordset.length
     const offset = (page - 1) * limit
     const pageData = result.recordset
       .slice(offset, offset + limit)
-      .map(r => {
-        const s = serializeRow(r)
-        // offline.js — ใน pageData map
-        return {
-          id: s.ID ?? s.id ?? null,
-          dateTime: s.DateTime ?? s.dateTime ?? null,
-          lotMOID: s.LotMOID ?? s.lotMOID ?? null,
-          lotMO: s.LotMO ?? s.lotMO ?? null,
-          shift: s.Shift ?? s.shift ?? null,
-          specOfflineID: s.SpecOfflineID ?? s.specOfflineID ?? null,
-          head: s.Head ?? s.head ?? null,
-          x1: s.X1 ?? s.x1 ?? null,
-          x2: s.X2 ?? s.x2 ?? null,
-          x3: s.X3 ?? s.x3 ?? null,
-          x4: s.X4 ?? s.x4 ?? null,
-          x5: s.X5 ?? s.x5 ?? null,
-          avg: s.Avg ?? s.avg ?? s.Value ?? s.value ?? null,  // ✅ เพิ่ม Value
-        }
-      })
+      .map(r => normalizeDataRow(serializeRow(r)))
 
     res.json({
       success: true,
       data: pageData,
+      isReal: useReal,
       count: pageData.length,
       pagination: {
         page,
@@ -565,12 +635,16 @@ router.post('/cache/clear', requireAdmin, (req, res) => {
 })
 
 router.get('/cache/status', requireAdmin, (req, res) => {
-  const status = {
-    size: specCache._store.size,
-    keys: Array.from(specCache._store.keys()),
-    ttl: CACHE_TTL_MS,
-  }
-  res.json({ success: true, data: status })
+  res.json({
+    success: true,
+    data: {
+      size: specCache._store.size,
+      keys: Array.from(specCache._store.keys()),
+      ttlMs: specCache._store.size > 0
+        ? Math.max(0, [...specCache._store.values()][0].expiresAt - Date.now())
+        : 0,
+    },
+  })
 })
 
 module.exports = router

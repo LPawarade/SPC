@@ -4,7 +4,7 @@
 // Edits only Value (mg)
 
 import { useEffect, useState } from 'react'
-import type { WeightRecord, WeightSpec } from '@/app/lib/mockWeightData'
+import type { WeightRecord, WeightSpec } from '@/app/lib/offlineTypes'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from '@/app/components/styles/EditModal.module.css'
 
@@ -20,9 +20,11 @@ type ValueStatus = 'ok' | 'warn' | 'ooc'
 
 function getValueStatus(val: number, spec: WeightSpec): ValueStatus {
   if (val > spec.drawingMax || val < spec.drawingMin) return 'ooc'
-  if (val > spec.ucl || val < spec.lcl) return 'ooc'
-  const warn = (spec.ucl - spec.lcl) / 6
-  if (val > spec.ucl - warn || val < spec.lcl + warn) return 'warn'
+  if (spec.ucl != null && spec.lcl != null) {
+    if (val > spec.ucl || val < spec.lcl) return 'ooc'
+    const warn = (spec.ucl - spec.lcl) / 6
+    if (val > spec.ucl - warn || val < spec.lcl + warn) return 'warn'
+  }
   return 'ok'
 }
 
@@ -110,14 +112,14 @@ export default function WeightEditModal({ record, spec, onClose, onSaved, onDele
           <div className={styles.specStrip}>
             {[
               { label: 'USL', value: spec.drawingMax, cls: styles.specStripUsl },
-              { label: 'UCL', value: spec.ucl, cls: styles.specStripUcl },
+              { label: 'I-Max', value: spec.ucl, cls: styles.specStripUcl },
               { label: 'CL', value: spec.cl, cls: styles.specStripNom },
-              { label: 'LCL', value: spec.lcl, cls: styles.specStripLcl },
+              { label: 'I-Min', value: spec.lcl, cls: styles.specStripLcl },
               { label: 'LSL', value: spec.drawingMin, cls: styles.specStripLsl },
             ].map(cell => (
               <div key={cell.label} className={styles.specStripCell}>
                 <span className={styles.specStripLabel}>{cell.label}</span>
-                <span className={`${styles.specStripValue} ${cell.cls}`}>{cell.value.toFixed(3)}</span>
+                <span className={`${styles.specStripValue} ${cell.cls}`}>{cell.value != null ? cell.value.toFixed(3) : '---'}</span>
               </div>
             ))}
           </div>

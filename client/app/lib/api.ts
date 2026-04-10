@@ -1,34 +1,52 @@
 // ============================================================
-// api.ts — API Client สำหรับ SPC System
+// api.ts — API Client สำหรับ SPC System (Refactored)
 // ============================================================
-import type {
-  TypeOption, ModelOption, ProcessOption, ParameterOption, MachineOption,
-  InlineSpec, RawDataPoint,
-} from './spcTypes'
+
 import config from '@/config'
+import { TypeOption, ModelOption, ProcessOption, ParameterOption, MachineOption, InlineSpec, RawDataPoint } from './inlineTypes'
+import { OfflineDataRow } from './offlineTypes'
 
 const BASE_URL = config.apiServer
 
-// ─── WHY ลบ getToken() และ authHeaders() ออก ─────────────────────────────────
-// ของเดิม: อ่าน spc_token จาก document.cookie แล้วยัดเป็น Authorization header
-// ปัญหา: spc_token ถูก set ด้วย httpOnly: true จาก Backend
-// httpOnly หมายความว่า JavaScript ฝั่ง Browser ไม่มีทางอ่าน cookie นั้นได้เลย
-// ผลลัพธ์: getToken() คืน '' เสมอ → Header ที่ส่งไปคือ "Authorization: Bearer "
-// (ไม่มี token) → Backend เตะกลับ 401 ทุก request
-//
-// วิธีแก้ที่ถูกต้อง: ให้ Browser ส่ง Cookie ไปอัตโนมัติผ่าน credentials: 'include'
-// Browser จะแนบ httpOnly cookie ไปด้วย เพราะนั่นคือกลไกที่ถูกออกแบบมาสำหรับ httpOnly
-// (httpOnly ป้องกัน JS อ่าน ไม่ได้ป้องกัน Browser ส่งไปกับ request)
-//
-// ข้อแม้ที่ต้องทำฝั่ง Backend คู่กัน:
-//   1. ต้อง set CORS header: Access-Control-Allow-Credentials: true
-//   2. Access-Control-Allow-Origin ต้องระบุ origin ชัดเจน ห้ามใช้ * (wildcard)
-//      เพราะ Browser จะปฏิเสธ credentials กับ origin: * ทันที
-// ─────────────────────────────────────────────────────────────────────────────
+// ─── WHY: สร้าง ENDPOINTS Object เพื่อรวมศูนย์เส้นทาง API ─────────────────
+// เหตุผล: 
+// 1. ถ้า Backend เปลี่ยน Prefix (เช่น /api/inline → /api/v1/inline) แก้จุดเดียวจบ
+// 2. ทำให้ค้นหาว่า "ฟังก์ชันนี้เรียก API ไหน" ได้ง่ายด้วย IDE (Go to Definition)
+// 3. ลดโอกาสพิมพ์ผิด (Typos) เพราะใช้ Auto-complete ได้
+// 4. เป็นเอกสารในตัว (Self-documenting) ว่าระบบมี Endpoint อะไรบ้าง
+// ─────────────────────────────────────────────────────────────────────────
+export const ENDPOINTS = {
+  inline: {
+    filters: {
+      types: '/api/inline/filters/types',
+      models: (typeId?: number) => `/api/inline/filters/models${typeId ? `?${new URLSearchParams({ typeId: String(typeId) })}` : ''}`,
+      processes: (modelId: number) => `/api/inline/filters/processes?${new URLSearchParams({ modelId: String(modelId) })}`,
+      parameters: (modelId: number, process: string) =>
+        `/api/inline/filters/parameters?${new URLSearchParams({ modelId: String(modelId), process })}`,
+      machines: (modelId: number, process: string, parameter: string) =>
+        `/api/inline/filters/machines?${new URLSearchParams({ modelId: String(modelId), process, parameter })}`,
+      shifts: (specId: number, startDate: string, endDate: string) =>
+        `/api/inline/filters/shifts?${new URLSearchParams({ specId: String(specId), startDate, endDate })}`,
+    },
+    spec: (specId: number) => `/api/inline/spec?${new URLSearchParams({ specId: String(specId) })}`,
+    data: (params: Record<string, string | undefined>) => {
+      const qs = new URLSearchParams()
+      Object.entries(params).forEach(([key, value]) => {
+        // WHY: เช็ค undefined ก่อน append — ป้องกันการส่งค่า "undefined" เป็น String ไปให้ Backend
+        if (value !== undefined && value !== '') qs.append(key, String(value))
+      })
+      return `/api/inline/data?${qs.toString()}`
+    },
+    dataById: (id: number) => `/api/inline/data/${id}`,
+    dataRoot: '/api/inline/data',
+  },
+  offline: {
+    data: (params: Record<string, string>) => `/api/offline/data?${new URLSearchParams(params).toString()}`,
+    specs: (process: string) => `/api/offline/specs?process=${encodeURIComponent(process)}`,
+  },
+} as const
 
-// ทำไมถึงต้องรับ signal?: AbortSignal?
-// เหตุผล: เวลา User กดเปลี่ยนเงื่อนไข (เช่น เปลี่ยน Dropdown รัวๆ) Request เก่าที่ยังโหลดไม่เสร็จควรถูกยกเลิก (Cancel)
-// เพื่อไม่ให้มันเอาข้อมูลเก่ามาแสดงทับข้อมูลใหม่ signal นี้จะทำงานคู่กับ AbortController ในฝั่ง React
+// ─── WHY: apiFetch ยังคงเป็น Core Function เดิม แต่ปรับปรุงเล็กน้อย ───────
 async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
@@ -36,11 +54,7 @@ async function apiFetch<T>(
 ): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
-    // WHY credentials: 'include':
-    // บังคับให้ Browser แนบ Cookie (รวมถึง httpOnly cookie) ไปกับทุก request
-    // ถึงแม้ API Server จะอยู่คนละ Port หรือคนละ Subdomain (cross-origin)
-    // Browser จะไม่ส่ง Cookie ข้าม origin โดย default ถ้าไม่ระบุ 'include'
-    credentials: 'include',
+    credentials: 'include', // WHY: ส่ง Cookie (รวม httpOnly) ข้าม Origin อัตโนมัติ
     headers: {
       'Content-Type': 'application/json',
       ...(options.headers ?? {}),
@@ -48,11 +62,7 @@ async function apiFetch<T>(
     signal,
   })
 
-  // WHY: ต้องเช็ค Content-Type ก่อน res.json()
-  // ถ้า server คืน HTML error page (เช่น ตอน 502 Bad Gateway, 503, หรือ reverse proxy error)
-  // res.json() จะ throw "SyntaxError: Unexpected token < in JSON" ซึ่งทำให้ debug ยากมาก
-  // เพราะ error message ไม่บอกว่า HTTP status คืออะไรหรือ server ตอบว่าอะไร
-  // การเช็ค Content-Type ก่อนทำให้ error message มีความหมายและ actionable กว่า
+  // WHY: เช็ค Content-Type ก่อน res.json() — ป้องกันการพังจาก HTML Error Page
   const contentType = res.headers.get('Content-Type') ?? ''
   if (!contentType.includes('application/json')) {
     throw new Error(`Unexpected response format (HTTP ${res.status}): expected JSON but got ${contentType || 'unknown'}`)
@@ -60,32 +70,28 @@ async function apiFetch<T>(
 
   const data = await res.json()
   if (!res.ok || !data.success) {
+    // WHY: ใช้ data.message ถ้ามี — ทำให้ Error Message มีความหมายต่อ User
     throw new Error(data.message ?? `Request failed: ${res.status}`)
   }
   return data
 }
 
 // ============================================================
-// FILTER DROPDOWNS
+// FILTER DROPDOWNS — Export Functions สำหรับ Hooks ใช้
 // ============================================================
 
 export async function fetchTypes(signal?: AbortSignal): Promise<TypeOption[]> {
-  const res = await apiFetch<{ data: TypeOption[] }>('/api/inline/filters/types', {}, signal)
+  const res = await apiFetch<{ data: TypeOption[] }>(ENDPOINTS.inline.filters.types, {}, signal)
   return res.data
 }
 
 export async function fetchModels(typeId?: number, signal?: AbortSignal): Promise<ModelOption[]> {
-  // ทำไมต้องใช้ URLSearchParams?
-  // เหตุผล: ปลอดภัยกว่าการต่อ String ตรงๆ จัดการเรื่องอักขระพิเศษ (Encode) ให้อัตโนมัติ 
-  // และทำให้โค้ดเป็นระเบียบ อ่านง่ายขึ้นมากๆ
-  const qs = typeId ? `?${new URLSearchParams({ typeId: String(typeId) })}` : ''
-  const res = await apiFetch<{ data: ModelOption[] }>(`/api/inline/filters/models${qs}`, {}, signal)
+  const res = await apiFetch<{ data: ModelOption[] }>(ENDPOINTS.inline.filters.models(typeId), {}, signal)
   return res.data
 }
 
 export async function fetchProcesses(modelId: number, signal?: AbortSignal): Promise<ProcessOption[]> {
-  const qs = new URLSearchParams({ modelId: String(modelId) })
-  const res = await apiFetch<{ data: ProcessOption[] }>(`/api/inline/filters/processes?${qs}`, {}, signal)
+  const res = await apiFetch<{ data: ProcessOption[] }>(ENDPOINTS.inline.filters.processes(modelId), {}, signal)
   return res.data
 }
 
@@ -94,8 +100,11 @@ export async function fetchParameters(
   process: string,
   signal?: AbortSignal,
 ): Promise<ParameterOption[]> {
-  const qs = new URLSearchParams({ modelId: String(modelId), process })
-  const res = await apiFetch<{ data: ParameterOption[] }>(`/api/inline/filters/parameters?${qs}`, {}, signal)
+  const res = await apiFetch<{ data: ParameterOption[] }>(
+    ENDPOINTS.inline.filters.parameters(modelId, process),
+    {},
+    signal
+  )
   return res.data
 }
 
@@ -105,8 +114,11 @@ export async function fetchMachines(
   parameter: string,
   signal?: AbortSignal,
 ): Promise<MachineOption[]> {
-  const qs = new URLSearchParams({ modelId: String(modelId), process, parameter })
-  const res = await apiFetch<{ data: MachineOption[] }>(`/api/inline/filters/machines?${qs}`, {}, signal)
+  const res = await apiFetch<{ data: MachineOption[] }>(
+    ENDPOINTS.inline.filters.machines(modelId, process, parameter),
+    {},
+    signal
+  )
   return res.data
 }
 
@@ -116,8 +128,11 @@ export async function fetchShifts(
   endDate: string,
   signal?: AbortSignal,
 ): Promise<string[]> {
-  const qs = new URLSearchParams({ specId: String(specId), startDate, endDate })
-  const res = await apiFetch<{ data: string[] }>(`/api/inline/filters/shifts?${qs}`, {}, signal)
+  const res = await apiFetch<{ data: string[] }>(
+    ENDPOINTS.inline.filters.shifts(specId, startDate, endDate),
+    {},
+    signal
+  )
   return res.data
 }
 
@@ -126,8 +141,7 @@ export async function fetchShifts(
 // ============================================================
 
 export async function fetchSpec(specId: number, signal?: AbortSignal): Promise<InlineSpec> {
-  const qs = new URLSearchParams({ specId: String(specId) })
-  const res = await apiFetch<{ data: InlineSpec }>(`/api/inline/spec?${qs}`, {}, signal)
+  const res = await apiFetch<{ data: InlineSpec }>(ENDPOINTS.inline.spec(specId), {}, signal)
   return res.data
 }
 
@@ -153,17 +167,16 @@ export async function fetchInlineData(
   params: FetchDataParams,
   signal?: AbortSignal,
 ): Promise<FetchDataResult> {
-  const qs = new URLSearchParams({
+  // WHY: ใช้ buildQueryString Helper — สม่ำเสมอ, ทดสอบง่าย, อ่านง่าย
+  const path = ENDPOINTS.inline.data({
     specId: String(params.specId),
     startDate: params.startDate,
     endDate: params.endDate,
+    shift: params.shift,
+    useReal: params.useReal !== undefined ? String(params.useReal) : undefined,
   })
 
-  // append ค่าที่มีโอกาสเป็น undefined อย่างปลอดภัย
-  if (params.shift) qs.append('shift', params.shift)
-  if (params.useReal !== undefined) qs.append('useReal', String(params.useReal))
-
-  const res = await apiFetch<FetchDataResult>(`/api/inline/data?${qs.toString()}`, {}, signal)
+  const res = await apiFetch<FetchDataResult>(path, {}, signal)
   return res
 }
 
@@ -176,7 +189,7 @@ export interface UpsertPayload {
 }
 
 export async function updateInlineRow(id: number, values: UpsertPayload): Promise<RawDataPoint> {
-  const res = await apiFetch<{ data: RawDataPoint }>(`/api/inline/data/${id}`, {
+  const res = await apiFetch<{ data: RawDataPoint }>(ENDPOINTS.inline.dataById(id), {
     method: 'PUT',
     body: JSON.stringify(values),
   })
@@ -184,7 +197,7 @@ export async function updateInlineRow(id: number, values: UpsertPayload): Promis
 }
 
 export async function deleteInlineRow(id: number): Promise<void> {
-  await apiFetch<unknown>(`/api/inline/data/${id}`, { method: 'DELETE' })
+  await apiFetch<unknown>(ENDPOINTS.inline.dataById(id), { method: 'DELETE' })
 }
 
 export interface InsertPayload extends UpsertPayload {
@@ -195,9 +208,67 @@ export interface InsertPayload extends UpsertPayload {
 }
 
 export async function insertInlineRow(payload: InsertPayload): Promise<RawDataPoint> {
-  const res = await apiFetch<{ data: RawDataPoint }>('/api/inline/data', {
+  const res = await apiFetch<{ data: RawDataPoint }>(ENDPOINTS.inline.dataRoot, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  return res.data
+}
+
+// ============================================================
+// OFFLINE API — เพิ่มฟังก์ชันสำหรับ useOfflineData / useOfflineSpec ใช้
+// ============================================================
+
+export interface FetchOfflineDataParams {
+  process: string
+  specId: number
+  monthlyOrDaily?: 'Daily' | 'Monthly'
+  startDate?: string
+  endDate?: string
+  month?: number
+  year?: number
+  shift?: string
+  head?: string
+  useReal?: boolean
+  model?: string
+}
+
+export async function fetchOfflineData(
+  params: FetchOfflineDataParams,
+  signal?: AbortSignal,
+): Promise<OfflineDataRow[]> {  // ← แก้ Return Type เป็น OfflineDataRow[]
+  const queryParams: Record<string, string> = {
+    process: params.process,
+    specId: String(params.specId),
+  }
+  if (params.monthlyOrDaily) queryParams.monthlyOrDaily = params.monthlyOrDaily
+  if (params.startDate) queryParams.startDate = params.startDate
+  if (params.endDate) queryParams.endDate = params.endDate
+  if (params.month != null) queryParams.month = String(params.month)
+  if (params.year != null) queryParams.year = String(params.year)
+  if (params.shift) queryParams.shift = params.shift
+  if (params.head) queryParams.head = params.head
+  if (params.useReal !== undefined) queryParams.useReal = String(params.useReal)
+  if (params.model) queryParams.model = params.model
+
+  // WHY: ระบุ Generic Type ให้ตรงกับ Return Type ที่ต้องการ
+  // apiFetch จะคืน { data: OfflineDataRow[] } แล้วเราคืนแค่ .data
+  const res = await apiFetch<{ data: OfflineDataRow[] }>(
+    ENDPOINTS.offline.data(queryParams),
+    { credentials: 'include' },
+    signal
+  )
+  return res.data  // ← Type ตรงกันแล้ว: OfflineDataRow[]
+}
+
+export async function fetchOfflineSpecs(
+  process: string,
+  signal?: AbortSignal,
+): Promise<any[]> { // TODO: Replace `any` with proper OfflineSpec type when available
+  const res = await apiFetch<{ data: any[] }>(
+    ENDPOINTS.offline.specs(process),
+    { credentials: 'include' },
+    signal
+  )
   return res.data
 }

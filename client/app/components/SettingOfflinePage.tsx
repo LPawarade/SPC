@@ -24,7 +24,7 @@ import React from 'react'
 //  TYPES
 // ============================================================
 
-type OfflineProcess = 'Oven' | 'Frige' | 'Weight'
+type OfflineProcess = 'Oven' | 'Frige' | 'Weight' | 'Adh' | 'Oil'
 
 interface OfflineSpecRow {
   Type: string
@@ -201,9 +201,11 @@ function NumCell({ value, color }: { value: number; color?: string }) {
 
 // Process pill selector
 const PROCESS_OPTIONS: { value: OfflineProcess; label: string; color: string }[] = [
-  { value: 'Oven', label: 'Oven', color: '#b45309' },
-  { value: 'Frige', label: 'Refrigerator', color: '#0891b2' },
-  { value: 'Weight', label: 'Weight', color: '#7c3aed' },
+  { value: 'Oven',   label: 'Oven',             color: '#b45309' },
+  { value: 'Frige',  label: 'Refrigerator',     color: '#0891b2' },
+  { value: 'Weight', label: 'Weight',            color: '#7c3aed' },
+  { value: 'Adh',    label: 'Adhesive Amount',   color: '#0f766e' },
+  { value: 'Oil',    label: 'Oil Amount',        color: '#b45309' },
 ]
 
 

@@ -15,7 +15,7 @@
 import { useMemo } from 'react'
 import type {
   InlineFilters, InlineSpec, RawDataPoint, ChartDataPoint, SPCStatus,
-} from '../lib/spcTypes'
+} from './inlineTypes'
 
 // ── SPC Math ──────────────────────────────────────────────────────────────
 export function computeR(d: RawDataPoint): number {

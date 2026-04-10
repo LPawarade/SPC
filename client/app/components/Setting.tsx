@@ -14,7 +14,7 @@ import {
   useMemo, useId,
 } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import type { TypeOption } from '@/app/lib/spcTypes'
+import type { TypeOption } from '@/app/lib/inlineTypes'
 import { fetchTypes } from '@/app/lib/api'
 import config from '@/config'
 import ThemeToggle from './ThemeToggle'

@@ -1,7 +1,12 @@
 'use client'
 
 // OvenPage.tsx — SPC System / Offline / Oven
-// เพิ่ม: URL sync (รีเฟรชแล้วไม่หาย) + handleSettingsBack (spec update ทันที)
+// WHY: ไฟล์นี้ refactor แล้วโดย:
+//   - fmtDate, fmtTime, formatMonthDisplay, getLast12Months → import จาก offlineUtils
+//   - exportOvenExcel ใช้ shared builders จาก excelBuilder
+//   - OvenDot → ใช้ OfflineDot จาก OfflineDot.tsx
+//   - readUrlFilters hardcode defaults ถูกแก้ → ใช้ readParam จาก offlineUtils
+// สิ่งที่ยังอยู่ใน page: state management, apply logic, render
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -20,7 +25,16 @@ import {
   getTempStatus,
   type TempRecord, type TempSpec, type TempStatus, type TempJudgement,
 } from '@/app/lib/offlineTypes'
-import { useChartColors } from '@/app/lib/helpers'
+import { useChartColors } from '@/app/lib/inlineHelpers'
+import {
+  fmtDate, fmtTime, formatMonthDisplay, getLast12Months,
+  formatChartLabel, monthToDateRange, readParam, syncUrl,
+} from '@/app/lib/offlineUtils'
+import {
+  excelFill, excelFont, writeReportHeader, writeMetaRows,
+  writeColumnHeaders, getRowBgArgb, getStatusArgb, downloadWorkbook,
+} from '@/app/lib/excelBuilder'
+import { OfflineDot, type OfflineDotProps } from '@/app/components/OfflineDot'
 import layoutStyles from '../styles/layout.module.css'
 import topbarStyles from '../styles/topbar.module.css'
 import filterStyles from '../styles/filter.module.css'
@@ -28,154 +42,101 @@ import specStyles from '@/app/components/styles/spec.module.css'
 import chartStyles from '../styles/chart.module.css'
 import tableStyles from '../styles/table.module.css'
 import config from '@/config'
-import TempEditModal from '../temperature/TempEditModal'
+import TempEditModal from '@/app/components/TempEditModal'
 import SettingOfflinePage from '@/app/components/SettingOfflinePage'
 import { useOfflineSpec } from '@/app/lib/useOfflineSpec'
 import { useOfflineData } from '@/app/lib/useOfflineData'
 
 // ── Types ─────────────────────────────────────────────────────────────────
-interface InsertDraft {
-  date: string
-  time: string
-  temp: string
-}
+interface InsertDraft { date: string; time: string; temp: string }
 const EMPTY_DRAFT: InsertDraft = { date: '', time: '', temp: '' }
 
+// WHY: STATUS_COLOR ยังอยู่ใน page เพราะใช้ใน table badge
+// ซึ่งเป็น UI detail ของ page นี้โดยเฉพาะ ไม่ใช่ chart primitive
 const STATUS_COLOR: Record<TempStatus, string> = {
-  ok: '#059669',
-  warn: '#d97706',
-  ooc: '#dc2626',
+  ok: '#059669', warn: '#d97706', ooc: '#dc2626',
 }
 
+// WHY: OvenDotPayload ยังอยู่ใน page เพราะเป็น shape ของ chartData ที่ page นี้สร้าง
+// OfflineDot รับแค่ status/isAdmin/onClick ไม่รู้จัก payload structure ของแต่ละ page
 type OvenDotPayload = {
-  status: string
-  rawDate: string
-  rawTime: string
-  temp: number
-  label: string
-  id: number
-}
-
-// ── Helpers ───────────────────────────────────────────────────────────────
-function fmtDate(d: string): string {
-  const [y, m, dd] = d.split('-'); return `${dd}/${m}/${y}`
-}
-function fmtTime(t: string): string { return t.slice(0, 5) }
-function formatMonthDisplay(ym: string): string {
-  if (!ym) return ''
-  const [y, m] = ym.split('-')
-  const names = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  return `${names[parseInt(m)]} ${y}`
-}
-function formatLabel(date: string, time: string): string {
-  const [, m, d] = date.split('-'); const [h, min] = time.split(':')
-  return `${d}/${m} ${h}:${min}`
-}
-
-function getLast12Months(): string[] {
-  const months: string[] = []
-  const now = new Date()
-  for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    months.push(`${y}-${m}`)
-  }
-  return months
-}
-
-// ── URL helpers ────────────────────────────────────────────────────────────
-// WHY: อ่าน/เขียน URL โดยตรงเหมือน InlinePage
-// ไม่ใช้ useSearchParams เพราะทำให้ Next.js re-suspend Suspense boundary
-function readUrlFilters(): { month: string; machineNo: string } {
-  if (typeof window === 'undefined') return { month: '', machineNo: '' }
-  const p = new URLSearchParams(window.location.search)
-  return {
-    month: p.get('month') ?? '',
-    machineNo: p.get('machineNo') ?? '',
-  }
+  status: TempStatus
+  rawDate: string; rawTime: string
+  temp: number; label: string; id: number
 }
 
 // ── Excel Export ──────────────────────────────────────────────────────────
-async function exportOvenExcel(records: TempRecord[], spec: TempSpec, month: string) {
+// WHY: ยังอยู่ใน page เพราะ data mapping (columns, values) เป็น Oven-specific
+// แต่ใช้ shared helpers จาก excelBuilder แทนการ inline object ซ้ำๆ
+async function exportOvenExcel(
+  records: TempRecord[],
+  spec: TempSpec,
+  month: string,
+) {
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'SPC System'; wb.created = new Date()
+  wb.creator = 'SPC System'
+  wb.created = new Date()
+
   const ws = wb.addWorksheet('Oven Trend', {
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true },
     views: [{ state: 'normal', showGridLines: false }],
   })
-  ws.columns = [{ width: 14 }, { width: 10 }, { width: 12 }, { width: 12 }, { width: 16 }]
-  const fill = (hex: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: hex } })
-  const fnt = (hex: string, bold = false, size = 9) => ({ color: { argb: hex }, bold, size })
+  ws.columns = [
+    { width: 14 }, { width: 10 }, { width: 12 }, { width: 12 }, { width: 16 },
+  ]
 
-  ws.mergeCells('A1:E1')
-  Object.assign(ws.getCell('A1'), {
-    value: 'OVEN TEMPERATURE TREND REPORT',
-    font: fnt('FFFFFFFF', true, 14),
-    fill: fill('FF0F172A'),
-    alignment: { horizontal: 'center', vertical: 'middle' },
-  })
-  ws.getRow(1).height = 28
+  // WHY: ใช้ shared header/meta writers แทน inline object
+  // ทุก offline report มี header + meta rows รูปแบบเดียวกัน
+  writeReportHeader(ws, 'OVEN TEMPERATURE TREND REPORT', 'E')
+  writeMetaRows(ws, [
+    ['Process', spec.process],
+    ['M/C No',  spec.machineNo],
+    ['Period',  formatMonthDisplay(month)],
+    ['USL',     `${spec.max} ${spec.unit}`],
+    ['UCL',     `${spec.ucl} ${spec.unit}`],
+    ['CL',      `${spec.cl} ${spec.unit}`],
+    ['LCL',     `${spec.lcl} ${spec.unit}`],
+    ['LSL',     `${spec.min} ${spec.unit}`],
+  ])
+  writeColumnHeaders(ws, ['Date', 'Time', `Temp (${spec.unit})`, 'Judgement', 'Status'])
 
-    ;[
-      ['Process', spec.process],
-      ['M/C No', spec.machineNo],
-      ['Period', formatMonthDisplay(month)],
-      ['USL', `${spec.max} ${spec.unit}`],
-      ['UCL', `${spec.ucl} ${spec.unit}`],
-      ['CL', `${spec.cl} ${spec.unit}`],
-      ['LCL', `${spec.lcl} ${spec.unit}`],
-      ['LSL', `${spec.min} ${spec.unit}`],
-    ].forEach(([k, v], i) => {
-      const row = ws.getRow(i + 2)
-      row.getCell(1).value = k; row.getCell(1).font = fnt('FF64748B', true)
-      row.getCell(2).value = v; row.getCell(2).font = fnt('FF0F172A')
-      row.height = 16
-    })
-
-  const hRow = ws.getRow(11); hRow.height = 18
-    ;['Date', 'Time', `Temp (${spec.unit})`, 'Judgement', 'Status'].forEach((h, i) => {
-      const c = ws.getCell(`${['A', 'B', 'C', 'D', 'E'][i]}11`)
-      c.value = h
-      c.font = fnt('FFFFFFFF', true)
-      c.fill = fill('FF1E3A5F')
-      c.alignment = { horizontal: 'center', vertical: 'middle' }
-    })
-
+  // WHY: data rows ยังเขียนใน page เพราะ TempRecord structure เป็น Oven-specific
+  // (getTempStatus ใช้ TempSpec ไม่ใช่ WeightSpec)
   records.forEach((rec, idx) => {
     const st = getTempStatus(rec.temp, spec)
     const rNum = idx + 12
-    const row = ws.getRow(rNum); row.height = 15
-    const bg = st === 'ooc' ? 'FFFFF1F2' : st === 'warn' ? 'FFFFFBEB' : idx % 2 === 0 ? 'FFF8FAFC' : 'FFFFFFFF'
+    const row = ws.getRow(rNum)
+    row.height = 15
+    const bg = getRowBgArgb(st, idx)
+    const cols = ['A', 'B', 'C', 'D', 'E'] as const
     const vals = [rec.date, rec.time, rec.temp, rec.judgement, st.toUpperCase()]
-      ;['A', 'B', 'C', 'D', 'E'].forEach((col, i) => {
-        const c = ws.getCell(`${col}${rNum}`)
-        c.value = vals[i]
-        c.fill = fill(bg)
-        c.font = fnt(
-          i === 4 ? (st === 'ooc' ? 'FFDC2626' : st === 'warn' ? 'FFD97706' : 'FF059669') : 'FF0F172A',
-          i === 4,
-        )
-        c.alignment = { horizontal: i >= 2 ? 'center' : 'left', vertical: 'middle' }
-      })
+    cols.forEach((col, i) => {
+      const cell = ws.getCell(`${col}${rNum}`)
+      cell.value = vals[i]
+      cell.fill = excelFill(bg)
+      // WHY: column E (Status) ใช้ status color, column อื่นใช้สีดำ
+      cell.font = excelFont(i === 4 ? getStatusArgb(st) : 'FF0F172A', i === 4)
+      cell.alignment = { horizontal: i >= 2 ? 'center' : 'left', vertical: 'middle' }
+    })
   })
 
-  const buffer = await wb.xlsx.writeBuffer()
-  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url; a.download = `Oven_Trend_${spec.machineNo}_${month}.xlsx`
-  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url)
+  await downloadWorkbook(wb, `Oven_Trend_${spec.machineNo}_${month}.xlsx`)
 }
 
 // ── Tooltip ───────────────────────────────────────────────────────────────
+// WHY: Tooltip ยังอยู่ใน page เพราะแสดง spec values ที่เป็น Oven-specific
+// (USL/UCL/CL/LCL/LSL ใช้ TempSpec fields ไม่ใช่ WeightSpec)
 function OvenTooltip({ active, payload, spec }: {
-  active?: boolean; payload?: Array<{ payload: OvenDotPayload }>; spec?: TempSpec
+  active?: boolean
+  payload?: Array<{ payload: OvenDotPayload }>
+  spec?: TempSpec
 }) {
   if (!active || !payload?.length || !spec) return null
   const d = payload[0].payload
-  const isOoc = d.status === 'ooc'; const isWarn = d.status === 'warn'
+  const isOoc = d.status === 'ooc'
+  const isWarn = d.status === 'warn'
+
   return (
     <div style={{ background: 'var(--surface-0)', border: `1px solid ${isOoc ? '#fca5a5' : 'var(--border-default)'}`, borderRadius: 8, padding: '10px 14px', fontSize: 12, fontFamily: 'var(--font-mono)', boxShadow: '0 8px 24px rgba(0,0,0,.14)', minWidth: 170 }}>
       {(isOoc || isWarn) && (
@@ -183,51 +144,32 @@ function OvenTooltip({ active, payload, spec }: {
           {isOoc ? 'OUT OF CONTROL' : 'WARNING'}
         </div>
       )}
-      <div style={{ fontWeight: 700, fontSize: 11, color: 'var(--text-700)', marginBottom: 6 }}>{d.rawDate} {d.rawTime}</div>
+      <div style={{ fontWeight: 700, fontSize: 11, color: 'var(--text-700)', marginBottom: 6 }}>
+        {d.rawDate} {d.rawTime}
+      </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--border-default)', paddingTop: 6 }}>
         <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>Temp</span>
-        <span style={{ fontSize: 20, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: isOoc ? '#dc2626' : isWarn ? '#d97706' : 'var(--accent-600)' }}>{d.temp.toFixed(2)}</span>
+        <span style={{ fontSize: 20, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: isOoc ? '#dc2626' : isWarn ? '#d97706' : 'var(--accent-600)' }}>
+          {d.temp.toFixed(2)}
+        </span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 8, fontSize: 10 }}>
         {([
           { label: 'USL', val: spec.max, color: '#be123c' },
           { label: 'UCL', val: spec.ucl, color: '#b45309' },
-          { label: 'CL', val: spec.cl, color: '#16a34a' },
+          { label: 'CL',  val: spec.cl,  color: '#16a34a' },
           { label: 'LCL', val: spec.lcl, color: '#b45309' },
           { label: 'LSL', val: spec.min, color: '#be123c' },
         ] as const).map(row => (
           <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
             <span style={{ color: row.color, fontWeight: 700 }}>{row.label}</span>
-            <span style={{ color: 'var(--text-400)', fontVariantNumeric: 'tabular-nums' }}>{row.val.toFixed(1)}</span>
+            <span style={{ color: 'var(--text-400)', fontVariantNumeric: 'tabular-nums' }}>
+              {row.val !== null ? row.val.toFixed(1) : '---'}
+            </span>
           </div>
         ))}
       </div>
     </div>
-  )
-}
-
-// ── Dot ───────────────────────────────────────────────────────────────────
-function OvenDot({
-  cx, cy, payload, isAdmin, onDotClick,
-}: {
-  cx?: number; cy?: number; payload?: OvenDotPayload
-  isAdmin?: boolean; onDotClick?: (id: number) => void
-}) {
-  if (!cx || !cy || !payload) return null
-  const fill = payload.status === 'ooc' ? '#dc2626' : payload.status === 'warn' ? '#d97706' : '#059669'
-  const r = payload.status === 'ooc' ? 6 : payload.status === 'warn' ? 4.5 : 4
-  return (
-    <g
-      style={{ cursor: isAdmin ? 'pointer' : 'default', outline: 'none' }}
-      onClick={() => isAdmin && onDotClick?.(payload.id)}
-      tabIndex={-1}
-    >
-      {payload.status === 'ooc' && (
-        <circle cx={cx} cy={cy} r={r + 5} fill="none" stroke={fill} strokeWidth={1} strokeOpacity={0.35} />
-      )}
-      <circle cx={cx} cy={cy} r={r + 3} fill={fill} fillOpacity={0.12} />
-      <circle cx={cx} cy={cy} r={r} fill={fill} stroke="#fff" strokeWidth={1.5} />
-    </g>
   )
 }
 
@@ -237,7 +179,6 @@ export default function OvenPage() {
   const { theme } = useTheme()
   const colors = useChartColors(theme)
 
-  // ── 1. useState ───────────────────────────────────────────────────────
   const [role, setRole] = useState('')
   const [user, setUser] = useState('')
   const [ready, setReady] = useState(false)
@@ -257,166 +198,171 @@ export default function OvenPage() {
   const [loading, setLoading] = useState(false)
   const [records, setRecords] = useState<TempRecord[]>([])
 
-  // WHY: อ่านค่าเริ่มต้นจาก URL เหมือน InlinePage
-  // รีเฟรชแล้วได้ month/machineNo เดิมทันที ไม่ต้องเลือกใหม่
-  const [month, setMonth] = useState<string>(() => readUrlFilters().month)
-  const [machineNo, setMachineNo] = useState<string>(() => readUrlFilters().machineNo)
-  const abortRef = useRef<AbortController | null>(null)
-  // ── 2. custom hooks ───────────────────────────────────────────────────
-  const isAdmin = role === 'admin'
-  const { findSpec, loading: specLoading, refetchSpec, specs } = useOfflineSpec('Oven')
+  // WHY: อ่านจาก URL ด้วย readParam แทน readUrlFilters() ที่ hardcode defaults
+  // readParam คืน '' ถ้าไม่มีใน URL → ให้ useEffect ที่ watch specs/availMonths
+  // เป็นตัว set ค่า default แรกที่ถูกต้อง ซึ่งมาจาก API ไม่ใช่ hardcode
+  const [month, setMonth] = useState<string>(() => readParam('month'))
+  const [machineNo, setMachineNo] = useState<string>(() => readParam('machineNo'))
 
+  const abortRef = useRef<AbortController | null>(null)
+  const isAdmin = role === 'admin'
+
+  const { findSpec, loading: specLoading, refetchSpec, specs } = useOfflineSpec('Oven')
   const { fetchData } = useOfflineData()
 
-  // ── 3. useMemo ────────────────────────────────────────────────────────
   const availMonths = useMemo(() => getLast12Months(), [])
 
   const spec = useMemo((): TempSpec => {
     const found = findSpec(machineNo)
     return {
-      process: found?.ProcessName ?? 'Oven',
-      machineNo: machineNo ?? '',
-      model: found?.ModelCoreName ?? '',   // ← เพิ่ม
-      max: found?.MaxVal ?? 0,
-      ucl: found?.UCL ?? 0,
-      cl: found?.CL ?? 0,
-      lcl: found?.LCL ?? 0,
-      min: found?.MinVal ?? 0,
-      unit: found?.Unit ?? '°C',
+      process:   found?.ProcessName  ?? 'Oven',
+      machineNo: machineNo           ?? '',
+      model:     found?.ModelCoreName ?? '',
+      max:       found?.MaxVal        ?? 0,
+      ucl:       found?.UCL           ?? null,
+      cl:        found?.CL            ?? null,
+      lcl:       found?.LCL           ?? null,
+      min:       found?.MinVal        ?? 0,
+      unit:      found?.Unit          ?? '°C',
     }
   }, [findSpec, machineNo])
 
-  const machineOptions = useMemo(() =>
-    specs.map(s => ({ value: s.Machine, label: s.Machine })),
-    [specs])
+  const machineOptions = useMemo(
+    () => specs.map(s => ({ value: s.Machine, label: s.Machine })),
+    [specs],
+  )
 
   const showSkeleton = loading || !applied
-
   const draftTempParsed = parseFloat(draft.temp)
   const draftValid = Boolean(draft.date) && Boolean(draft.time) && Number.isFinite(draftTempParsed)
   const draftStatus = Number.isFinite(draftTempParsed) ? getTempStatus(draftTempParsed, spec) : null
 
-  // ── Auth ────────────────────────────────────────────────────────────────
+  // ── Auth ──────────────────────────────────────────────────────────────
   useEffect(() => {
     const storedRole = sessionStorage.getItem('spc_role') ?? ''
     const storedUser = sessionStorage.getItem('spc_user') ?? ''
     if (!storedRole) { router.replace('/login'); return }
-    setRole(storedRole); setUser(storedUser)
-    // WHY: ถ้า URL ไม่มี month → set เป็น availMonths[0] (พฤติกรรมเดิม)
-    // ถ้า URL มี month → useState initializer จัดการแล้ว ไม่ต้อง override
-    if (!readUrlFilters().month && availMonths.length > 0) setMonth(availMonths[0])
+    setRole(storedRole)
+    setUser(storedUser)
+    // WHY: set month default เฉพาะตอนที่ URL ไม่มี month
+    // ถ้า URL มีอยู่แล้ว useState initializer จัดการแล้ว ไม่ต้อง override
+    if (!readParam('month') && availMonths.length > 0) setMonth(availMonths[0])
     setReady(true)
   }, [router, availMonths])
 
+  // WHY: set machineNo default จาก specs ไม่ใช่ hardcode
+  // เพราะ machine list มาจาก API → ไม่รู้ล่วงหน้าว่า machine ไหนมีอยู่
   useEffect(() => {
-    if (!machineNo && specs.length > 0) {
-      setMachineNo(specs[0].Machine)
-    }
-  }, [specs])
+    if (!machineNo && specs.length > 0) setMachineNo(specs[0].Machine)
+  }, [specs, machineNo])
 
-  // ── URL sync ────────────────────────────────────────────────────────────
-  // WHY: sync filter กลับ URL ทุกครั้งที่ month/machineNo เปลี่ยน
-  // ทำให้รีเฟรชหน้าแล้วได้ค่าเดิม เหมือน InlinePage
+  // ── URL sync ──────────────────────────────────────────────────────────
   useEffect(() => {
     if (!ready) return
-    const params = new URLSearchParams()
-    if (month) params.set('month', month)
-    if (machineNo) params.set('machineNo', machineNo)
-    const newUrl = params.toString()
-      ? `${window.location.pathname}?${params.toString()}`
-      : window.location.pathname
-    const currUrl = `${window.location.pathname}${window.location.search}`
-    if (newUrl !== currUrl) window.history.replaceState(null, '', newUrl)
+    // WHY: ใช้ syncUrl จาก offlineUtils แทน inline replaceState
+    // ทุก offline page sync URL เหมือนกัน → share logic ลด duplication
+    syncUrl({ month, machineNo })
   }, [month, machineNo, ready])
 
-  // Reset data เมื่อ filter เปลี่ยน
-  useEffect(() => { setApplied(false); setRecords([]) }, [month])
+  // useEffect(() => {
+  //   setApplied(false)
+  //   setRecords([])
+  // }, [month])
 
-  // ── Apply ────────────────────────────────────────────────────────────────
+  // ── Apply ─────────────────────────────────────────────────────────────
   const handleApply = useCallback(async () => {
     if (!month) return
-
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
-
-    setLoading(true); setRealError(null)
+  
+    setLoading(true)
+    setRealError(null)
     try {
-      const [y, m] = month.split('-')
       const found = findSpec(machineNo)
       if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
-
-      const rows = await fetchData({
-        process: 'Oven',
-        specId: found.SpecOfflineID,
-        startDate: `${month}-01`,                                          // Oven ใช้ startDate/endDate
-        endDate: `${month}-${String(new Date(Number(y), Number(m), 0).getDate()).padStart(2, '0')}`,
-      }, ctrl.signal)
-
+  
+      const monthNum = Number(month.split('-')[1])  // "2026-04" → 4
+      const yearNum  = Number(month.split('-')[0])  // "2026-04" → 2026
+      const { startDate, endDate } = monthToDateRange(month)
+  
+      const rows = await fetchData(
+        {
+          process:        'Oven',
+          specId:         found.SpecOfflineID,
+          monthlyOrDaily: 'Monthly',
+          month:          monthNum,
+          year:           yearNum,
+          useReal:        isReal,   // ← ใช้ค่าเดียวกันทั้ง Real และ Fake
+        },
+        ctrl.signal,
+      )
+  
       const mapped: TempRecord[] = rows
         .filter(row => row.avg !== null)
         .map(row => {
           const raw = String(row.dateTime)
           const [datePart, timePart] = raw.includes('T') ? raw.split('T') : raw.split(' ')
+          const temp = row.avg as number
           return {
-            id: row.id,
-            date: datePart.slice(0, 10),
-            time: (timePart ?? '00:00:00').slice(0, 8),
-            temp: row.avg as number,
-            judgement: (row.avg as number >= spec.min && row.avg as number <= spec.max ? 'OK' : 'NG') as TempJudgement,
+            id:        row.id,
+            date:      datePart.slice(0, 10),
+            time:      (timePart ?? '00:00:00').slice(0, 8),
+            temp,
+            judgement: (temp >= spec.min && temp <= spec.max ? 'OK' : 'NG') as TempJudgement,
           }
         })
         .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
-
+  
       setRecords(mapped)
       setApplied(true)
     } catch (e) {
-      // WHY: ละเว้น AbortError เพราะเป็นการยกเลิกโดยเจตนา ไม่ใช่ error จริง
       if ((e as Error).name !== 'AbortError') {
         setRealError(e instanceof Error ? e.message : 'Failed')
       }
     } finally {
       setLoading(false)
     }
-  }, [month, machineNo, findSpec, fetchData, spec])
+  }, [month, machineNo, isReal, findSpec, fetchData, spec])
 
-  // WHY: auto-apply เมื่อ ready + URL มีข้อมูลครบ (rehydrate เหมือน InlinePage)
-  // ผู้ใช้รีเฟรชหน้า → filter อ่านจาก URL → auto-apply → ได้ chart ทันที
-  useEffect(() => {
-    if (!ready) return
-    if (month) handleApply()
+// ── Auto-apply on rehydrate ───────────────────────────────────────────
+useEffect(() => {
+  if (!ready) return
+  if (month) handleApply()
+  return () => { abortRef.current?.abort() }
+}, [ready, handleApply])
 
-    // WHY: Cleanup function → เมื่อ component หลุดจากหน้าจอ หรือ ready เปลี่ยน
-    // ให้สั่งยกเลิก Request ที่กำลังโหลดอยู่ทันที ป้องกัน memory leak / setState on unmounted
-    return () => { abortRef.current?.abort() }
-  }, [ready, handleApply])
+// ── Auto-apply เมื่อ isReal เปลี่ยน ──────────────────────────────────
+useEffect(() => {
+  if (!ready || !month) return
+  handleApply()
+}, [isReal]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── handleSettingsBack ───────────────────────────────────────────────────
-  // WHY: เหมือน InlinePage.handleSettingsBack
-  // เรียก refetchSpec() เพื่อ invalidate cache ใน useOfflineSpec
-  // findSpec จะคืนค่าใหม่ → spec useMemo re-compute → chart แสดง spec ล่าสุดทันที
+  // ── Settings back ─────────────────────────────────────────────────────
   const handleSettingsBack = useCallback(() => {
     setShowSettings(false)
-    refetchSpec()
+    // WHY: refetchSpec invalidate cache ใน useOfflineSpec
+    // ทำให้ spec useMemo re-compute → chart แสดงค่าใหม่ทันที
     // ไม่ต้อง refetch records เพราะ records ไม่เปลี่ยนตาม spec
+    refetchSpec()
   }, [refetchSpec])
 
-  // ── Logout ───────────────────────────────────────────────────────────────
+  // ── Logout ────────────────────────────────────────────────────────────
   const handleLogout = useCallback(async () => {
     try {
       await fetch(`${config.apiServer}/api/auth/logout`, {
         method: 'POST',
-        credentials: 'include', // ✅ Browser จะแนบ httpOnly cookie อัตโนมัติ
-        headers: { 'Content-Type': 'application/json' }, // ✅ ลบ Authorization header ออก
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
       })
-    } catch { /* ignore network errors */ }
+    } catch { /* ไม่ block logout ถ้า network ล้มเหลว */ }
     finally {
       sessionStorage.clear()
       router.replace('/login')
     }
   }, [router])
 
-  // ── CRUD ─────────────────────────────────────────────────────────────────
+  // ── CRUD ──────────────────────────────────────────────────────────────
   const handleSaved = useCallback((updated: TempRecord) => {
     setRecords(prev => prev.map(r => r.id === updated.id ? updated : r))
     setEditRecord(null)
@@ -424,7 +370,8 @@ export default function OvenPage() {
 
   const handleDeleteRow = useCallback(async (id: number) => {
     if (confirmDelId !== id) { setConfirmDelId(id); return }
-    setDeletingId(id); setConfirmDelId(null)
+    setDeletingId(id)
+    setConfirmDelId(null)
     try {
       await new Promise(r => setTimeout(r, 300))
       setRecords(prev => prev.filter(r => r.id !== id))
@@ -434,7 +381,8 @@ export default function OvenPage() {
 
   const handleInsert = useCallback(async () => {
     if (!draftValid) return
-    setInserting(true); setInsertError(null)
+    setInserting(true)
+    setInsertError(null)
     try {
       await new Promise(r => setTimeout(r, 300))
       const newId = Math.max(0, ...records.map(r => r.id)) + 1
@@ -446,12 +394,17 @@ export default function OvenPage() {
         judgement: draftTempParsed >= spec.min && draftTempParsed <= spec.max ? 'OK' : 'NG',
       }
       setRecords(prev =>
-        [...prev, newRec].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+        [...prev, newRec].sort((a, b) =>
+          a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
+        ),
       )
-      setDraft(EMPTY_DRAFT); setShowInsert(false)
+      setDraft(EMPTY_DRAFT)
+      setShowInsert(false)
     } catch (e) {
       setInsertError(e instanceof Error ? e.message : 'Insert failed')
-    } finally { setInserting(false) }
+    } finally {
+      setInserting(false)
+    }
   }, [draftValid, draft, draftTempParsed, records, spec])
 
   const handleDotClick = useCallback((id: number) => {
@@ -468,20 +421,19 @@ export default function OvenPage() {
     finally { setExporting(false) }
   }, [records, spec, month])
 
-  // ── Derived ──────────────────────────────────────────────────────────────
+  // ── Derived ───────────────────────────────────────────────────────────
+  // WHY: ใช้ formatChartLabel จาก offlineUtils แทน formatLabel ที่ hardcode ซ้ำทุก page
   const chartData = useMemo(() => records.map(r => ({
-    label: formatLabel(r.date, r.time),
-    temp: r.temp,
-    status: getTempStatus(r.temp, spec),
+    label:   formatChartLabel(r.date, r.time),
+    temp:    r.temp,
+    status:  getTempStatus(r.temp, spec),
     rawDate: r.date,
     rawTime: r.time,
-    id: r.id,
+    id:      r.id,
   })), [records, spec])
 
-  // ── Derived (domain) ──────────────────────────────────────────────────────
   const domain = useMemo((): [number, number] => {
     if (!chartData.length) {
-      //ใช้ spec
       const pad = (spec.max - spec.min) * 0.08 || 2
       return [spec.min - pad, spec.max + pad]
     }
@@ -493,10 +445,12 @@ export default function OvenPage() {
   }, [chartData, spec])
 
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0
-  const countOk = records.filter(r => getTempStatus(r.temp, spec) === 'ok').length
+  const countOk   = records.filter(r => getTempStatus(r.temp, spec) === 'ok').length
   const countWarn = records.filter(r => getTempStatus(r.temp, spec) === 'warn').length
-  const countOoc = records.filter(r => getTempStatus(r.temp, spec) === 'ooc').length
-  const avgTemp = records.length > 0 ? records.reduce((s, r) => s + r.temp, 0) / records.length : null
+  const countOoc  = records.filter(r => getTempStatus(r.temp, spec) === 'ooc').length
+  const avgTemp   = records.length > 0
+    ? records.reduce((s, r) => s + r.temp, 0) / records.length
+    : null
   const initials = user ? user.slice(0, 2).toUpperCase() : '??'
 
   if (!ready) return null
@@ -505,14 +459,10 @@ export default function OvenPage() {
     <div className={layoutStyles.root}>
       <div className={layoutStyles.bgGrid} />
 
-      {/* ── TopBar ──────────────────────────────────────────────────────── */}
       <header className={topbarStyles.topBar}>
         <div className={topbarStyles.brand}>
-          <button
-            type="button"
-            onClick={() => router.push('/offline')}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 30, height: 30, border: '1px solid var(--border-subtle)', borderRadius: 8, background: 'transparent', color: 'var(--text-400)', cursor: 'pointer' }}
-          >
+          <button type="button" onClick={() => router.push('/offline')}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 30, height: 30, border: '1px solid var(--border-subtle)', borderRadius: 8, background: 'transparent', color: 'var(--text-400)', cursor: 'pointer' }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="15 18 9 12 15 6" />
             </svg>
@@ -526,20 +476,22 @@ export default function OvenPage() {
             <button
               className={`${topbarStyles.dbToggle} ${isReal ? topbarStyles.dbToggleReal : ''}`}
               onClick={() => setIsReal(p => !p)}
-              title={isReal ? 'Real data' : 'Fake data'}
             >
               <Database size={13} />
             </button>
           )}
           {isAdmin && (
-            <button type="button" className={topbarStyles.iconBtn} aria-label="Settings" onClick={() => setShowSettings(true)}>
+            <button type="button" className={topbarStyles.iconBtn} aria-label="Settings"
+              onClick={() => setShowSettings(true)}>
               <Settings size={15} />
             </button>
           )}
           <div className={topbarStyles.userBadge}>
             <div className={topbarStyles.avatar}>{initials}</div>
             <span className={topbarStyles.userName}>{user}</span>
-            <span className={`${topbarStyles.rolePill} ${isAdmin ? topbarStyles.pillAdmin : topbarStyles.pillProd}`}>{role}</span>
+            <span className={`${topbarStyles.rolePill} ${isAdmin ? topbarStyles.pillAdmin : topbarStyles.pillProd}`}>
+              {role}
+            </span>
           </div>
           <button className={topbarStyles.logoutBtn} onClick={handleLogout}>Sign out</button>
         </div>
@@ -547,7 +499,6 @@ export default function OvenPage() {
 
       <main className={layoutStyles.main}>
 
-        {/* ── Filter ──────────────────────────────────────────────────────── */}
         <section className={filterStyles.filterSection}>
           <div className={filterStyles.filterGrid} style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
             <div className={filterStyles.filterField}>
@@ -560,25 +511,15 @@ export default function OvenPage() {
             </div>
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Machine No.</label>
-              <FilterSelect
-                value={machineNo}
-                options={machineOptions}
-                onChange={v => setMachineNo(v)}
-              />
+              <FilterSelect value={machineNo} options={machineOptions} onChange={v => setMachineNo(v)} />
             </div>
           </div>
           <div className={filterStyles.filterActions}>
-            <button
-              className={topbarStyles.btnSecondary}
-              onClick={() => { setApplied(false); setRecords([]); setRealError(null) }}
-            >
+            <button className={topbarStyles.btnSecondary}
+              onClick={() => { setApplied(false); setRecords([]); setRealError(null) }}>
               Clear
             </button>
-            <button
-              className={topbarStyles.btnPrimary}
-              onClick={handleApply}
-              disabled={loading || !month}
-            >
+            <button className={topbarStyles.btnPrimary} onClick={handleApply} disabled={loading || !month}>
               {loading
                 ? <><RefreshCw size={13} style={{ animation: 'spin .8s linear infinite' }} /> Loading…</>
                 : 'Apply Filter'}
@@ -587,7 +528,6 @@ export default function OvenPage() {
           {realError && <p className={filterStyles.errorMsg}>{realError}</p>}
         </section>
 
-        {/* ── Spec + KPI ──────────────────────────────────────────────────── */}
         {showSkeleton
           ? <SkeletonSpecSection labels={['USL', 'UCL', 'CL', 'LCL', 'LSL', 'Avg']} kpiLabels={['OOC / Status', 'Warn']} />
           : applied && (
@@ -605,12 +545,12 @@ export default function OvenPage() {
                 </div>
                 <div className={specStyles.specLimitsTable}>
                   {[
-                    { label: 'USL', value: spec.max, color: '#be123c' },
-                    { label: 'UCL', value: spec.ucl, color: '#b45309' },
-                    { label: 'CL', value: spec.cl, color: '#059669' },
-                    { label: 'LCL', value: spec.lcl, color: '#b45309' },
-                    { label: 'LSL', value: spec.min, color: '#be123c' },
-                    { label: 'Avg', value: avgTemp, color: 'var(--accent-600)' },
+                    { label: 'USL', value: spec.max,  color: '#be123c' },
+                    { label: 'UCL', value: spec.ucl,  color: '#b45309' },
+                    { label: 'CL',  value: spec.cl,   color: '#059669' },
+                    { label: 'LCL', value: spec.lcl,  color: '#b45309' },
+                    { label: 'LSL', value: spec.min,  color: '#be123c' },
+                    { label: 'Avg', value: avgTemp,   color: 'var(--accent-600)' },
                   ].map(c => (
                     <div key={c.label} className={specStyles.specCell}>
                       <span className={specStyles.specCellLabel}>{c.label}</span>
@@ -631,6 +571,7 @@ export default function OvenPage() {
                   </div>
                 </div>
               </div>
+
               <div className={specStyles.specCardSide}>
                 <div
                   className={`${specStyles.specCard} ${specStyles.specCardKpi} ${countOoc > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`}
@@ -660,7 +601,6 @@ export default function OvenPage() {
             </section>
           )}
 
-        {/* ── Chart Section ────────────────────────────────────────────────── */}
         {showSkeleton
           ? <SkeletonChartSection variant="trend" />
           : applied && chartData.length > 0 && (
@@ -672,13 +612,8 @@ export default function OvenPage() {
                     {chartData.length} records · {spec.process} · {spec.machineNo}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  aria-label="Export to Excel"
-                  onClick={handleExport}
-                  disabled={exporting || records.length === 0}
-                  style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', border: '1px solid var(--border-default)', borderRadius: 6, fontFamily: 'var(--font-mono)', fontSize: 10, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', cursor: exporting ? 'wait' : 'pointer', background: exporting ? 'var(--accent-50)' : 'var(--surface-0)', color: exporting ? 'var(--accent-700)' : 'var(--text-500)', opacity: records.length === 0 ? 0.38 : 1, transition: 'all 120ms ease-out' }}
-                >
+                <button type="button" onClick={handleExport} disabled={exporting || records.length === 0}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', border: '1px solid var(--border-default)', borderRadius: 6, fontFamily: 'var(--font-mono)', fontSize: 10, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', cursor: exporting ? 'wait' : 'pointer', background: exporting ? 'var(--accent-50)' : 'var(--surface-0)', color: exporting ? 'var(--accent-700)' : 'var(--text-500)', opacity: records.length === 0 ? 0.38 : 1 }}>
                   <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden>
                     <rect x="1" y="1" width="14" height="14" rx="2" fill="currentColor" fillOpacity=".12" />
                     <rect x="1" y="1" width="14" height="14" rx="2" stroke="currentColor" strokeWidth="1.2" />
@@ -694,20 +629,18 @@ export default function OvenPage() {
                   <h3 className={chartStyles.chartTitle}>Trend Chart : {formatMonthDisplay(month)}</h3>
                   <div className={chartStyles.chartLegend}>
                     {!showTable && ([
-                      { color: colors.error, label: `USL ${spec.max} / LSL ${spec.min} ${spec.unit}`, dashed: true },
+                      { color: colors.error,   label: `USL ${spec.max} / LSL ${spec.min} ${spec.unit}`, dashed: true },
                       { color: colors.warning, label: `UCL ${spec.ucl} / LCL ${spec.lcl} ${spec.unit}`, dashed: true },
-                      { color: colors.cl, label: `CL ${spec.cl} ${spec.unit}`, dashed: false },
+                      { color: colors.cl,      label: `CL ${spec.cl} ${spec.unit}`, dashed: false },
                     ].map((item, i) => (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                         <span style={{ display: 'inline-block', width: 22, height: 0, borderTop: `${item.dashed ? '2px dashed' : '2px solid'} ${item.color}`, opacity: 0.9 }} />
                         <span style={{ fontSize: 10, color: 'var(--text-500)', fontFamily: 'var(--font-mono)', fontWeight: 600, whiteSpace: 'nowrap' }}>{item.label}</span>
                       </div>
                     )))}
-                    <button
-                      className={chartStyles.tableToggleBtn}
+                    <button className={chartStyles.tableToggleBtn}
                       onClick={() => { setShowTable(p => !p); setConfirmDelId(null) }}
-                      aria-pressed={showTable}
-                    >
+                      aria-pressed={showTable}>
                       {showTable ? 'Chart' : 'Table'}
                     </button>
                   </div>
@@ -727,18 +660,28 @@ export default function OvenPage() {
                         <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80} />
                         <YAxis domain={domain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={52} />
                         <Tooltip content={<OvenTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
-                        <ReferenceLine y={spec.max} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                        <ReferenceLine y={spec.min} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                        <ReferenceLine y={spec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                        <ReferenceLine y={spec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
-                        <ReferenceLine y={spec.cl} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />
+                        <ReferenceLine y={spec.max} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                        <ReferenceLine y={spec.min} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                        {spec.ucl != null && <ReferenceLine y={spec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                        {spec.lcl != null && <ReferenceLine y={spec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                        {spec.cl != null && <ReferenceLine y={spec.cl}  stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.6} />}
                         <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
                         <Line
-                          type="monotone" dataKey="temp" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
+                          type="monotone" dataKey="temp"
+                          stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
+                          // WHY: ใช้ OfflineDot แทน OvenDot ที่นิยามใน page
+                          // ส่ง status จาก payload โดยตรง ไม่ต้อง call getTempStatus ใน dot อีกครั้ง
                           dot={(p: { cx?: number; cy?: number; payload?: OvenDotPayload }) => (
-                            <OvenDot key={`o-${p.payload?.id}`} {...p} isAdmin={isAdmin && !isReal} onDotClick={handleDotClick} />
+                            <OfflineDot
+                              key={`o-${p.payload?.id}`}
+                              cx={p.cx} cy={p.cy}
+                              status={p.payload?.status ?? 'ok'}
+                              isAdmin={isAdmin && !isReal}
+                              onClick={() => p.payload && handleDotClick(p.payload.id)}
+                            />
                           )}
-                          activeDot={false} isAnimationActive={chartData.length < 200}
+                          activeDot={false}
+                          isAnimationActive={chartData.length < 200}
                         />
                       </LineChart>
                     </ResponsiveContainer>
@@ -749,9 +692,9 @@ export default function OvenPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, flexWrap: 'wrap' }}>
                         <span className={tableStyles.summaryTotal}>{records.length} records</span>
                         <span className={tableStyles.summarySep} />
-                        {countOk > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: '#059669' }} />{countOk} OK</span>}
+                        {countOk   > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: '#059669' }} />{countOk} OK</span>}
                         {countWarn > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryWarn}`}><span className={tableStyles.summaryDot} style={{ background: '#d97706' }} />{countWarn} Warn</span>}
-                        {countOoc > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: '#dc2626' }} />{countOoc} OOC</span>}
+                        {countOoc  > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: '#dc2626' }} />{countOoc} OOC</span>}
                       </div>
                       {isAdmin && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -767,14 +710,11 @@ export default function OvenPage() {
                         </div>
                       )}
                     </div>
-
                     <div className={tableStyles.scroll}>
                       <table className={tableStyles.table} style={{ tableLayout: 'fixed', width: 'max-content', minWidth: '100%' }}>
                         <colgroup>
-                          <col style={{ width: 120 }} />
-                          <col style={{ width: 100 }} />
-                          <col style={{ width: 110 }} />
-                          <col style={{ width: 110 }} />
+                          <col style={{ width: 120 }} /><col style={{ width: 100 }} />
+                          <col style={{ width: 110 }} /><col style={{ width: 110 }} />
                           {isAdmin && <col style={{ width: 190 }} />}
                         </colgroup>
                         <thead>
@@ -811,18 +751,10 @@ export default function OvenPage() {
                                   <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={e => e.stopPropagation()}>
                                     <span className={tableStyles.tdActionsInner}>
                                       <button className={tableStyles.editBtn} onClick={() => setEditRecord(rec)} type="button">Edit</button>
-                                      <button
-                                        className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ''}`}
-                                        onClick={() => handleDeleteRow(rec.id)}
-                                        disabled={isDeleting}
-                                        title={isConfirm ? 'Click again to confirm' : 'Delete row'}
-                                        type="button"
-                                      >
+                                      <button className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ''}`} onClick={() => handleDeleteRow(rec.id)} disabled={isDeleting} type="button">
                                         {isDeleting ? '...' : isConfirm ? 'Confirm' : 'Delete'}
                                       </button>
-                                      {isConfirm && (
-                                        <button className={tableStyles.cancelBtn} onClick={() => setConfirmDelId(null)} type="button">Cancel</button>
-                                      )}
+                                      {isConfirm && <button className={tableStyles.cancelBtn} onClick={() => setConfirmDelId(null)} type="button">Cancel</button>}
                                     </span>
                                   </td>
                                 )}
@@ -879,26 +811,20 @@ export default function OvenPage() {
             <p>No records found for {formatMonthDisplay(month)}.</p>
           </div>
         )}
-
       </main>
 
       {showSettings && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)' }}>
-          {/* WHY: ส่ง onBack={handleSettingsBack} แทน () => setShowSettings(false) */}
           <SettingOfflinePage process="Oven" onBack={handleSettingsBack} />
         </div>
       )}
 
       {editRecord && (
         <TempEditModal
-          record={editRecord}
-          spec={spec}
+          record={editRecord} spec={spec}
           onClose={() => setEditRecord(null)}
           onSaved={handleSaved}
-          onDelete={id => {
-            setRecords(prev => prev.filter(r => r.id !== id))
-            setEditRecord(null)
-          }}
+          onDelete={id => { setRecords(prev => prev.filter(r => r.id !== id)); setEditRecord(null) }}
         />
       )}
     </div>

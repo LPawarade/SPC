@@ -10,7 +10,7 @@
 // ============================================================
 
 import ExcelJS from 'exceljs'
-import type { ChartDataPoint, InlineSpec, InlineFilters } from './spcTypes'
+import type { ChartDataPoint, InlineSpec, InlineFilters } from './inlineTypes'
 
 // ── AIAG / ISO SPC Color Palette ─────────────────────────────────────────
 const C = {

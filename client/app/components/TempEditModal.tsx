@@ -2,10 +2,11 @@
 
 // TempEditModal.tsx — Edit/Delete a single temperature record
 // Unlike inline EditModal (X1-X5), this edits only one temperature value
+// WHY: ย้ายจาก offline/temperature/ มาที่ components/ เพราะถูกใช้โดยทั้ง OvenPage และ RefrigeratorPage
 
 import { useEffect, useState } from 'react'
-import type { TempRecord, TempSpec, TempStatus } from '@/app/lib/mockTemperatureData'
-import { getTempStatus } from '@/app/lib/mockTemperatureData'
+import type { TempRecord, TempSpec, TempStatus } from '@/app/lib/offlineTypes'
+import { getTempStatus } from '@/app/lib/offlineTypes'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from '@/app/components/styles/EditModal.module.css'
 
@@ -125,7 +126,7 @@ export default function TempEditModal({
               <div key={cell.label} className={styles.specStripCell}>
                 <span className={styles.specStripLabel}>{cell.label}</span>
                 <span className={`${styles.specStripValue} ${cell.cls}`}>
-                  {cell.value.toFixed(1)}
+                  {cell.value !== null ? cell.value.toFixed(1) : '---'}
                 </span>
               </div>
             ))}

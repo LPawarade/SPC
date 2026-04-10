@@ -1,12 +1,12 @@
 'use client'
 
 import { Suspense, useEffect, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import ThemeToggle from '@/app/components/ThemeToggle'
 import styles from './offline.module.css'
 import config from '@/config'
 
-type OfflineMenu = 'temperature' | 'refrigerator' | 'oven' | 'weight'
+type OfflineMenu = 'refrigerator' | 'oven' | 'weight'
 
 interface MenuItem {
   id: OfflineMenu
@@ -16,32 +16,7 @@ interface MenuItem {
   icon: React.ReactNode
 }
 
-const MENU_ITEMS_2: MenuItem[] = [
-  {
-    id: 'temperature',
-    title: 'Refrigerator / Oven',
-    subtitle: 'Temperature monitoring trend chart',
-    accent: '#0ea5e9',
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z" />
-      </svg>
-    ),
-  },
-  {
-    id: 'weight',
-    title: 'Weight Amount',
-    subtitle: 'I-MR control chart with CPK',
-    accent: '#10b981',
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-      </svg>
-    ),
-  },
-]
-
-const MENU_ITEMS_3: MenuItem[] = [
+const MENU_ITEMS: MenuItem[] = [
   {
     id: 'refrigerator',
     title: 'Refrigerator',
@@ -89,7 +64,6 @@ function clearCookie(name: string) {
 
 function OfflineContent() {
   const router = useRouter()
-  const searchParams = useSearchParams()
   const [role, setRole] = useState('')
   const [user, setUser] = useState('')
   const [ready, setReady] = useState(false)
@@ -133,13 +107,7 @@ function OfflineContent() {
   if (!ready) return null
 
   const initials = user ? user.slice(0, 2).toUpperCase() : '??'
-
-  // ── เลือกแบบเมนู ──────────────────────────────────────────────────────────
-  // ค่าเริ่มต้น = 2 เมนู, เพิ่ม ?v=3 ใน URL เพื่อได้ 3 เมนู
-  //const items = searchParams.get('v') === '3' ? MENU_ITEMS_3 : MENU_ITEMS_2
-  // หรือถ้าอยากล็อคตายตัว ให้ comment บรรทัดบน แล้ว uncomment บรรทัดที่ต้องการ:
-  // const items = MENU_ITEMS_2   // ล็อค 2 เมนูเสมอ
-  const items = MENU_ITEMS_3   // ล็อค 3 เมนูเสมอ
+  const items = MENU_ITEMS
 
   const handleLogout = async () => {
     try {

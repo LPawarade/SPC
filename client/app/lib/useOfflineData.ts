@@ -1,25 +1,25 @@
-// app/lib/useOfflineData.ts
+// app/lib/useOfflineData.ts (Refactored)
 'use client'
 
 import { useState, useCallback } from 'react'
-import config from '@/config'
+// WHY: Import API functions จาก api.ts — ทำให้การจัดการ Auth, Error, Retry อยู่จุดเดียว
 import type { OfflineProcess, OfflineDataRow } from './offlineTypes'
+import { fetchOfflineData } from './api'
 
 export type { OfflineDataRow }
 
 interface FetchParams {
   process: OfflineProcess
   specId: number
-  // Daily / Oven mode
-  startDate?: string        // YYYY-MM-DD
-  endDate?: string        // YYYY-MM-DD
-  // Monthly mode
+  startDate?: string
+  endDate?: string
   monthlyOrDaily?: 'Daily' | 'Monthly'
-  month?: number        // 1-12
-  year?: number        // 2000-2100
-  // Optional
+  month?: number
+  year?: number
   shift?: string
   head?: string
+  useReal?: boolean
+  model?: string
 }
 
 export function useOfflineData() {
@@ -35,48 +35,17 @@ export function useOfflineData() {
     setError(null)
 
     try {
-      // ─── Build query string ─────────────────────────────────────────────
-      const raw: Record<string, string> = {
-        process: params.process,
-        specId: String(params.specId),
-      }
-
-      if (params.monthlyOrDaily) raw.monthlyOrDaily = params.monthlyOrDaily
-      if (params.startDate) raw.startDate = params.startDate
-      if (params.endDate) raw.endDate = params.endDate
-      if (params.month != null) raw.month = String(params.month)
-      if (params.year != null) raw.year = String(params.year)
-      if (params.shift) raw.shift = params.shift
-      if (params.head) raw.head = params.head
-
-      const qs = new URLSearchParams(raw)
-
-      const res = await fetch(
-        `${config.apiServer}/api/offline/data?${qs}`,
-        {
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          signal,
-        }
-      )
-
-      const contentType = res.headers.get('Content-Type') ?? ''
-      if (!res.ok || !contentType.includes('application/json')) {
-        let errorMsg = `Request failed: ${res.status}`
-        try {
-          const errData = await res.json()
-          if (errData?.message) errorMsg = errData.message
-        } catch { /* ใช้ errorMsg เดิม */ }
-        throw new Error(errorMsg)
-      }
-
-      const json = await res.json()
-      if (!json.success) throw new Error(json.message ?? 'Operation failed')
-
-      setData(json.data)
-      return json.data as OfflineDataRow[]
+      // WHY: เรียกใช้ fetchOfflineData จาก api.ts — 
+      // 1. ไม่ต้องจัดการ fetch, credentials, headers, error parsing ซ้ำ
+      // 2. ถ้า Backend เปลี่ยนวิธี Auth หรือ Error Format แก้ที่ api.ts ที่เดียว
+      // 3. ทำให้ Hook นี้โฟกัสแค่ "จัดการ State ของ UI" เท่านั้น (Single Responsibility)
+      const result = await fetchOfflineData(params, signal)
+      
+      setData(result)
+      return result
 
     } catch (e) {
+      // WHY: เช็ค AbortError — ไม่แสดง Error ให้ผู้ใช้ถ้า Request ถูกยกเลิกจากการเปลี่ยนหน้า
       if (e instanceof Error && e.name !== 'AbortError') {
         setError(e.message)
       }
@@ -84,7 +53,7 @@ export function useOfflineData() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, []) // WHY: dependency ว่าง — เพราะฟังก์ชันที่เรียกจากภายนอก (fetchOfflineData) stable อยู่แล้ว
 
   const clearData = useCallback(() => setData([]), [])
 
