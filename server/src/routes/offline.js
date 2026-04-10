@@ -513,21 +513,35 @@ router.get('/data', async (req, res) => {
       })
   }
 
-  // Oven → แยก validation ตาม useReal
-// Oven → แยก validation ตาม useReal
+ // Oven → แยก validation ตาม useReal และ monthlyOrDaily
 if (process === 'Oven') {
+  if (!monthlyOrDaily || !['Daily', 'Monthly'].includes(monthlyOrDaily))
+    return res.status(400).json({
+      success: false,
+      message: 'monthlyOrDaily required for Oven: "Daily" or "Monthly"',
+    })
+
   if (useReal) {
-    if (!month || !year)
+    if (monthlyOrDaily === 'Monthly' && (!month || !year))
       return res.status(400).json({
         success: false,
-        message: 'month and year required for Oven real data',
+        message: 'month and year required for Oven Monthly real data',
+      })
+    if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
+      return res.status(400).json({
+        success: false,
+        message: 'startDate and endDate required for Oven Daily real data',
       })
   } else {
-    // WHY: Fake ใช้ month/year เหมือน Real เพราะ SP รับ Monthly mode เหมือนกัน
-    if (!month || !year)
+    if (monthlyOrDaily === 'Monthly' && (!month || !year))
       return res.status(400).json({
         success: false,
-        message: 'month and year required for Oven fake data',
+        message: 'month and year required for Oven Monthly fake data',
+      })
+    if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
+      return res.status(400).json({
+        success: false,
+        message: 'startDate and endDate required for Oven Daily fake data',
       })
   }
 }
@@ -556,9 +570,11 @@ if (process === 'Oven') {
     if (useReal) {
       if (process === 'Oven') {
         result = await qcPool.request()
-          .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? 'Monthly')
+          .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily)
           .input('Month',          sql.Int,          month ?? null)
           .input('Year',           sql.Int,          year ?? null)
+          .input('StartDate',      sql.DateTime,     startDate ? new Date(startDate) : null)
+          .input('EndDate',        sql.DateTime,     endDate ? new Date(endDate) : null)
           .input('SpecOfflineID',  sql.Int,          specId)
           .execute('dbo.sp_SPC_Offline_Data_R_Oven_Get')
       } else if (process === 'Oil') {
@@ -590,15 +606,15 @@ if (process === 'Oven') {
     } else {
       // Fake Data
       result = await qcPool.request()
-        .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
-        .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
-        .input('SpecOfflineID', sql.Int, specId)
-        .input('Process', sql.NVarChar(50), process)
+        .input('StartDate',      sql.DateTime,     startDate ? new Date(startDate) : null)
+        .input('EndDate',        sql.DateTime,     endDate ? new Date(endDate) : null)
+        .input('SpecOfflineID',  sql.Int,          specId)
+        .input('Process',        sql.NVarChar(50), process)
         .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
-        .input('Month', sql.Int, month ?? null)
-        .input('Year', sql.Int, year ?? null)
-        .input('Shift', sql.NVarChar(10), shift ?? null)
-        .input('Head', sql.NVarChar(50), head ?? null)
+        .input('Month',          sql.Int,          month ?? null)
+        .input('Year',           sql.Int,          year ?? null)
+        .input('Shift',          sql.NVarChar(10), shift ?? null)
+        .input('Head',           sql.NVarChar(50), head ?? null)
         .execute('dbo.sp_SPC_Offline_Data_F_Get')
     }
 

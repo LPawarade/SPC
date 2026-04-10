@@ -1,12 +1,9 @@
 'use client'
 
 // OvenPage.tsx — SPC System / Offline / Oven
-// WHY: ไฟล์นี้ refactor แล้วโดย:
-//   - fmtDate, fmtTime, formatMonthDisplay, getLast12Months → import จาก offlineUtils
-//   - exportOvenExcel ใช้ shared builders จาก excelBuilder
-//   - OvenDot → ใช้ OfflineDot จาก OfflineDot.tsx
-//   - readUrlFilters hardcode defaults ถูกแก้ → ใช้ readParam จาก offlineUtils
-// สิ่งที่ยังอยู่ใน page: state management, apply logic, render
+// WHY: เพิ่ม Daily tab เหมือน RefrigeratorPage
+//   - Tab Trend (Monthly) → เหมือนเดิม
+//   - Tab Daily → filter ด้วย Date + Machine + Shift
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -24,6 +21,8 @@ import { SkeletonSpecSection, SkeletonChartSection } from '@/app/components/Skel
 import {
   getTempStatus,
   type TempRecord, type TempSpec, type TempStatus, type TempJudgement,
+  type DailyShift, type RefrigDailyRecord,
+  getAvgTemp,
 } from '@/app/lib/offlineTypes'
 import { useChartColors } from '@/app/lib/inlineHelpers'
 import {
@@ -34,7 +33,7 @@ import {
   excelFill, excelFont, writeReportHeader, writeMetaRows,
   writeColumnHeaders, getRowBgArgb, getStatusArgb, downloadWorkbook,
 } from '@/app/lib/excelBuilder'
-import { OfflineDot, type OfflineDotProps } from '@/app/components/OfflineDot'
+import { OfflineDot, DailyDot } from '@/app/components/OfflineDot'
 import layoutStyles from '../styles/layout.module.css'
 import topbarStyles from '../styles/topbar.module.css'
 import filterStyles from '../styles/filter.module.css'
@@ -50,34 +49,26 @@ import { useOfflineData } from '@/app/lib/useOfflineData'
 // ── Types ─────────────────────────────────────────────────────────────────
 interface InsertDraft { date: string; time: string; temp: string }
 const EMPTY_DRAFT: InsertDraft = { date: '', time: '', temp: '' }
-
-// WHY: STATUS_COLOR ยังอยู่ใน page เพราะใช้ใน table badge
-// ซึ่งเป็น UI detail ของ page นี้โดยเฉพาะ ไม่ใช่ chart primitive
 const STATUS_COLOR: Record<TempStatus, string> = {
   ok: '#059669', warn: '#d97706', ooc: '#dc2626',
 }
-
-// WHY: OvenDotPayload ยังอยู่ใน page เพราะเป็น shape ของ chartData ที่ page นี้สร้าง
-// OfflineDot รับแค่ status/isAdmin/onClick ไม่รู้จัก payload structure ของแต่ละ page
 type OvenDotPayload = {
   status: TempStatus
   rawDate: string; rawTime: string
   temp: number; label: string; id: number
 }
+type DailyDotPayload = {
+  judge: string; shift: string; time: string
+  temp: number; label: string; id: number
+}
+type TabMode = 'trend' | 'daily'
 
 // ── Excel Export ──────────────────────────────────────────────────────────
-// WHY: ยังอยู่ใน page เพราะ data mapping (columns, values) เป็น Oven-specific
-// แต่ใช้ shared helpers จาก excelBuilder แทนการ inline object ซ้ำๆ
-async function exportOvenExcel(
-  records: TempRecord[],
-  spec: TempSpec,
-  month: string,
-) {
+async function exportOvenExcel(records: TempRecord[], spec: TempSpec, month: string) {
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
   wb.creator = 'SPC System'
   wb.created = new Date()
-
   const ws = wb.addWorksheet('Oven Trend', {
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true },
     views: [{ state: 'normal', showGridLines: false }],
@@ -85,9 +76,6 @@ async function exportOvenExcel(
   ws.columns = [
     { width: 14 }, { width: 10 }, { width: 12 }, { width: 12 }, { width: 16 },
   ]
-
-  // WHY: ใช้ shared header/meta writers แทน inline object
-  // ทุก offline report มี header + meta rows รูปแบบเดียวกัน
   writeReportHeader(ws, 'OVEN TEMPERATURE TREND REPORT', 'E')
   writeMetaRows(ws, [
     ['Process', spec.process],
@@ -100,9 +88,6 @@ async function exportOvenExcel(
     ['LSL',     `${spec.min} ${spec.unit}`],
   ])
   writeColumnHeaders(ws, ['Date', 'Time', `Temp (${spec.unit})`, 'Judgement', 'Status'])
-
-  // WHY: data rows ยังเขียนใน page เพราะ TempRecord structure เป็น Oven-specific
-  // (getTempStatus ใช้ TempSpec ไม่ใช่ WeightSpec)
   records.forEach((rec, idx) => {
     const st = getTempStatus(rec.temp, spec)
     const rNum = idx + 12
@@ -115,18 +100,14 @@ async function exportOvenExcel(
       const cell = ws.getCell(`${col}${rNum}`)
       cell.value = vals[i]
       cell.fill = excelFill(bg)
-      // WHY: column E (Status) ใช้ status color, column อื่นใช้สีดำ
       cell.font = excelFont(i === 4 ? getStatusArgb(st) : 'FF0F172A', i === 4)
       cell.alignment = { horizontal: i >= 2 ? 'center' : 'left', vertical: 'middle' }
     })
   })
-
   await downloadWorkbook(wb, `Oven_Trend_${spec.machineNo}_${month}.xlsx`)
 }
 
-// ── Tooltip ───────────────────────────────────────────────────────────────
-// WHY: Tooltip ยังอยู่ใน page เพราะแสดง spec values ที่เป็น Oven-specific
-// (USL/UCL/CL/LCL/LSL ใช้ TempSpec fields ไม่ใช่ WeightSpec)
+// ── Tooltips ──────────────────────────────────────────────────────────────
 function OvenTooltip({ active, payload, spec }: {
   active?: boolean
   payload?: Array<{ payload: OvenDotPayload }>
@@ -136,7 +117,6 @@ function OvenTooltip({ active, payload, spec }: {
   const d = payload[0].payload
   const isOoc = d.status === 'ooc'
   const isWarn = d.status === 'warn'
-
   return (
     <div style={{ background: 'var(--surface-0)', border: `1px solid ${isOoc ? '#fca5a5' : 'var(--border-default)'}`, borderRadius: 8, padding: '10px 14px', fontSize: 12, fontFamily: 'var(--font-mono)', boxShadow: '0 8px 24px rgba(0,0,0,.14)', minWidth: 170 }}>
       {(isOoc || isWarn) && (
@@ -144,9 +124,7 @@ function OvenTooltip({ active, payload, spec }: {
           {isOoc ? 'OUT OF CONTROL' : 'WARNING'}
         </div>
       )}
-      <div style={{ fontWeight: 700, fontSize: 11, color: 'var(--text-700)', marginBottom: 6 }}>
-        {d.rawDate} {d.rawTime}
-      </div>
+      <div style={{ fontWeight: 700, fontSize: 11, color: 'var(--text-700)', marginBottom: 6 }}>{d.rawDate} {d.rawTime}</div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--border-default)', paddingTop: 6 }}>
         <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>Temp</span>
         <span style={{ fontSize: 20, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: isOoc ? '#dc2626' : isWarn ? '#d97706' : 'var(--accent-600)' }}>
@@ -173,6 +151,32 @@ function OvenTooltip({ active, payload, spec }: {
   )
 }
 
+function DailyTooltip({ active, payload }: {
+  active?: boolean
+  payload?: Array<{ payload: DailyDotPayload }>
+}) {
+  if (!active || !payload?.length) return null
+  const d = payload[0].payload
+  const isNG = d.judge === 'NG'
+  const shiftColor: Record<string, string> = { A: '#2563eb', B: '#7c3aed', C: '#0891b2' }
+  return (
+    <div style={{ background: 'var(--surface-0)', border: `1px solid ${isNG ? '#fca5a5' : 'var(--border-default)'}`, borderRadius: 8, padding: '10px 14px', fontSize: 12, fontFamily: 'var(--font-mono)', boxShadow: '0 8px 24px rgba(0,0,0,.14)', minWidth: 160 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-700)' }}>{d.time}</span>
+        <span style={{ fontSize: 10, fontWeight: 800, color: shiftColor[d.shift] ?? 'var(--text-400)', padding: '1px 6px', background: `${shiftColor[d.shift] ?? '#94a3b8'}18`, borderRadius: 3 }}>
+          Shift {d.shift}
+        </span>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--border-subtle)', paddingTop: 6 }}>
+        <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>Temp</span>
+        <span style={{ fontSize: 22, fontWeight: 800, color: isNG ? '#dc2626' : 'var(--accent-600)', fontVariantNumeric: 'tabular-nums' }}>
+          {d.temp.toFixed(2)}
+        </span>
+      </div>
+    </div>
+  )
+}
+
 // ══════════════════════════════════════════════════════════════════════════
 export default function OvenPage() {
   const router = useRouter()
@@ -185,38 +189,47 @@ export default function OvenPage() {
   const [isReal, setIsReal] = useState(false)
   const [realError, setRealError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
+  const [exporting, setExporting] = useState(false)
+
+  // Trend state
   const [editRecord, setEditRecord] = useState<TempRecord | null>(null)
-  const [showTable, setShowTable] = useState(false)
   const [showInsert, setShowInsert] = useState(false)
   const [draft, setDraft] = useState<InsertDraft>(EMPTY_DRAFT)
   const [inserting, setInserting] = useState(false)
   const [insertError, setInsertError] = useState<string | null>(null)
   const [confirmDelId, setConfirmDelId] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
-  const [exporting, setExporting] = useState(false)
-  const [applied, setApplied] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [records, setRecords] = useState<TempRecord[]>([])
+  const [showTTable, setShowTTable] = useState(false)
+  const [tApplied, setTApplied] = useState(false)
+  const [tLoading, setTLoading] = useState(false)
+  const [tRecords, setTRecords] = useState<TempRecord[]>([])
 
-  // WHY: อ่านจาก URL ด้วย readParam แทน readUrlFilters() ที่ hardcode defaults
-  // readParam คืน '' ถ้าไม่มีใน URL → ให้ useEffect ที่ watch specs/availMonths
-  // เป็นตัว set ค่า default แรกที่ถูกต้อง ซึ่งมาจาก API ไม่ใช่ hardcode
-  const [month, setMonth] = useState<string>(() => readParam('month'))
-  const [machineNo, setMachineNo] = useState<string>(() => readParam('machineNo'))
+  // Daily state
+  const [showDailyTable, setShowDailyTable] = useState(false)
+  const [dApplied, setDApplied] = useState(false)
+  const [dLoading, setDLoading] = useState(false)
+  const [dRecords, setDRecords] = useState<RefrigDailyRecord[]>([])
 
   const abortRef = useRef<AbortController | null>(null)
-  const isAdmin = role === 'admin'
+  const hasAutoApplied = useRef(false)
 
+  const [tab, setTab] = useState<TabMode>(() => readParam('tab', 'trend') as TabMode)
+  const [tMonth, setTMonth] = useState<string>(() => readParam('tMonth'))
+  const [tMachineNo, setTMachineNo] = useState<string>(() => readParam('tMachineNo'))
+  const [dDate, setDDate] = useState<string>(() => readParam('dDate'))
+  const [dShift, setDShift] = useState<DailyShift | 'ALL'>(() => readParam('dShift', 'ALL') as DailyShift | 'ALL')
+  const [dMachineNo, setDMachineNo] = useState<string>(() => readParam('dMachineNo'))
+
+  const isAdmin = role === 'admin'
   const { findSpec, loading: specLoading, refetchSpec, specs } = useOfflineSpec('Oven')
   const { fetchData } = useOfflineData()
-
   const availMonths = useMemo(() => getLast12Months(), [])
 
-  const spec = useMemo((): TempSpec => {
-    const found = findSpec(machineNo)
+  const trendSpec = useMemo((): TempSpec => {
+    const found = findSpec(tMachineNo)
     return {
-      process:   found?.ProcessName  ?? 'Oven',
-      machineNo: machineNo           ?? '',
+      process:   found?.ProcessName   ?? 'Oven',
+      machineNo: tMachineNo           ?? '',
       model:     found?.ModelCoreName ?? '',
       max:       found?.MaxVal        ?? 0,
       ucl:       found?.UCL           ?? null,
@@ -225,17 +238,33 @@ export default function OvenPage() {
       min:       found?.MinVal        ?? 0,
       unit:      found?.Unit          ?? '°C',
     }
-  }, [findSpec, machineNo])
+  }, [findSpec, tMachineNo])
+
+  const dailySpec = useMemo((): TempSpec => {
+    const found = findSpec(dMachineNo)
+    return {
+      process:   found?.ProcessName   ?? 'Oven',
+      machineNo: dMachineNo           ?? '',
+      model:     found?.ModelCoreName ?? '',
+      max:       found?.MaxVal        ?? 0,
+      ucl:       found?.UCL           ?? null,
+      cl:        found?.CL            ?? null,
+      lcl:       found?.LCL           ?? null,
+      min:       found?.MinVal        ?? 0,
+      unit:      found?.Unit          ?? '°C',
+    }
+  }, [findSpec, dMachineNo])
 
   const machineOptions = useMemo(
     () => specs.map(s => ({ value: s.Machine, label: s.Machine })),
     [specs],
   )
 
-  const showSkeleton = loading || !applied
+  const showTrendSkeleton = tLoading || !tApplied
+  const showDailySkeleton = dLoading || !dApplied
   const draftTempParsed = parseFloat(draft.temp)
   const draftValid = Boolean(draft.date) && Boolean(draft.time) && Number.isFinite(draftTempParsed)
-  const draftStatus = Number.isFinite(draftTempParsed) ? getTempStatus(draftTempParsed, spec) : null
+  const draftStatus = Number.isFinite(draftTempParsed) ? getTempStatus(draftTempParsed, trendSpec) : null
 
   // ── Auth ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -244,60 +273,60 @@ export default function OvenPage() {
     if (!storedRole) { router.replace('/login'); return }
     setRole(storedRole)
     setUser(storedUser)
-    // WHY: set month default เฉพาะตอนที่ URL ไม่มี month
-    // ถ้า URL มีอยู่แล้ว useState initializer จัดการแล้ว ไม่ต้อง override
-    if (!readParam('month') && availMonths.length > 0) setMonth(availMonths[0])
+    if (!readParam('tMonth') && availMonths.length > 0) setTMonth(availMonths[0])
     setReady(true)
   }, [router, availMonths])
 
-  // WHY: set machineNo default จาก specs ไม่ใช่ hardcode
-  // เพราะ machine list มาจาก API → ไม่รู้ล่วงหน้าว่า machine ไหนมีอยู่
   useEffect(() => {
-    if (!machineNo && specs.length > 0) setMachineNo(specs[0].Machine)
-  }, [specs, machineNo])
+    if (!tMachineNo && specs.length > 0) setTMachineNo(specs[0].Machine)
+    if (!dMachineNo && specs.length > 0) setDMachineNo(specs[0].Machine)
+  }, [specs])
 
   // ── URL sync ──────────────────────────────────────────────────────────
   useEffect(() => {
     if (!ready) return
-    // WHY: ใช้ syncUrl จาก offlineUtils แทน inline replaceState
-    // ทุก offline page sync URL เหมือนกัน → share logic ลด duplication
-    syncUrl({ month, machineNo })
-  }, [month, machineNo, ready])
+    syncUrl({
+      tab,
+      tMonth,
+      tMachineNo,
+      dDate,
+      dShift: dShift !== 'ALL' ? dShift : undefined,
+      dMachineNo,
+    })
+  }, [tab, tMonth, tMachineNo, dDate, dShift, dMachineNo, ready])
 
-  // useEffect(() => {
-  //   setApplied(false)
-  //   setRecords([])
-  // }, [month])
+  useEffect(() => { setTApplied(false); setTRecords([]) }, [tMonth])
+  useEffect(() => { setDApplied(false); setDRecords([]) }, [dDate, dShift])
 
-  // ── Apply ─────────────────────────────────────────────────────────────
-  const handleApply = useCallback(async () => {
-    if (!month) return
+  useEffect(() => {
+    if (!ready || !specs.length || !tMachineNo) return
+    if (tab === 'trend' && tApplied) handleTrendApply()
+    if (tab === 'daily' && dApplied) handleDailyApply()
+  }, [isReal]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Apply Trend ───────────────────────────────────────────────────────
+  const handleTrendApply = useCallback(async () => {
+    if (!tMonth) return
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
-  
-    setLoading(true)
+    setTLoading(true)
     setRealError(null)
     try {
-      const found = findSpec(machineNo)
+      const found = findSpec(tMachineNo)
       if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
-  
-      const monthNum = Number(month.split('-')[1])  // "2026-04" → 4
-      const yearNum  = Number(month.split('-')[0])  // "2026-04" → 2026
-      const { startDate, endDate } = monthToDateRange(month)
-  
+      const [y, m] = tMonth.split('-')
       const rows = await fetchData(
         {
           process:        'Oven',
           specId:         found.SpecOfflineID,
           monthlyOrDaily: 'Monthly',
-          month:          monthNum,
-          year:           yearNum,
-          useReal:        isReal,   // ← ใช้ค่าเดียวกันทั้ง Real และ Fake
+          month:          Number(m),
+          year:           Number(y),
+          useReal:        isReal,
         },
         ctrl.signal,
       )
-  
       const mapped: TempRecord[] = rows
         .filter(row => row.avg !== null)
         .map(row => {
@@ -309,41 +338,83 @@ export default function OvenPage() {
             date:      datePart.slice(0, 10),
             time:      (timePart ?? '00:00:00').slice(0, 8),
             temp,
-            judgement: (temp >= spec.min && temp <= spec.max ? 'OK' : 'NG') as TempJudgement,
+            judgement: (temp >= trendSpec.min && temp <= trendSpec.max ? 'OK' : 'NG') as TempJudgement,
           }
         })
         .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
-  
-      setRecords(mapped)
-      setApplied(true)
+      setTRecords(mapped)
+      setTApplied(true)
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') {
+      if ((e as Error).name !== 'AbortError')
         setRealError(e instanceof Error ? e.message : 'Failed')
-      }
     } finally {
-      setLoading(false)
+      setTLoading(false)
     }
-  }, [month, machineNo, isReal, findSpec, fetchData, spec])
+  }, [tMonth, tMachineNo, isReal, findSpec, fetchData, trendSpec])
 
-// ── Auto-apply on rehydrate ───────────────────────────────────────────
-useEffect(() => {
-  if (!ready) return
-  if (month) handleApply()
-  return () => { abortRef.current?.abort() }
-}, [ready, handleApply])
+  // ── Apply Daily ───────────────────────────────────────────────────────
+  const handleDailyApply = useCallback(async () => {
+    if (!dDate || !dMachineNo) return
+    abortRef.current?.abort()
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
+    setDLoading(true)
+    setRealError(null)
+    try {
+      const found = findSpec(dMachineNo)
+      if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
+      const rows = await fetchData(
+        {
+          process:        'Oven',
+          specId:         found.SpecOfflineID,
+          monthlyOrDaily: 'Daily',
+          startDate:      dDate,
+          endDate:        dDate,
+          shift:          dShift !== 'ALL' ? dShift : undefined,
+          useReal:        isReal,
+        },
+        ctrl.signal,
+      )
+      const mapped: RefrigDailyRecord[] = rows
+        .filter(row => row.avg !== null)
+        .map((row, index) => {
+          const raw = String(row.dateTime)
+          const [datePart, timePart] = raw.includes('T') ? raw.split('T') : raw.split(' ')
+          const temp = Number(row.avg)
+          return {
+            id:    row.id ?? index + 1,
+            date:  datePart.slice(0, 10),
+            time:  (timePart ?? '00:00:00').slice(0, 8),
+            shift: (row.shift ?? 'A') as DailyShift,
+            temp,
+            judge: (temp >= (found.MinVal ?? 0) && temp <= (found.MaxVal ?? 0) ? 'OK' : 'NG') as 'OK' | 'NG',
+            mcNo:  dMachineNo,
+          }
+        })
+        .sort((a, b) => a.time.localeCompare(b.time))
+      setDRecords(mapped)
+      setDApplied(true)
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError')
+        setRealError(e instanceof Error ? e.message : 'Failed')
+    } finally {
+      setDLoading(false)
+    }
+  }, [dDate, dShift, dMachineNo, isReal, findSpec, fetchData])
 
-// ── Auto-apply เมื่อ isReal เปลี่ยน ──────────────────────────────────
-useEffect(() => {
-  if (!ready || !month) return
-  handleApply()
-}, [isReal]) // eslint-disable-line react-hooks/exhaustive-deps
+  // ── Auto-apply ────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!ready || !specs.length || !tMachineNo) return
+    if (hasAutoApplied.current) return
+    hasAutoApplied.current = true
+    if (tMonth) handleTrendApply()
+    if (dDate) handleDailyApply()
+    return () => { abortRef.current?.abort() }
+  }, [ready, specs.length, tMachineNo, handleTrendApply, handleDailyApply])
 
   // ── Settings back ─────────────────────────────────────────────────────
   const handleSettingsBack = useCallback(() => {
     setShowSettings(false)
-    // WHY: refetchSpec invalidate cache ใน useOfflineSpec
-    // ทำให้ spec useMemo re-compute → chart แสดงค่าใหม่ทันที
-    // ไม่ต้อง refetch records เพราะ records ไม่เปลี่ยนตาม spec
     refetchSpec()
   }, [refetchSpec])
 
@@ -351,109 +422,115 @@ useEffect(() => {
   const handleLogout = useCallback(async () => {
     try {
       await fetch(`${config.apiServer}/api/auth/logout`, {
-        method: 'POST',
-        credentials: 'include',
+        method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
       })
-    } catch { /* ไม่ block logout ถ้า network ล้มเหลว */ }
-    finally {
-      sessionStorage.clear()
-      router.replace('/login')
-    }
+    } catch { /* ignore */ }
+    finally { sessionStorage.clear(); router.replace('/login') }
   }, [router])
 
-  // ── CRUD ──────────────────────────────────────────────────────────────
+  // ── Trend CRUD ────────────────────────────────────────────────────────
   const handleSaved = useCallback((updated: TempRecord) => {
-    setRecords(prev => prev.map(r => r.id === updated.id ? updated : r))
+    setTRecords(prev => prev.map(r => r.id === updated.id ? updated : r))
     setEditRecord(null)
   }, [])
 
   const handleDeleteRow = useCallback(async (id: number) => {
     if (confirmDelId !== id) { setConfirmDelId(id); return }
-    setDeletingId(id)
-    setConfirmDelId(null)
+    setDeletingId(id); setConfirmDelId(null)
     try {
       await new Promise(r => setTimeout(r, 300))
-      setRecords(prev => prev.filter(r => r.id !== id))
+      setTRecords(prev => prev.filter(r => r.id !== id))
     } catch (e) { console.error('Delete failed:', e) }
     finally { setDeletingId(null) }
   }, [confirmDelId])
 
   const handleInsert = useCallback(async () => {
     if (!draftValid) return
-    setInserting(true)
-    setInsertError(null)
+    setInserting(true); setInsertError(null)
     try {
       await new Promise(r => setTimeout(r, 300))
-      const newId = Math.max(0, ...records.map(r => r.id)) + 1
+      const newId = Math.max(0, ...tRecords.map(r => r.id)) + 1
       const newRec: TempRecord = {
-        id: newId,
-        date: draft.date,
-        time: draft.time + ':00',
-        temp: draftTempParsed,
-        judgement: draftTempParsed >= spec.min && draftTempParsed <= spec.max ? 'OK' : 'NG',
+        id: newId, date: draft.date, time: draft.time + ':00', temp: draftTempParsed,
+        judgement: draftTempParsed >= trendSpec.min && draftTempParsed <= trendSpec.max ? 'OK' : 'NG',
       }
-      setRecords(prev =>
-        [...prev, newRec].sort((a, b) =>
-          a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
-        ),
-      )
-      setDraft(EMPTY_DRAFT)
-      setShowInsert(false)
+      setTRecords(prev => [...prev, newRec].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)))
+      setDraft(EMPTY_DRAFT); setShowInsert(false)
     } catch (e) {
       setInsertError(e instanceof Error ? e.message : 'Insert failed')
-    } finally {
-      setInserting(false)
-    }
-  }, [draftValid, draft, draftTempParsed, records, spec])
+    } finally { setInserting(false) }
+  }, [draftValid, draft, draftTempParsed, tRecords, trendSpec])
 
   const handleDotClick = useCallback((id: number) => {
     if (!isAdmin || isReal) return
-    const rec = records.find(r => r.id === id)
+    const rec = tRecords.find(r => r.id === id)
     if (rec) setEditRecord(rec)
-  }, [isAdmin, isReal, records])
+  }, [isAdmin, isReal, tRecords])
 
   const handleExport = useCallback(async () => {
-    if (!records.length) return
+    if (!tRecords.length) return
     setExporting(true)
-    try { await exportOvenExcel(records, spec, month) }
+    try { await exportOvenExcel(tRecords, trendSpec, tMonth) }
     catch (e) { console.error('Export failed:', e) }
     finally { setExporting(false) }
-  }, [records, spec, month])
+  }, [tRecords, trendSpec, tMonth])
 
   // ── Derived ───────────────────────────────────────────────────────────
-  // WHY: ใช้ formatChartLabel จาก offlineUtils แทน formatLabel ที่ hardcode ซ้ำทุก page
-  const chartData = useMemo(() => records.map(r => ({
+  const tChartData = useMemo(() => tRecords.map(r => ({
     label:   formatChartLabel(r.date, r.time),
     temp:    r.temp,
-    status:  getTempStatus(r.temp, spec),
-    rawDate: r.date,
-    rawTime: r.time,
-    id:      r.id,
-  })), [records, spec])
+    status:  getTempStatus(r.temp, trendSpec),
+    rawDate: r.date, rawTime: r.time, id: r.id,
+  })), [tRecords, trendSpec])
 
-  const domain = useMemo((): [number, number] => {
-    if (!chartData.length) {
-      const pad = (spec.max - spec.min) * 0.08 || 2
-      return [spec.min - pad, spec.max + pad]
+  const tDomain = useMemo((): [number, number] => {
+    if (!tChartData.length) {
+      const pad = (trendSpec.max - trendSpec.min) * 0.08 || 2
+      return [trendSpec.min - pad, trendSpec.max + pad]
     }
-    const temps = chartData.map(d => d.temp)
-    const mn = Math.min(spec.min, ...temps)
-    const mx = Math.max(spec.max, ...temps)
+    const temps = tChartData.map(d => d.temp)
+    const mn = Math.min(trendSpec.min, ...temps)
+    const mx = Math.max(trendSpec.max, ...temps)
     const pad = (mx - mn) * 0.08 || 2
     return [mn - pad, mx + pad]
-  }, [chartData, spec])
+  }, [tChartData, trendSpec])
 
-  const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0
-  const countOk   = records.filter(r => getTempStatus(r.temp, spec) === 'ok').length
-  const countWarn = records.filter(r => getTempStatus(r.temp, spec) === 'warn').length
-  const countOoc  = records.filter(r => getTempStatus(r.temp, spec) === 'ooc').length
-  const avgTemp   = records.length > 0
-    ? records.reduce((s, r) => s + r.temp, 0) / records.length
-    : null
-  const initials = user ? user.slice(0, 2).toUpperCase() : '??'
+  const dChartData = useMemo(() => dRecords.map(r => ({
+    label: fmtTime(r.time), temp: r.temp, time: r.time,
+    shift: r.shift, judge: r.judge, id: r.id,
+  })), [dRecords])
+
+  const dDomain = useMemo((): [number, number] => {
+    if (!dChartData.length) return [0, 1]
+    const vals = dChartData.map(d => d.temp)
+    const mn = Math.min(...vals); const mx = Math.max(...vals)
+    const pad = Math.max((mx - mn) * 0.08, 1)
+    return [Math.floor(mn - pad), Math.ceil(mx + pad)]
+  }, [dChartData])
+
+  const tTickInterval = tChartData.length > 20 ? Math.ceil(tChartData.length / 20) - 1 : 0
+  const dTickInterval = dChartData.length > 30 ? Math.ceil(dChartData.length / 24) - 1 : 0
+  const tCountOk   = tRecords.filter(r => getTempStatus(r.temp, trendSpec) === 'ok').length
+  const tCountWarn = tRecords.filter(r => getTempStatus(r.temp, trendSpec) === 'warn').length
+  const tCountOoc  = tRecords.filter(r => getTempStatus(r.temp, trendSpec) === 'ooc').length
+  const avgTemp    = tRecords.length > 0 ? tRecords.reduce((s, r) => s + r.temp, 0) / tRecords.length : null
+  const dAvg       = useMemo(() => getAvgTemp(dRecords), [dRecords])
+  const dOkCnt     = dRecords.filter(r => r.judge === 'OK').length
+  const dNgCnt     = dRecords.filter(r => r.judge === 'NG').length
+  const initials   = user ? user.slice(0, 2).toUpperCase() : '??'
 
   if (!ready) return null
+
+  const tabBtn = (active: boolean) => ({
+    height: 32, padding: '0 16px',
+    border: active ? '1px solid var(--accent-600)' : '1px solid var(--border-subtle)',
+    borderRadius: 'var(--r-sm)',
+    background: active ? 'var(--accent-600)' : 'var(--surface-0)',
+    color: active ? '#fff' : 'var(--text-500)',
+    fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', fontWeight: 700,
+    cursor: 'pointer', transition: 'all 120ms ease-out', whiteSpace: 'nowrap' as const,
+  })
 
   return (
     <div className={layoutStyles.root}>
@@ -473,25 +550,19 @@ useEffect(() => {
         <div className={topbarStyles.topRight}>
           <ThemeToggle />
           {isAdmin && (
-            <button
-              className={`${topbarStyles.dbToggle} ${isReal ? topbarStyles.dbToggleReal : ''}`}
-              onClick={() => setIsReal(p => !p)}
-            >
+            <button className={`${topbarStyles.dbToggle} ${isReal ? topbarStyles.dbToggleReal : ''}`} onClick={() => setIsReal(p => !p)}>
               <Database size={13} />
             </button>
           )}
           {isAdmin && (
-            <button type="button" className={topbarStyles.iconBtn} aria-label="Settings"
-              onClick={() => setShowSettings(true)}>
+            <button type="button" className={topbarStyles.iconBtn} aria-label="Settings" onClick={() => setShowSettings(true)}>
               <Settings size={15} />
             </button>
           )}
           <div className={topbarStyles.userBadge}>
             <div className={topbarStyles.avatar}>{initials}</div>
             <span className={topbarStyles.userName}>{user}</span>
-            <span className={`${topbarStyles.rolePill} ${isAdmin ? topbarStyles.pillAdmin : topbarStyles.pillProd}`}>
-              {role}
-            </span>
+            <span className={`${topbarStyles.rolePill} ${isAdmin ? topbarStyles.pillAdmin : topbarStyles.pillProd}`}>{role}</span>
           </div>
           <button className={topbarStyles.logoutBtn} onClick={handleLogout}>Sign out</button>
         </div>
@@ -499,157 +570,123 @@ useEffect(() => {
 
       <main className={layoutStyles.main}>
 
-        <section className={filterStyles.filterSection}>
-          <div className={filterStyles.filterGrid} style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
-            <div className={filterStyles.filterField}>
-              <label className={filterStyles.filterLabel}>Month</label>
-              <FilterSelect
-                value={month}
-                options={availMonths.map(m => ({ value: m, label: formatMonthDisplay(m) }))}
-                onChange={v => setMonth(v)}
-              />
-            </div>
-            <div className={filterStyles.filterField}>
-              <label className={filterStyles.filterLabel}>Machine No.</label>
-              <FilterSelect value={machineNo} options={machineOptions} onChange={v => setMachineNo(v)} />
-            </div>
-          </div>
-          <div className={filterStyles.filterActions}>
-            <button className={topbarStyles.btnSecondary}
-              onClick={() => { setApplied(false); setRecords([]); setRealError(null) }}>
-              Clear
-            </button>
-            <button className={topbarStyles.btnPrimary} onClick={handleApply} disabled={loading || !month}>
-              {loading
-                ? <><RefreshCw size={13} style={{ animation: 'spin .8s linear infinite' }} /> Loading…</>
-                : 'Apply Filter'}
-            </button>
-          </div>
-          {realError && <p className={filterStyles.errorMsg}>{realError}</p>}
-        </section>
+        {/* Tab switcher */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid var(--border-subtle)', paddingBottom: 16 }}>
+          <button style={tabBtn(tab === 'trend')} onClick={() => setTab('trend')}>Trend Chart</button>
+          <button style={tabBtn(tab === 'daily')} onClick={() => setTab('daily')}>Daily Monitor</button>
+          <span style={{ marginLeft: 'auto', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', color: 'var(--text-300)', letterSpacing: '.04em' }}>
+            {tMachineNo || dMachineNo || ''}
+          </span>
+        </div>
 
-        {showSkeleton
-          ? <SkeletonSpecSection labels={['USL', 'UCL', 'CL', 'LCL', 'LSL', 'Avg']} kpiLabels={['OOC / Status', 'Warn']} />
-          : applied && (
-            <section className={specStyles.specSection}>
-              <div className={specStyles.specCard}>
-                <div className={specStyles.specCardHeader}>
-                  <span className={specStyles.specCardTitle}>Oven Trend Chart</span>
-                  <span className={specStyles.specCardMeta}>
-                    {specLoading ? 'Loading…' : isReal ? 'Real' : 'Fake'}
-                  </span>
-                </div>
-                <div className={specStyles.specCardProcess}>
-                  <span className={specStyles.specProcessName}>{spec.process}</span>
-                  <span className={specStyles.specMachine}>{spec.machineNo}</span>
-                </div>
-                <div className={specStyles.specLimitsTable}>
-                  {[
-                    { label: 'USL', value: spec.max,  color: '#be123c' },
-                    { label: 'UCL', value: spec.ucl,  color: '#b45309' },
-                    { label: 'CL',  value: spec.cl,   color: '#059669' },
-                    { label: 'LCL', value: spec.lcl,  color: '#b45309' },
-                    { label: 'LSL', value: spec.min,  color: '#be123c' },
-                    { label: 'Avg', value: avgTemp,   color: 'var(--accent-600)' },
-                  ].map(c => (
-                    <div key={c.label} className={specStyles.specCell}>
-                      <span className={specStyles.specCellLabel}>{c.label}</span>
-                      <span className={specStyles.specCellValue} style={{ color: c.color }}>
-                        {c.value !== null ? Number(c.value).toFixed(1) : '---'}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <div className={specStyles.specCardFooter}>
-                  <div className={specStyles.specSampling}>
-                    <span className={specStyles.specSamplingLabel}>Period:</span>
-                    <span className={specStyles.specSamplingValue}>{formatMonthDisplay(month)}</span>
+        {/* ════ TAB: TREND ════ */}
+        {tab === 'trend' && (<>
+          <section className={filterStyles.filterSection}>
+            <div className={filterStyles.filterGrid} style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
+              <div className={filterStyles.filterField}>
+                <label className={filterStyles.filterLabel}>Month</label>
+                <FilterSelect value={tMonth} options={availMonths.map(m => ({ value: m, label: formatMonthDisplay(m) }))} onChange={v => setTMonth(v)} />
+              </div>
+              <div className={filterStyles.filterField}>
+                <label className={filterStyles.filterLabel}>Machine No.</label>
+                <FilterSelect value={tMachineNo} options={machineOptions} onChange={v => setTMachineNo(v)} />
+              </div>
+            </div>
+            <div className={filterStyles.filterActions}>
+              <button className={topbarStyles.btnSecondary} onClick={() => { setTApplied(false); setTRecords([]); setRealError(null) }}>Clear</button>
+              <button className={topbarStyles.btnPrimary} onClick={handleTrendApply} disabled={tLoading || !tMonth}>
+                {tLoading ? <><RefreshCw size={13} style={{ animation: 'spin .8s linear infinite' }} /> Loading…</> : 'Apply Filter'}
+              </button>
+            </div>
+            {realError && <p className={filterStyles.errorMsg}>{realError}</p>}
+          </section>
+
+          {showTrendSkeleton
+            ? <SkeletonSpecSection labels={['USL', 'UCL', 'CL', 'LCL', 'LSL', 'Avg']} kpiLabels={['OOC / Status', 'Warn']} />
+            : tApplied && (
+              <section className={specStyles.specSection}>
+                <div className={specStyles.specCard}>
+                  <div className={specStyles.specCardHeader}>
+                    <span className={specStyles.specCardTitle}>Oven Trend Chart</span>
+                    <span className={specStyles.specCardMeta}>{specLoading ? 'Loading…' : isReal ? 'Real' : 'Fake'}</span>
                   </div>
-                  <div className={specStyles.specUnitBadge}>
-                    <span className={specStyles.specUnitLabel}>Unit:</span>
-                    <span className={specStyles.specUnitValue}>{spec.unit}</span>
+                  <div className={specStyles.specCardProcess}>
+                    <span className={specStyles.specProcessName}>{trendSpec.process}</span>
+                    <span className={specStyles.specMachine}>{trendSpec.machineNo}</span>
+                  </div>
+                  <div className={specStyles.specLimitsTable}>
+                    {[
+                      { label: 'USL', value: trendSpec.max,  color: '#be123c' },
+                      { label: 'UCL', value: trendSpec.ucl,  color: '#b45309' },
+                      { label: 'CL',  value: trendSpec.cl,   color: '#059669' },
+                      { label: 'LCL', value: trendSpec.lcl,  color: '#b45309' },
+                      { label: 'LSL', value: trendSpec.min,  color: '#be123c' },
+                      { label: 'Avg', value: avgTemp,        color: 'var(--accent-600)' },
+                    ].map(c => (
+                      <div key={c.label} className={specStyles.specCell}>
+                        <span className={specStyles.specCellLabel}>{c.label}</span>
+                        <span className={specStyles.specCellValue} style={{ color: c.color }}>
+                          {c.value !== null ? Number(c.value).toFixed(1) : '---'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className={specStyles.specCardFooter}>
+                    <div className={specStyles.specSampling}><span className={specStyles.specSamplingLabel}>Period:</span><span className={specStyles.specSamplingValue}>{formatMonthDisplay(tMonth)}</span></div>
+                    <div className={specStyles.specUnitBadge}><span className={specStyles.specUnitLabel}>Unit:</span><span className={specStyles.specUnitValue}>{trendSpec.unit}</span></div>
                   </div>
                 </div>
-              </div>
-
-              <div className={specStyles.specCardSide}>
-                <div
-                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${countOoc > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`}
-                  style={{ '--kpi-bg': countOoc > 0 ? 'rgba(220,38,38,.06)' : 'rgba(5,150,105,.06)' } as React.CSSProperties}
-                >
-                  <span className={specStyles.kpiLabel}>{countOoc > 0 ? 'OOC' : 'Status'}</span>
-                  <span className={specStyles.kpiValue} style={{ color: countOoc > 0 ? '#dc2626' : '#059669' }}>
-                    {records.length > 0 ? (countOoc > 0 ? countOoc : countOk) : '---'}
-                  </span>
-                  <span className={specStyles.kpiSub} style={{ color: countOoc > 0 ? '#dc2626' : '#059669' }}>
-                    {records.length === 0 ? 'No data' : countOoc > 0 ? 'Points OOC' : `${countOk} in spec`}
-                  </span>
+                <div className={specStyles.specCardSide}>
+                  <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${tCountOoc > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`} style={{ '--kpi-bg': tCountOoc > 0 ? 'rgba(220,38,38,.06)' : 'rgba(5,150,105,.06)' } as React.CSSProperties}>
+                    <span className={specStyles.kpiLabel}>{tCountOoc > 0 ? 'OOC' : 'Status'}</span>
+                    <span className={specStyles.kpiValue} style={{ color: tCountOoc > 0 ? '#dc2626' : '#059669' }}>{tRecords.length > 0 ? (tCountOoc > 0 ? tCountOoc : tCountOk) : '---'}</span>
+                    <span className={specStyles.kpiSub} style={{ color: tCountOoc > 0 ? '#dc2626' : '#059669' }}>{tRecords.length === 0 ? 'No data' : tCountOoc > 0 ? 'Points OOC' : `${tCountOk} in spec`}</span>
+                  </div>
+                  <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${tCountWarn > 0 ? specStyles.kpiMarginal : specStyles.kpiDefault}`} style={{ '--kpi-bg': tCountWarn > 0 ? 'rgba(217,119,6,.06)' : 'transparent' } as React.CSSProperties}>
+                    <span className={specStyles.kpiLabel}>Warn</span>
+                    <span className={specStyles.kpiValue} style={{ color: tCountWarn > 0 ? '#d97706' : 'var(--text-300)' }}>{tRecords.length > 0 ? tCountWarn : '---'}</span>
+                    <span className={specStyles.kpiSub} style={{ color: tCountWarn > 0 ? '#d97706' : 'var(--text-300)' }}>{tRecords.length === 0 ? 'No data' : tCountWarn > 0 ? 'Near limit' : 'All clear'}</span>
+                  </div>
                 </div>
-                <div
-                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${countWarn > 0 ? specStyles.kpiMarginal : specStyles.kpiDefault}`}
-                  style={{ '--kpi-bg': countWarn > 0 ? 'rgba(217,119,6,.06)' : 'transparent' } as React.CSSProperties}
-                >
-                  <span className={specStyles.kpiLabel}>Warn</span>
-                  <span className={specStyles.kpiValue} style={{ color: countWarn > 0 ? '#d97706' : 'var(--text-300)' }}>
-                    {records.length > 0 ? countWarn : '---'}
-                  </span>
-                  <span className={specStyles.kpiSub} style={{ color: countWarn > 0 ? '#d97706' : 'var(--text-300)' }}>
-                    {records.length === 0 ? 'No data' : countWarn > 0 ? 'Near limit' : 'All clear'}
-                  </span>
-                </div>
-              </div>
-            </section>
-          )}
+              </section>
+            )}
 
-        {showSkeleton
-          ? <SkeletonChartSection variant="trend" />
-          : applied && chartData.length > 0 && (
+          {showTrendSkeleton ? <SkeletonChartSection variant="trend" /> : tApplied && tChartData.length > 0 && (
             <>
               <div className={chartStyles.chartSectionToolbar}>
                 <div className={chartStyles.chartSectionMeta}>
                   <span className={chartStyles.chartSectionTitle}>Control Charts</span>
-                  <span className={chartStyles.chartSectionSub}>
-                    {chartData.length} records · {spec.process} · {spec.machineNo}
-                  </span>
+                  <span className={chartStyles.chartSectionSub}>{tChartData.length} records · {trendSpec.process} · {trendSpec.machineNo}</span>
                 </div>
-                <button type="button" onClick={handleExport} disabled={exporting || records.length === 0}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', border: '1px solid var(--border-default)', borderRadius: 6, fontFamily: 'var(--font-mono)', fontSize: 10, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', cursor: exporting ? 'wait' : 'pointer', background: exporting ? 'var(--accent-50)' : 'var(--surface-0)', color: exporting ? 'var(--accent-700)' : 'var(--text-500)', opacity: records.length === 0 ? 0.38 : 1 }}>
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden>
-                    <rect x="1" y="1" width="14" height="14" rx="2" fill="currentColor" fillOpacity=".12" />
-                    <rect x="1" y="1" width="14" height="14" rx="2" stroke="currentColor" strokeWidth="1.2" />
-                    <path d="M4 5h8M4 8h8M4 11h8" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeOpacity=".7" />
-                    <path d="M7 1v14" stroke="currentColor" strokeWidth="1.1" strokeOpacity=".4" />
-                  </svg>
+                <button type="button" onClick={handleExport} disabled={exporting || tRecords.length === 0}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', border: '1px solid var(--border-default)', borderRadius: 6, fontFamily: 'var(--font-mono)', fontSize: 10, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', cursor: exporting ? 'wait' : 'pointer', background: exporting ? 'var(--accent-50)' : 'var(--surface-0)', color: exporting ? 'var(--accent-700)' : 'var(--text-500)', opacity: tRecords.length === 0 ? 0.38 : 1 }}>
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden><rect x="1" y="1" width="14" height="14" rx="2" fill="currentColor" fillOpacity=".12" /><rect x="1" y="1" width="14" height="14" rx="2" stroke="currentColor" strokeWidth="1.2" /><path d="M4 5h8M4 8h8M4 11h8" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeOpacity=".7" /><path d="M7 1v14" stroke="currentColor" strokeWidth="1.1" strokeOpacity=".4" /></svg>
                   <span>{exporting ? 'Exporting...' : 'Export to Excel'}</span>
                 </button>
               </div>
-
               <div className={chartStyles.chartCard}>
                 <div className={chartStyles.chartHeader}>
-                  <h3 className={chartStyles.chartTitle}>Trend Chart : {formatMonthDisplay(month)}</h3>
+                  <h3 className={chartStyles.chartTitle}>Trend Chart : {formatMonthDisplay(tMonth)}</h3>
                   <div className={chartStyles.chartLegend}>
-                    {!showTable && ([
-                      { color: colors.error,   label: `USL ${spec.max} / LSL ${spec.min} ${spec.unit}`, dashed: true },
-                      { color: colors.warning, label: `UCL ${spec.ucl} / LCL ${spec.lcl} ${spec.unit}`, dashed: true },
-                      { color: colors.cl,      label: `CL ${spec.cl} ${spec.unit}`, dashed: false },
+                    {!showTTable && ([
+                      { color: colors.error,   label: `USL ${trendSpec.max} / LSL ${trendSpec.min} ${trendSpec.unit}`, dashed: true },
+                      { color: colors.warning, label: `UCL ${trendSpec.ucl} / LCL ${trendSpec.lcl} ${trendSpec.unit}`, dashed: true },
+                      { color: colors.cl,      label: `CL ${trendSpec.cl} ${trendSpec.unit}`, dashed: false },
                     ].map((item, i) => (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                         <span style={{ display: 'inline-block', width: 22, height: 0, borderTop: `${item.dashed ? '2px dashed' : '2px solid'} ${item.color}`, opacity: 0.9 }} />
                         <span style={{ fontSize: 10, color: 'var(--text-500)', fontFamily: 'var(--font-mono)', fontWeight: 600, whiteSpace: 'nowrap' }}>{item.label}</span>
                       </div>
                     )))}
-                    <button className={chartStyles.tableToggleBtn}
-                      onClick={() => { setShowTable(p => !p); setConfirmDelId(null) }}
-                      aria-pressed={showTable}>
-                      {showTable ? 'Chart' : 'Table'}
+                    <button className={chartStyles.tableToggleBtn} onClick={() => { setShowTTable(p => !p); setConfirmDelId(null) }} aria-pressed={showTTable}>
+                      {showTTable ? 'Chart' : 'Table'}
                     </button>
                   </div>
                 </div>
-
-                {!showTable ? (
+                {!showTTable ? (
                   <div className={chartStyles.chartWrap}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={chartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
+                      <LineChart data={tChartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
                         <defs>
                           <linearGradient id="ovenGrad" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stopColor={colors.accent} stopOpacity={0.15} />
@@ -657,31 +694,24 @@ useEffect(() => {
                           </linearGradient>
                         </defs>
                         <CartesianGrid stroke={colors.grid} vertical={false} />
-                        <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80} />
-                        <YAxis domain={domain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={52} />
-                        <Tooltip content={<OvenTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
-                        <ReferenceLine y={spec.max} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                        <ReferenceLine y={spec.min} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                        {spec.ucl != null && <ReferenceLine y={spec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-                        {spec.lcl != null && <ReferenceLine y={spec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-                        {spec.cl != null && <ReferenceLine y={spec.cl}  stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.6} />}
-                        <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={chartData.length < 200} />
-                        <Line
-                          type="monotone" dataKey="temp"
-                          stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
-                          // WHY: ใช้ OfflineDot แทน OvenDot ที่นิยามใน page
-                          // ส่ง status จาก payload โดยตรง ไม่ต้อง call getTempStatus ใน dot อีกครั้ง
+                        <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tTickInterval} height={80} />
+                        <YAxis domain={tDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={52} />
+                        <Tooltip content={<OvenTooltip spec={trendSpec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
+                        <ReferenceLine y={trendSpec.max} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                        <ReferenceLine y={trendSpec.min} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                        {trendSpec.ucl != null && <ReferenceLine y={trendSpec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                        {trendSpec.lcl != null && <ReferenceLine y={trendSpec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                        {trendSpec.cl  != null && <ReferenceLine y={trendSpec.cl}  stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.6} />}
+                        <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={tChartData.length < 200} />
+                        <Line type="monotone" dataKey="temp" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
                           dot={(p: { cx?: number; cy?: number; payload?: OvenDotPayload }) => (
-                            <OfflineDot
-                              key={`o-${p.payload?.id}`}
-                              cx={p.cx} cy={p.cy}
+                            <OfflineDot key={`o-${p.payload?.id}`} cx={p.cx} cy={p.cy}
                               status={p.payload?.status ?? 'ok'}
                               isAdmin={isAdmin && !isReal}
                               onClick={() => p.payload && handleDotClick(p.payload.id)}
                             />
                           )}
-                          activeDot={false}
-                          isAnimationActive={chartData.length < 200}
+                          activeDot={false} isAnimationActive={tChartData.length < 200}
                         />
                       </LineChart>
                     </ResponsiveContainer>
@@ -690,22 +720,17 @@ useEffect(() => {
                   <div className={tableStyles.wrap}>
                     <div className={tableStyles.summary}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, flexWrap: 'wrap' }}>
-                        <span className={tableStyles.summaryTotal}>{records.length} records</span>
+                        <span className={tableStyles.summaryTotal}>{tRecords.length} records</span>
                         <span className={tableStyles.summarySep} />
-                        {countOk   > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: '#059669' }} />{countOk} OK</span>}
-                        {countWarn > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryWarn}`}><span className={tableStyles.summaryDot} style={{ background: '#d97706' }} />{countWarn} Warn</span>}
-                        {countOoc  > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: '#dc2626' }} />{countOoc} OOC</span>}
+                        {tCountOk   > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: '#059669' }} />{tCountOk} OK</span>}
+                        {tCountWarn > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryWarn}`}><span className={tableStyles.summaryDot} style={{ background: '#d97706' }} />{tCountWarn} Warn</span>}
+                        {tCountOoc  > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: '#dc2626' }} />{tCountOoc} OOC</span>}
                       </div>
                       {isAdmin && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span className={tableStyles.hintCount}>{records.length} rows</span>
-                          <button
-                            className={`${tableStyles.insertBtn} ${showInsert ? tableStyles.insertBtnActive : ''}`}
-                            onClick={() => { setShowInsert(p => !p); setInsertError(null) }}
-                            type="button"
-                          >
-                            <Plus size={11} />
-                            {showInsert ? 'Cancel' : 'Insert Row'}
+                          <span className={tableStyles.hintCount}>{tRecords.length} rows</span>
+                          <button className={`${tableStyles.insertBtn} ${showInsert ? tableStyles.insertBtnActive : ''}`} onClick={() => { setShowInsert(p => !p); setInsertError(null) }} type="button">
+                            <Plus size={11} />{showInsert ? 'Cancel' : 'Insert Row'}
                           </button>
                         </div>
                       )}
@@ -719,25 +744,18 @@ useEffect(() => {
                         </colgroup>
                         <thead>
                           <tr>
-                            <th className={tableStyles.th}>Date</th>
-                            <th className={tableStyles.th}>Time</th>
-                            <th className={`${tableStyles.th} ${tableStyles.thNum}`}>Temp ({spec.unit})</th>
+                            <th className={tableStyles.th}>Date</th><th className={tableStyles.th}>Time</th>
+                            <th className={`${tableStyles.th} ${tableStyles.thNum}`}>Temp ({trendSpec.unit})</th>
                             <th className={tableStyles.th}>Status</th>
                             {isAdmin && <th className={tableStyles.th}>Actions</th>}
                           </tr>
                         </thead>
                         <tbody>
-                          {records.map((rec, i) => {
-                            const st = getTempStatus(rec.temp, spec)
-                            const isDeleting = deletingId === rec.id
-                            const isConfirm = confirmDelId === rec.id
+                          {tRecords.map((rec, i) => {
+                            const st = getTempStatus(rec.temp, trendSpec)
+                            const isDeleting = deletingId === rec.id; const isConfirm = confirmDelId === rec.id
                             return (
-                              <tr
-                                key={rec.id}
-                                className={[tableStyles.row, i % 2 === 1 ? tableStyles.rowEven : '', st === 'ooc' ? tableStyles.rowOoc : '', st === 'warn' ? tableStyles.rowWarn : ''].filter(Boolean).join(' ')}
-                                onClick={() => setConfirmDelId(null)}
-                                onDoubleClick={() => isAdmin && !isReal && setEditRecord(rec)}
-                              >
+                              <tr key={rec.id} className={[tableStyles.row, i % 2 === 1 ? tableStyles.rowEven : '', st === 'ooc' ? tableStyles.rowOoc : '', st === 'warn' ? tableStyles.rowWarn : ''].filter(Boolean).join(' ')} onClick={() => setConfirmDelId(null)} onDoubleClick={() => isAdmin && !isReal && setEditRecord(rec)}>
                                 <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(rec.date)}</td>
                                 <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(rec.time)}</td>
                                 <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>{rec.temp.toFixed(2)}</td>
@@ -764,7 +782,6 @@ useEffect(() => {
                         </tbody>
                       </table>
                     </div>
-
                     {isAdmin && showInsert && (
                       <div className={tableStyles.insertPanel}>
                         <div className={tableStyles.insertPanelHeader}>
@@ -772,23 +789,15 @@ useEffect(() => {
                           {insertError && <span className={tableStyles.insertPanelError}>{insertError}</span>}
                         </div>
                         <div className={tableStyles.insertPanelFields}>
-                          <div className={tableStyles.insertField} style={{ width: 148, flex: 'none' }}>
-                            <label className={tableStyles.insertLabel}>Date</label>
-                            <DateInput value={draft.date} onChange={v => setDraft(p => ({ ...p, date: v }))} />
-                          </div>
-                          <div className={tableStyles.insertField} style={{ width: 112, flex: 'none' }}>
-                            <label className={tableStyles.insertLabel}>Time</label>
-                            <TimeInput value={draft.time} onChange={v => setDraft(p => ({ ...p, time: v }))} />
-                          </div>
+                          <div className={tableStyles.insertField} style={{ width: 148, flex: 'none' }}><label className={tableStyles.insertLabel}>Date</label><DateInput value={draft.date} onChange={v => setDraft(p => ({ ...p, date: v }))} /></div>
+                          <div className={tableStyles.insertField} style={{ width: 112, flex: 'none' }}><label className={tableStyles.insertLabel}>Time</label><TimeInput value={draft.time} onChange={v => setDraft(p => ({ ...p, time: v }))} /></div>
                           <div className={tableStyles.insertField} style={{ width: 120, flex: 'none' }}>
-                            <label className={tableStyles.insertLabel}>Temp ({spec.unit})</label>
+                            <label className={tableStyles.insertLabel}>Temp ({trendSpec.unit})</label>
                             <input type="number" step="0.01" placeholder="0.00" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={draft.temp} onChange={e => setDraft(p => ({ ...p, temp: e.target.value }))} />
                           </div>
                           <div className={tableStyles.insertField} style={{ width: 90, flex: 'none' }}>
                             <label className={tableStyles.insertLabel}>Status</label>
-                            <div className={tableStyles.insertPreview} style={{ color: draftStatus ? STATUS_COLOR[draftStatus] : 'var(--text-300)' }}>
-                              {draftStatus ? draftStatus.toUpperCase() : '—'}
-                            </div>
+                            <div className={tableStyles.insertPreview} style={{ color: draftStatus ? STATUS_COLOR[draftStatus] : 'var(--text-300)' }}>{draftStatus ? draftStatus.toUpperCase() : '—'}</div>
                           </div>
                           <div className={tableStyles.insertField} style={{ flex: '1 1 auto', minWidth: 120, justifyContent: 'flex-end' }}>
                             <label className={tableStyles.insertLabel}>&nbsp;</label>
@@ -805,12 +814,212 @@ useEffect(() => {
               </div>
             </>
           )}
+          {tApplied && tChartData.length === 0 && !tLoading && (
+            <div className={layoutStyles.emptyState}><p>No records found for {formatMonthDisplay(tMonth)}.</p></div>
+          )}
+        </>)}
 
-        {applied && chartData.length === 0 && !loading && (
-          <div className={layoutStyles.emptyState}>
-            <p>No records found for {formatMonthDisplay(month)}.</p>
-          </div>
-        )}
+        {/* ════ TAB: DAILY ════ */}
+        {tab === 'daily' && (<>
+          <section className={filterStyles.filterSection}>
+            <div className={filterStyles.filterGrid} style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
+              <div className={filterStyles.filterField}>
+                <label className={filterStyles.filterLabel}>Date</label>
+                <DateInput value={dDate} onChange={v => setDDate(v)} />
+              </div>
+              <div className={filterStyles.filterField}>
+                <label className={filterStyles.filterLabel}>Machine No.</label>
+                <FilterSelect value={dMachineNo} options={machineOptions} onChange={v => setDMachineNo(v)} />
+              </div>
+              <div className={filterStyles.filterField}>
+                <label className={filterStyles.filterLabel}>Shift</label>
+                <FilterSelect value={dShift} options={[
+                  { value: 'ALL', label: 'All Shifts' },
+                  { value: 'A',   label: 'Shift A  (07:00 – 14:59)' },
+                  { value: 'B',   label: 'Shift B  (15:00 – 22:59)' },
+                  { value: 'C',   label: 'Shift C  (23:00 – 06:59)' },
+                ]} onChange={v => setDShift(v as DailyShift | 'ALL')} />
+              </div>
+            </div>
+            <div className={filterStyles.filterActions}>
+              <button className={topbarStyles.btnSecondary} onClick={() => { setDApplied(false); setDRecords([]) }}>Clear</button>
+              <button className={topbarStyles.btnPrimary} onClick={handleDailyApply} disabled={dLoading || !dDate}>
+                {dLoading ? <><RefreshCw size={13} style={{ animation: 'spin .8s linear infinite' }} /> Loading…</> : 'Apply Filter'}
+              </button>
+            </div>
+            {realError && <p className={filterStyles.errorMsg}>{realError}</p>}
+          </section>
+
+          {showDailySkeleton ? (
+            <><SkeletonSpecSection labels={['USL', 'UCL', 'CL', 'LCL', 'LSL', 'Avg']} kpiLabels={['Avg Temp', 'NG / OK']} /><SkeletonChartSection variant="trend" /></>
+          ) : dApplied && (<>
+            <section className={specStyles.specSection}>
+              <div className={specStyles.specCard}>
+                <div className={specStyles.specCardHeader}>
+                  <span className={specStyles.specCardTitle}>Daily Temperature Monitor</span>
+                  <span className={specStyles.specCardMeta}>{specLoading ? 'Loading…' : isReal ? 'Real' : 'Fake'} · {fmtDate(dDate)}</span>
+                </div>
+                <div className={specStyles.specCardProcess}>
+                  <span className={specStyles.specProcessName}>{dailySpec.process}</span>
+                  <span className={specStyles.specMachine}>{dailySpec.machineNo} · {dShift === 'ALL' ? 'All Shifts' : `Shift ${dShift}`}</span>
+                </div>
+                <div className={specStyles.specLimitsTable}>
+                  {[
+                    { label: 'USL',  value: dailySpec.max,                          color: '#be123c' },
+                    { label: 'UCL',  value: dailySpec.ucl,                          color: '#b45309' },
+                    { label: 'CL',   value: dailySpec.cl,                           color: '#059669' },
+                    { label: 'LCL',  value: dailySpec.lcl,                          color: '#b45309' },
+                    { label: 'LSL',  value: dailySpec.min,                          color: '#be123c' },
+                    { label: 'Avg',  value: dRecords.length > 0 ? dAvg : null,      color: 'var(--accent-600)' },
+                  ].map(c => (
+                    <div key={c.label} className={specStyles.specCell}>
+                      <span className={specStyles.specCellLabel}>{c.label}</span>
+                      <span className={specStyles.specCellValue} style={{ color: c.color }}>
+                        {c.value !== null ? Number(c.value).toFixed(1) : '---'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className={specStyles.specCardFooter}>
+                  <div className={specStyles.specSampling}><span className={specStyles.specSamplingLabel}>Records:</span><span className={specStyles.specSamplingValue}>{dRecords.length} pts</span></div>
+                  <div className={specStyles.specUnitBadge}><span className={specStyles.specUnitLabel}>Unit:</span><span className={specStyles.specUnitValue}>{dailySpec.unit}</span></div>
+                </div>
+              </div>
+              <div className={specStyles.specCardSide}>
+                <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${dNgCnt > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`} style={{ '--kpi-bg': dNgCnt > 0 ? 'rgba(220,38,38,.06)' : 'rgba(5,150,105,.06)' } as React.CSSProperties}>
+                  <span className={specStyles.kpiLabel}>Avg Temp</span>
+                  <span className={specStyles.kpiValue} style={{ fontSize: '1.5rem', color: dNgCnt > 0 ? '#dc2626' : '#059669' }}>{dRecords.length > 0 ? dAvg.toFixed(2) : '---'}</span>
+                  <span className={specStyles.kpiSub} style={{ color: dNgCnt > 0 ? '#dc2626' : '#059669' }}>{dailySpec.unit}</span>
+                </div>
+                <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${dNgCnt > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`} style={{ '--kpi-bg': dNgCnt > 0 ? 'rgba(220,38,38,.06)' : 'rgba(5,150,105,.06)' } as React.CSSProperties}>
+                  <span className={specStyles.kpiLabel}>{dNgCnt > 0 ? 'NG' : 'OK'}</span>
+                  <span className={specStyles.kpiValue} style={{ color: dNgCnt > 0 ? '#dc2626' : '#059669' }}>{dNgCnt > 0 ? dNgCnt : dOkCnt}</span>
+                  <span className={specStyles.kpiSub} style={{ color: dNgCnt > 0 ? '#dc2626' : '#059669' }}>{dNgCnt > 0 ? 'Out of spec' : 'All in spec'}</span>
+                </div>
+              </div>
+            </section>
+
+            {dChartData.length > 0 && (
+              <section className={chartStyles.chartSection}>
+                <div className={chartStyles.chartSectionToolbar}>
+                  <div className={chartStyles.chartSectionMeta}>
+                    <span className={chartStyles.chartSectionTitle}>Daily Temperature Chart</span>
+                    <span className={chartStyles.chartSectionSub}>{dChartData.length} points · {fmtDate(dDate)} · {dShift === 'ALL' ? 'All Shifts' : `Shift ${dShift}`}</span>
+                  </div>
+                </div>
+                <div className={chartStyles.chartCard}>
+                  <div className={chartStyles.chartHeader}>
+                    <h3 className={chartStyles.chartTitle}>Temperature Monitoring</h3>
+                    <div className={chartStyles.chartLegend}>
+                      {[{ color: '#2563eb', label: 'Shift A' }, { color: '#7c3aed', label: 'Shift B' }, { color: '#0891b2', label: 'Shift C' }].map((s, i) => (
+                        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: s.color, flexShrink: 0 }} />
+                          <span style={{ fontSize: 10, color: 'var(--text-400)', fontFamily: 'var(--font-sans)', fontWeight: 600 }}>{s.label}</span>
+                        </div>
+                      ))}
+                      <div style={{ width: 1, height: 12, background: 'var(--border-subtle)', margin: '0 4px' }} />
+                      {[
+                        { color: colors.error,   label: `USL ${dailySpec.max} / LSL ${dailySpec.min} ${dailySpec.unit}`, dash: true },
+                        { color: colors.warning, label: `UCL ${dailySpec.ucl} / LCL ${dailySpec.lcl} ${dailySpec.unit}`, dash: true },
+                        { color: colors.cl,      label: `CL ${dailySpec.cl} ${dailySpec.unit}`, dash: false },
+                      ].map((item, i) => (
+                        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <span style={{ display: 'inline-block', width: 18, height: 0, borderTop: `2px ${item.dash ? 'dashed' : 'solid'} ${item.color}`, opacity: 0.9 }} />
+                          <span style={{ fontSize: 10, color: 'var(--text-400)', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{item.label}</span>
+                        </div>
+                      ))}
+                      <button className={chartStyles.tableToggleBtn} onClick={() => setShowDailyTable(p => !p)} aria-pressed={showDailyTable}>
+                        {showDailyTable ? 'Chart' : 'Table'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {showDailyTable ? (
+                    <div className={tableStyles.wrap}>
+                      <div className={tableStyles.summary}>
+                        <span className={tableStyles.summaryTotal}>{dRecords.length} records</span>
+                        <span className={tableStyles.summarySep} />
+                        {dOkCnt > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: '#059669' }} />{dOkCnt} OK</span>}
+                        {dNgCnt > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: '#dc2626' }} />{dNgCnt} NG</span>}
+                      </div>
+                      <div className={tableStyles.scroll}>
+                        <table className={tableStyles.table} style={{ tableLayout: 'fixed', width: '100%' }}>
+                          <thead>
+                            <tr>
+                              <th className={tableStyles.th} style={{ width: 110 }}>Date</th>
+                              <th className={tableStyles.th} style={{ width: 80 }}>Time</th>
+                              <th className={tableStyles.th} style={{ width: 80 }}>Shift</th>
+                              <th className={`${tableStyles.th} ${tableStyles.thNum}`} style={{ width: 120 }}>Temp (°C)</th>
+                              <th className={tableStyles.th} style={{ width: 90 }}>Judge</th>
+                              <th className={tableStyles.th} style={{ width: 110 }}>MC No</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {dRecords.map((r, i) => {
+                              const shiftColor: Record<string, string> = { A: '#2563eb', B: '#7c3aed', C: '#0891b2' }
+                              return (
+                                <tr key={r.id} className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ''} ${r.judge === 'NG' ? tableStyles.rowOoc : ''}`}>
+                                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(r.date)}</td>
+                                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(r.time)}</td>
+                                  <td className={tableStyles.td}><span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', fontWeight: 700, color: shiftColor[r.shift] }}>{r.shift}</span></td>
+                                  <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>{r.temp.toFixed(2)}</td>
+                                  <td className={tableStyles.td}>
+                                    <span className={`${tableStyles.statusBadge} ${r.judge === 'OK' ? tableStyles.status_ok : tableStyles.status_ooc}`}>
+                                      <span className={tableStyles.statusDot} style={{ background: r.judge === 'OK' ? '#059669' : '#dc2626' }} />{r.judge}
+                                    </span>
+                                  </td>
+                                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{r.mcNo}</td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={chartStyles.chartWrap}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={dChartData} margin={{ top: 16, right: 24, left: 0, bottom: 40 }}>
+                          <defs>
+                            <linearGradient id="ovenDailyGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor={colors.accent} stopOpacity={0.12} />
+                              <stop offset="100%" stopColor={colors.accent} stopOpacity={0} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid stroke={colors.grid} vertical={false} />
+                          <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 9, dy: 8, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} interval={dTickInterval} height={40} />
+                          <YAxis domain={dDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={56} />
+                          <Tooltip content={<DailyTooltip />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
+                          <ReferenceLine y={dailySpec.max} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                          <ReferenceLine y={dailySpec.min} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                          {dailySpec.ucl != null && <ReferenceLine y={dailySpec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                          {dailySpec.lcl != null && <ReferenceLine y={dailySpec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                          {dailySpec.cl  != null && <ReferenceLine y={dailySpec.cl}  stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.6} />}
+                          <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenDailyGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={false} />
+                          <Line type="monotone" dataKey="temp" stroke={colors.accent} strokeWidth={1.5} strokeOpacity={0.9}
+                            dot={(p: { cx?: number; cy?: number; payload?: DailyDotPayload }) => (
+                              <DailyDot key={`d-${p.payload?.time}`} cx={p.cx} cy={p.cy}
+                                judge={(p.payload?.judge ?? 'OK') as 'OK' | 'NG'}
+                                shift={p.payload?.shift ?? 'A'}
+                                isAdmin={isAdmin}
+                                onClick={() => {}}
+                              />
+                            )}
+                            activeDot={false} isAnimationActive={false}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+            {dApplied && dChartData.length === 0 && !dLoading && (
+              <div className={layoutStyles.emptyState}><p>No records found for {fmtDate(dDate)}{dShift !== 'ALL' ? ` Shift ${dShift}` : ''}</p></div>
+            )}
+          </>)}
+        </>)}
+
       </main>
 
       {showSettings && (
@@ -820,11 +1029,10 @@ useEffect(() => {
       )}
 
       {editRecord && (
-        <TempEditModal
-          record={editRecord} spec={spec}
+        <TempEditModal record={editRecord} spec={trendSpec}
           onClose={() => setEditRecord(null)}
           onSaved={handleSaved}
-          onDelete={id => { setRecords(prev => prev.filter(r => r.id !== id)); setEditRecord(null) }}
+          onDelete={id => { setTRecords(prev => prev.filter(r => r.id !== id)); setEditRecord(null) }}
         />
       )}
     </div>
