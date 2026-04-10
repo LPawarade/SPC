@@ -20,14 +20,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 40px;
-  height: 56px;
+  padding: 16px 40px;
   background: var(--topbar-bg);
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--topbar-border);
   position: sticky;
   top: 0;
   z-index: 200;
+  transition: background 0.35s, border-color 0.35s;
 }
 
 .brand {

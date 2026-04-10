@@ -11,7 +11,6 @@ type OfflineMenu = 'refrigerator' | 'oven' | 'weight'
 interface MenuItem {
   id: OfflineMenu
   title: string
-  subtitle: string
   accent: string
   icon: React.ReactNode
 }
@@ -20,7 +19,6 @@ const MENU_ITEMS: MenuItem[] = [
   {
     id: 'refrigerator',
     title: 'Refrigerator',
-    subtitle: 'Trend chart & daily 5-min monitoring',
     accent: '#0ea5e9',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
@@ -34,7 +32,6 @@ const MENU_ITEMS: MenuItem[] = [
   {
     id: 'oven',
     title: 'Oven',
-    subtitle: 'Trend chart — Epoxy-tek / Head',
     accent: '#f97316',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
@@ -48,11 +45,10 @@ const MENU_ITEMS: MenuItem[] = [
   {
     id: 'weight',
     title: 'Weight Amount',
-    subtitle: 'I-MR control chart with CPK',
     accent: '#10b981',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
       </svg>
     ),
   },
@@ -150,11 +146,6 @@ function OfflineContent() {
       </header>
 
       <main className={styles.main}>
-        <div className={styles.pageHeader}>
-          <h1 className={styles.pageTitle}>Offline Data</h1>
-          <p className={styles.pageSubtitle}>Select a monitoring type to view trend and control charts</p>
-        </div>
-
         <div className={styles.cardGrid} data-count={items.length}>
           {items.map((item, i) => (
             <button
@@ -172,7 +163,6 @@ function OfflineContent() {
               </div>
               <div className={styles.cardBody}>
                 <h2 className={styles.cardTitle}>{item.title}</h2>
-                <p className={styles.cardSubtitle}>{item.subtitle}</p>
               </div>
               <div className={styles.arrowWrap}>
                 <span className={styles.arrow}>→</span>
