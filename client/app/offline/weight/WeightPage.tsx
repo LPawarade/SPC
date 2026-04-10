@@ -386,8 +386,9 @@ export default function WeightPage() {
           const date = datePart.slice(0, 10)
           const time = (timePart ?? '00:00:00').slice(0, 8)
           const val = row.avg as number
+          console.log('first row id:', rows[0]?.id, 'keys:', rows[0] ? Object.keys(rows[0]) : [])
           return {
-            id: row.id,
+            id: row.id ?? 0,
             date,
             time,
             shift: (row.shift ?? 'A') as WeightShift,
@@ -923,7 +924,7 @@ export default function WeightPage() {
       </main>
 
       {editRecord && (
-        <WeightEditModal record={editRecord} spec={spec} onClose={() => setEditRecord(null)} onSaved={handleSaved}
+        <WeightEditModal record={editRecord} spec={spec} process={isOil ? 'Oil' : 'Adh'}  onClose={() => setEditRecord(null)} onSaved={handleSaved}
           onDelete={(id) => { setRecords(prev => recalcMR(prev.filter(r => r.id !== id))); setEditRecord(null) }}
         />
       )}

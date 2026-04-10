@@ -23,6 +23,7 @@ import {
   type TempRecord, type TempSpec, type TempStatus, type TempJudgement,
   type DailyShift, type RefrigDailyRecord,
   getAvgTemp,
+  OfflineProcess,
 } from '@/app/lib/offlineTypes'
 import { useChartColors } from '@/app/lib/inlineHelpers'
 import {
@@ -79,13 +80,13 @@ async function exportOvenExcel(records: TempRecord[], spec: TempSpec, month: str
   writeReportHeader(ws, 'OVEN TEMPERATURE TREND REPORT', 'E')
   writeMetaRows(ws, [
     ['Process', spec.process],
-    ['M/C No',  spec.machineNo],
-    ['Period',  formatMonthDisplay(month)],
-    ['USL',     `${spec.max} ${spec.unit}`],
-    ['UCL',     `${spec.ucl} ${spec.unit}`],
-    ['CL',      `${spec.cl} ${spec.unit}`],
-    ['LCL',     `${spec.lcl} ${spec.unit}`],
-    ['LSL',     `${spec.min} ${spec.unit}`],
+    ['M/C No', spec.machineNo],
+    ['Period', formatMonthDisplay(month)],
+    ['USL', `${spec.max} ${spec.unit}`],
+    ['UCL', `${spec.ucl} ${spec.unit}`],
+    ['CL', `${spec.cl} ${spec.unit}`],
+    ['LCL', `${spec.lcl} ${spec.unit}`],
+    ['LSL', `${spec.min} ${spec.unit}`],
   ])
   writeColumnHeaders(ws, ['Date', 'Time', `Temp (${spec.unit})`, 'Judgement', 'Status'])
   records.forEach((rec, idx) => {
@@ -135,7 +136,7 @@ function OvenTooltip({ active, payload, spec }: {
         {([
           { label: 'USL', val: spec.max, color: '#be123c' },
           { label: 'UCL', val: spec.ucl, color: '#b45309' },
-          { label: 'CL',  val: spec.cl,  color: '#16a34a' },
+          { label: 'CL', val: spec.cl, color: '#16a34a' },
           { label: 'LCL', val: spec.lcl, color: '#b45309' },
           { label: 'LSL', val: spec.min, color: '#be123c' },
         ] as const).map(row => (
@@ -198,6 +199,7 @@ export default function OvenPage() {
   const [inserting, setInserting] = useState(false)
   const [insertError, setInsertError] = useState<string | null>(null)
   const [confirmDelId, setConfirmDelId] = useState<number | null>(null)
+  const [confirmDelDailyId, setConfirmDelDailyId] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [showTTable, setShowTTable] = useState(false)
   const [tApplied, setTApplied] = useState(false)
@@ -225,33 +227,35 @@ export default function OvenPage() {
   const { fetchData } = useOfflineData()
   const availMonths = useMemo(() => getLast12Months(), [])
 
+  const [editDailyRecord, setEditDailyRecord] = useState<RefrigDailyRecord | null>(null)
+
   const trendSpec = useMemo((): TempSpec => {
     const found = findSpec(tMachineNo)
     return {
-      process:   found?.ProcessName   ?? 'Oven',
-      machineNo: tMachineNo           ?? '',
-      model:     found?.ModelCoreName ?? '',
-      max:       found?.MaxVal        ?? 0,
-      ucl:       found?.UCL           ?? null,
-      cl:        found?.CL            ?? null,
-      lcl:       found?.LCL           ?? null,
-      min:       found?.MinVal        ?? 0,
-      unit:      found?.Unit          ?? '°C',
+      process: (found?.ProcessName ?? 'Oven') as OfflineProcess,
+      machineNo: tMachineNo ?? '',
+      model: found?.ModelCoreName ?? '',
+      max: found?.MaxVal ?? 0,
+      ucl: found?.UCL ?? null,
+      cl: found?.CL ?? null,
+      lcl: found?.LCL ?? null,
+      min: found?.MinVal ?? 0,
+      unit: found?.Unit ?? '°C',
     }
   }, [findSpec, tMachineNo])
 
   const dailySpec = useMemo((): TempSpec => {
     const found = findSpec(dMachineNo)
     return {
-      process:   found?.ProcessName   ?? 'Oven',
-      machineNo: dMachineNo           ?? '',
-      model:     found?.ModelCoreName ?? '',
-      max:       found?.MaxVal        ?? 0,
-      ucl:       found?.UCL           ?? null,
-      cl:        found?.CL            ?? null,
-      lcl:       found?.LCL           ?? null,
-      min:       found?.MinVal        ?? 0,
-      unit:      found?.Unit          ?? '°C',
+      process: (found?.ProcessName ?? 'Oven') as OfflineProcess,
+      machineNo: dMachineNo ?? '',
+      model: found?.ModelCoreName ?? '',
+      max: found?.MaxVal ?? 0,
+      ucl: found?.UCL ?? null,
+      cl: found?.CL ?? null,
+      lcl: found?.LCL ?? null,
+      min: found?.MinVal ?? 0,
+      unit: found?.Unit ?? '°C',
     }
   }, [findSpec, dMachineNo])
 
@@ -318,12 +322,12 @@ export default function OvenPage() {
       const [y, m] = tMonth.split('-')
       const rows = await fetchData(
         {
-          process:        'Oven',
-          specId:         found.SpecOfflineID,
+          process: 'Oven',
+          specId: found.SpecOfflineID,
           monthlyOrDaily: 'Monthly',
-          month:          Number(m),
-          year:           Number(y),
-          useReal:        isReal,
+          month: Number(m),
+          year: Number(y),
+          useReal: isReal,
         },
         ctrl.signal,
       )
@@ -334,9 +338,9 @@ export default function OvenPage() {
           const [datePart, timePart] = raw.includes('T') ? raw.split('T') : raw.split(' ')
           const temp = row.avg as number
           return {
-            id:        row.id,
-            date:      datePart.slice(0, 10),
-            time:      (timePart ?? '00:00:00').slice(0, 8),
+            id: row.id,
+            date: datePart.slice(0, 10),
+            time: (timePart ?? '00:00:00').slice(0, 8),
             temp,
             judgement: (temp >= trendSpec.min && temp <= trendSpec.max ? 'OK' : 'NG') as TempJudgement,
           }
@@ -365,13 +369,13 @@ export default function OvenPage() {
       if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
       const rows = await fetchData(
         {
-          process:        'Oven',
-          specId:         found.SpecOfflineID,
+          process: 'Oven',
+          specId: found.SpecOfflineID,
           monthlyOrDaily: 'Daily',
-          startDate:      dDate,
-          endDate:        dDate,
-          shift:          dShift !== 'ALL' ? dShift : undefined,
-          useReal:        isReal,
+          startDate: dDate,
+          endDate: dDate,
+          shift: dShift !== 'ALL' ? dShift : undefined,
+          useReal: isReal,
         },
         ctrl.signal,
       )
@@ -382,13 +386,13 @@ export default function OvenPage() {
           const [datePart, timePart] = raw.includes('T') ? raw.split('T') : raw.split(' ')
           const temp = Number(row.avg)
           return {
-            id:    row.id ?? index + 1,
-            date:  datePart.slice(0, 10),
-            time:  (timePart ?? '00:00:00').slice(0, 8),
+            id: row.id ?? index + 1,
+            date: datePart.slice(0, 10),
+            time: (timePart ?? '00:00:00').slice(0, 8),
             shift: (row.shift ?? 'A') as DailyShift,
             temp,
             judge: (temp >= (found.MinVal ?? 0) && temp <= (found.MaxVal ?? 0) ? 'OK' : 'NG') as 'OK' | 'NG',
-            mcNo:  dMachineNo,
+            mcNo: dMachineNo,
           }
         })
         .sort((a, b) => a.time.localeCompare(b.time))
@@ -478,9 +482,9 @@ export default function OvenPage() {
 
   // ── Derived ───────────────────────────────────────────────────────────
   const tChartData = useMemo(() => tRecords.map(r => ({
-    label:   formatChartLabel(r.date, r.time),
-    temp:    r.temp,
-    status:  getTempStatus(r.temp, trendSpec),
+    label: formatChartLabel(r.date, r.time),
+    temp: r.temp,
+    status: getTempStatus(r.temp, trendSpec),
     rawDate: r.date, rawTime: r.time, id: r.id,
   })), [tRecords, trendSpec])
 
@@ -511,14 +515,14 @@ export default function OvenPage() {
 
   const tTickInterval = tChartData.length > 20 ? Math.ceil(tChartData.length / 20) - 1 : 0
   const dTickInterval = dChartData.length > 30 ? Math.ceil(dChartData.length / 24) - 1 : 0
-  const tCountOk   = tRecords.filter(r => getTempStatus(r.temp, trendSpec) === 'ok').length
+  const tCountOk = tRecords.filter(r => getTempStatus(r.temp, trendSpec) === 'ok').length
   const tCountWarn = tRecords.filter(r => getTempStatus(r.temp, trendSpec) === 'warn').length
-  const tCountOoc  = tRecords.filter(r => getTempStatus(r.temp, trendSpec) === 'ooc').length
-  const avgTemp    = tRecords.length > 0 ? tRecords.reduce((s, r) => s + r.temp, 0) / tRecords.length : null
-  const dAvg       = useMemo(() => getAvgTemp(dRecords), [dRecords])
-  const dOkCnt     = dRecords.filter(r => r.judge === 'OK').length
-  const dNgCnt     = dRecords.filter(r => r.judge === 'NG').length
-  const initials   = user ? user.slice(0, 2).toUpperCase() : '??'
+  const tCountOoc = tRecords.filter(r => getTempStatus(r.temp, trendSpec) === 'ooc').length
+  const avgTemp = tRecords.length > 0 ? tRecords.reduce((s, r) => s + r.temp, 0) / tRecords.length : null
+  const dAvg = useMemo(() => getAvgTemp(dRecords), [dRecords])
+  const dOkCnt = dRecords.filter(r => r.judge === 'OK').length
+  const dNgCnt = dRecords.filter(r => r.judge === 'NG').length
+  const initials = user ? user.slice(0, 2).toUpperCase() : '??'
 
   if (!ready) return null
 
@@ -616,12 +620,12 @@ export default function OvenPage() {
                   </div>
                   <div className={specStyles.specLimitsTable}>
                     {[
-                      { label: 'USL', value: trendSpec.max,  color: '#be123c' },
-                      { label: 'UCL', value: trendSpec.ucl,  color: '#b45309' },
-                      { label: 'CL',  value: trendSpec.cl,   color: '#059669' },
-                      { label: 'LCL', value: trendSpec.lcl,  color: '#b45309' },
-                      { label: 'LSL', value: trendSpec.min,  color: '#be123c' },
-                      { label: 'Avg', value: avgTemp,        color: 'var(--accent-600)' },
+                      { label: 'USL', value: trendSpec.max, color: '#be123c' },
+                      { label: 'UCL', value: trendSpec.ucl, color: '#b45309' },
+                      { label: 'CL', value: trendSpec.cl, color: '#059669' },
+                      { label: 'LCL', value: trendSpec.lcl, color: '#b45309' },
+                      { label: 'LSL', value: trendSpec.min, color: '#be123c' },
+                      { label: 'Avg', value: avgTemp, color: 'var(--accent-600)' },
                     ].map(c => (
                       <div key={c.label} className={specStyles.specCell}>
                         <span className={specStyles.specCellLabel}>{c.label}</span>
@@ -669,9 +673,9 @@ export default function OvenPage() {
                   <h3 className={chartStyles.chartTitle}>Trend Chart : {formatMonthDisplay(tMonth)}</h3>
                   <div className={chartStyles.chartLegend}>
                     {!showTTable && ([
-                      { color: colors.error,   label: `USL ${trendSpec.max} / LSL ${trendSpec.min} ${trendSpec.unit}`, dashed: true },
+                      { color: colors.error, label: `USL ${trendSpec.max} / LSL ${trendSpec.min} ${trendSpec.unit}`, dashed: true },
                       { color: colors.warning, label: `UCL ${trendSpec.ucl} / LCL ${trendSpec.lcl} ${trendSpec.unit}`, dashed: true },
-                      { color: colors.cl,      label: `CL ${trendSpec.cl} ${trendSpec.unit}`, dashed: false },
+                      { color: colors.cl, label: `CL ${trendSpec.cl} ${trendSpec.unit}`, dashed: false },
                     ].map((item, i) => (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                         <span style={{ display: 'inline-block', width: 22, height: 0, borderTop: `${item.dashed ? '2px dashed' : '2px solid'} ${item.color}`, opacity: 0.9 }} />
@@ -697,11 +701,11 @@ export default function OvenPage() {
                         <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tTickInterval} height={80} />
                         <YAxis domain={tDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={52} />
                         <Tooltip content={<OvenTooltip spec={trendSpec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
-                        <ReferenceLine y={trendSpec.max} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                        <ReferenceLine y={trendSpec.min} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                        <ReferenceLine y={trendSpec.max} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                        <ReferenceLine y={trendSpec.min} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                         {trendSpec.ucl != null && <ReferenceLine y={trendSpec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
                         {trendSpec.lcl != null && <ReferenceLine y={trendSpec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-                        {trendSpec.cl  != null && <ReferenceLine y={trendSpec.cl}  stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.6} />}
+                        {trendSpec.cl != null && <ReferenceLine y={trendSpec.cl} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />}
                         <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={tChartData.length < 200} />
                         <Line type="monotone" dataKey="temp" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
                           dot={(p: { cx?: number; cy?: number; payload?: OvenDotPayload }) => (
@@ -722,9 +726,9 @@ export default function OvenPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, flexWrap: 'wrap' }}>
                         <span className={tableStyles.summaryTotal}>{tRecords.length} records</span>
                         <span className={tableStyles.summarySep} />
-                        {tCountOk   > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: '#059669' }} />{tCountOk} OK</span>}
+                        {tCountOk > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: '#059669' }} />{tCountOk} OK</span>}
                         {tCountWarn > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryWarn}`}><span className={tableStyles.summaryDot} style={{ background: '#d97706' }} />{tCountWarn} Warn</span>}
-                        {tCountOoc  > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: '#dc2626' }} />{tCountOoc} OOC</span>}
+                        {tCountOoc > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: '#dc2626' }} />{tCountOoc} OOC</span>}
                       </div>
                       {isAdmin && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -835,9 +839,9 @@ export default function OvenPage() {
                 <label className={filterStyles.filterLabel}>Shift</label>
                 <FilterSelect value={dShift} options={[
                   { value: 'ALL', label: 'All Shifts' },
-                  { value: 'A',   label: 'Shift A  (07:00 – 14:59)' },
-                  { value: 'B',   label: 'Shift B  (15:00 – 22:59)' },
-                  { value: 'C',   label: 'Shift C  (23:00 – 06:59)' },
+                  { value: 'A', label: 'Shift A  (07:00 – 14:59)' },
+                  { value: 'B', label: 'Shift B  (15:00 – 22:59)' },
+                  { value: 'C', label: 'Shift C  (23:00 – 06:59)' },
                 ]} onChange={v => setDShift(v as DailyShift | 'ALL')} />
               </div>
             </div>
@@ -865,12 +869,12 @@ export default function OvenPage() {
                 </div>
                 <div className={specStyles.specLimitsTable}>
                   {[
-                    { label: 'USL',  value: dailySpec.max,                          color: '#be123c' },
-                    { label: 'UCL',  value: dailySpec.ucl,                          color: '#b45309' },
-                    { label: 'CL',   value: dailySpec.cl,                           color: '#059669' },
-                    { label: 'LCL',  value: dailySpec.lcl,                          color: '#b45309' },
-                    { label: 'LSL',  value: dailySpec.min,                          color: '#be123c' },
-                    { label: 'Avg',  value: dRecords.length > 0 ? dAvg : null,      color: 'var(--accent-600)' },
+                    { label: 'USL', value: dailySpec.max, color: '#be123c' },
+                    { label: 'UCL', value: dailySpec.ucl, color: '#b45309' },
+                    { label: 'CL', value: dailySpec.cl, color: '#059669' },
+                    { label: 'LCL', value: dailySpec.lcl, color: '#b45309' },
+                    { label: 'LSL', value: dailySpec.min, color: '#be123c' },
+                    { label: 'Avg', value: dRecords.length > 0 ? dAvg : null, color: 'var(--accent-600)' },
                   ].map(c => (
                     <div key={c.label} className={specStyles.specCell}>
                       <span className={specStyles.specCellLabel}>{c.label}</span>
@@ -919,9 +923,9 @@ export default function OvenPage() {
                       ))}
                       <div style={{ width: 1, height: 12, background: 'var(--border-subtle)', margin: '0 4px' }} />
                       {[
-                        { color: colors.error,   label: `USL ${dailySpec.max} / LSL ${dailySpec.min} ${dailySpec.unit}`, dash: true },
+                        { color: colors.error, label: `USL ${dailySpec.max} / LSL ${dailySpec.min} ${dailySpec.unit}`, dash: true },
                         { color: colors.warning, label: `UCL ${dailySpec.ucl} / LCL ${dailySpec.lcl} ${dailySpec.unit}`, dash: true },
-                        { color: colors.cl,      label: `CL ${dailySpec.cl} ${dailySpec.unit}`, dash: false },
+                        { color: colors.cl, label: `CL ${dailySpec.cl} ${dailySpec.unit}`, dash: false },
                       ].map((item, i) => (
                         <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                           <span style={{ display: 'inline-block', width: 18, height: 0, borderTop: `2px ${item.dash ? 'dashed' : 'solid'} ${item.color}`, opacity: 0.9 }} />
@@ -952,13 +956,20 @@ export default function OvenPage() {
                               <th className={`${tableStyles.th} ${tableStyles.thNum}`} style={{ width: 120 }}>Temp (°C)</th>
                               <th className={tableStyles.th} style={{ width: 90 }}>Judge</th>
                               <th className={tableStyles.th} style={{ width: 110 }}>MC No</th>
+                              {isAdmin && <th className={tableStyles.th} style={{ width: 190 }}>Actions</th>}
+
                             </tr>
                           </thead>
                           <tbody>
                             {dRecords.map((r, i) => {
                               const shiftColor: Record<string, string> = { A: '#2563eb', B: '#7c3aed', C: '#0891b2' }
                               return (
-                                <tr key={r.id} className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ''} ${r.judge === 'NG' ? tableStyles.rowOoc : ''}`}>
+                                <tr
+                                  key={r.id}
+                                  className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ''} ${r.judge === 'NG' ? tableStyles.rowOoc : ''}`}
+                                  onClick={() => setConfirmDelDailyId(null)}
+                                  onDoubleClick={() => isAdmin && setEditDailyRecord(r)}
+                                >
                                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(r.date)}</td>
                                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(r.time)}</td>
                                   <td className={tableStyles.td}><span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', fontWeight: 700, color: shiftColor[r.shift] }}>{r.shift}</span></td>
@@ -969,6 +980,27 @@ export default function OvenPage() {
                                     </span>
                                   </td>
                                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{r.mcNo}</td>
+                                  {isAdmin && (
+                                    <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={e => e.stopPropagation()}>
+                                      <span className={tableStyles.tdActionsInner}>
+                                        <button className={tableStyles.editBtn} onClick={() => setEditDailyRecord(r)} type="button">Edit</button>
+                                        <button
+                                          className={`${tableStyles.deleteBtn} ${confirmDelDailyId === r.id ? tableStyles.deleteBtnConfirm : ''}`}
+                                          onClick={() => {
+                                            if (confirmDelDailyId !== r.id) { setConfirmDelDailyId(r.id); return }
+                                            setDRecords(prev => prev.filter(x => x.id !== r.id))
+                                            setConfirmDelDailyId(null)
+                                          }}
+                                          type="button"
+                                        >
+                                          {confirmDelDailyId === r.id ? 'Confirm' : 'Delete'}
+                                        </button>
+                                        {confirmDelDailyId === r.id && (
+                                          <button className={tableStyles.cancelBtn} onClick={() => setConfirmDelDailyId(null)} type="button">Cancel</button>
+                                        )}
+                                      </span>
+                                    </td>
+                                  )}
                                 </tr>
                               )
                             })}
@@ -990,11 +1022,11 @@ export default function OvenPage() {
                           <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 9, dy: 8, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} interval={dTickInterval} height={40} />
                           <YAxis domain={dDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={56} />
                           <Tooltip content={<DailyTooltip />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
-                          <ReferenceLine y={dailySpec.max} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-                          <ReferenceLine y={dailySpec.min} stroke={colors.error}   strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                          <ReferenceLine y={dailySpec.max} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+                          <ReferenceLine y={dailySpec.min} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                           {dailySpec.ucl != null && <ReferenceLine y={dailySpec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
                           {dailySpec.lcl != null && <ReferenceLine y={dailySpec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-                          {dailySpec.cl  != null && <ReferenceLine y={dailySpec.cl}  stroke={colors.cl}      strokeWidth={1.5}     strokeOpacity={0.6} />}
+                          {dailySpec.cl != null && <ReferenceLine y={dailySpec.cl} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />}
                           <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenDailyGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={false} />
                           <Line type="monotone" dataKey="temp" stroke={colors.accent} strokeWidth={1.5} strokeOpacity={0.9}
                             dot={(p: { cx?: number; cy?: number; payload?: DailyDotPayload }) => (
@@ -1002,7 +1034,7 @@ export default function OvenPage() {
                                 judge={(p.payload?.judge ?? 'OK') as 'OK' | 'NG'}
                                 shift={p.payload?.shift ?? 'A'}
                                 isAdmin={isAdmin}
-                                onClick={() => {}}
+                                onClick={() => { const rec = dRecords.find(r => r.id === p.payload?.id); if (rec) setEditDailyRecord(rec) }}
                               />
                             )}
                             activeDot={false} isAnimationActive={false}
@@ -1021,6 +1053,33 @@ export default function OvenPage() {
         </>)}
 
       </main>
+      {editDailyRecord && (
+        <TempEditModal
+          record={{
+            id: editDailyRecord.id,
+            date: editDailyRecord.date,
+            time: editDailyRecord.time,
+            temp: editDailyRecord.temp,
+            judgement: editDailyRecord.judge,  // map judge → judgement
+            shift: editDailyRecord.shift,  // shift มีอยู่แล้วใน TempRecord
+          }}
+          spec={dailySpec}
+          process="Oven"
+          onClose={() => setEditDailyRecord(null)}
+          onSaved={updated => {
+            setDRecords(prev => prev.map(r =>
+              r.id === updated.id
+                ? { ...r, temp: updated.temp, judge: updated.judgement }  // map judgement → judge
+                : r
+            ))
+            setEditDailyRecord(null)
+          }}
+          onDelete={id => {
+            setDRecords(prev => prev.filter(r => r.id !== id))
+            setEditDailyRecord(null)
+          }}
+        />
+      )}
 
       {showSettings && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)' }}>
@@ -1029,12 +1088,16 @@ export default function OvenPage() {
       )}
 
       {editRecord && (
-        <TempEditModal record={editRecord} spec={trendSpec}
+        <TempEditModal
+          record={editRecord}
+          spec={trendSpec}
+          process="Oven"          // ← เพิ่ม
           onClose={() => setEditRecord(null)}
           onSaved={handleSaved}
           onDelete={id => { setTRecords(prev => prev.filter(r => r.id !== id)); setEditRecord(null) }}
         />
       )}
+
     </div>
   )
 }

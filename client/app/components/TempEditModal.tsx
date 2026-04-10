@@ -5,14 +5,16 @@
 // WHY: ย้ายจาก offline/temperature/ มาที่ components/ เพราะถูกใช้โดยทั้ง OvenPage และ RefrigeratorPage
 
 import { useEffect, useState } from 'react'
-import type { TempRecord, TempSpec, TempStatus } from '@/app/lib/offlineTypes'
+import type { OfflineProcess, TempRecord, TempSpec, TempStatus } from '@/app/lib/offlineTypes'
 import { getTempStatus } from '@/app/lib/offlineTypes'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from '@/app/components/styles/EditModal.module.css'
+import { deleteOfflineRow, updateOfflineRow } from '../lib/api'
 
 export interface TempEditModalProps {
   record: TempRecord
   spec: TempSpec
+  process: OfflineProcess   // ← เพิ่ม
   onClose: () => void
   onSaved: (updated: TempRecord) => void
   onDelete: (id: number) => void
@@ -25,7 +27,7 @@ const STATUS_COLOR: Record<TempStatus, string> = {
 }
 
 export default function TempEditModal({
-  record, spec, onClose, onSaved, onDelete,
+  record, spec, process: offlineProcess, onClose, onSaved, onDelete,
 }: TempEditModalProps) {
   const [tempVal, setTempVal] = useState(String(record.temp))
   const [saving, setSaving] = useState(false)
@@ -54,35 +56,27 @@ export default function TempEditModal({
     if (!isValid) return
     setSaving(true); setError(null)
     try {
-      // TODO: replace with real API call when backend is ready
-      // await fetch(`${config.apiServer}/api/offline/temperature/${record.id}`, { method: 'PUT', ... })
-      await new Promise(res => setTimeout(res, 300))
-      const updated: TempRecord = {
-        ...record,
-        temp: parsed,
-        judgement: parsed >= spec.min && parsed <= spec.max ? 'OK' : 'NG',
-      }
-      onSaved(updated)
+      await updateOfflineRow(record.id, {
+        process: offlineProcess,
+        avg: parsed,
+      })
+      onSaved({ ...record, temp: parsed, judgement: parsed >= spec.min && parsed <= spec.max ? 'OK' : 'NG' })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
-    } finally {
-      setSaving(false)
-    }
+    } finally { setSaving(false) }
   }
-
+  
   const handleDelete = async () => {
     if (!confirmDel) { setConfirmDel(true); return }
     setDeleting(true); setError(null)
     try {
-      // TODO: replace with real API call when backend is ready
-      await new Promise(res => setTimeout(res, 300))
+      await deleteOfflineRow(record.id)
       onDelete(record.id)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Delete failed')
       setDeleting(false)
     }
   }
-
   return (
     <div className={styles.modalBackdrop} onClick={onClose}>
       <div

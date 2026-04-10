@@ -26,8 +26,8 @@ export function useOfflineSpec(process: OfflineProcess) {
     setSpecs(data)
   })
   .catch(e => {
-    console.error('fetchOfflineSpecs error:', e)  // ← เพิ่ม
     if (e.name !== 'AbortError') {
+      console.error('fetchOfflineSpecs error:', e)
       setError(e.message)
     }
   })

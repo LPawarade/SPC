@@ -379,29 +379,39 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
   if (!recordId)
     return res.status(400).json({ success: false, message: 'Invalid record ID' })
 
-  const { avg } = req.body
-  if (avg === undefined)
-    return res.status(400).json({ success: false, message: 'avg required' })
+  const { process, head, x1, x2, x3, x4, x5, avg, value } = req.body
+
+  if (!process || !DATA_PROCESSES.includes(process))
+    return res.status(400).json({
+      success: false,
+      message: `process required and must be one of: ${DATA_PROCESSES.join(', ')}`,
+    })
+
+  // อย่างน้อยต้องมีค่าใดค่าหนึ่ง
+  if (avg === undefined && value === undefined && x1 === undefined)
+    return res.status(400).json({ success: false, message: 'At least one of avg, value, x1-x5 required' })
 
   try {
-    logAudit(req, 'PUT_OFFLINE_DATA', `id: ${recordId}, avg: ${avg}`)
+    logAudit(req, 'PUT_OFFLINE_DATA', `id: ${recordId}, process: ${process}`)
 
     const result = await qcPool.request()
-      .input('ID', sql.Int, recordId)
-      .input('Avg', sql.Decimal(10, 4), Number(avg))
+      .input('ID',      sql.Int,           recordId)
+      .input('Process', sql.NVarChar(50),  process)
+      .input('Head',    sql.NVarChar(50),  head  ?? null)
+      .input('X1',      sql.Decimal(7, 4), x1    != null ? Number(x1)    : null)
+      .input('X2',      sql.Decimal(7, 4), x2    != null ? Number(x2)    : null)
+      .input('X3',      sql.Decimal(7, 4), x3    != null ? Number(x3)    : null)
+      .input('X4',      sql.Decimal(7, 4), x4    != null ? Number(x4)    : null)
+      .input('X5',      sql.Decimal(7, 4), x5    != null ? Number(x5)    : null)
+      .input('Avg',     sql.Decimal(7, 4), avg   != null ? Number(avg)   : null)
+      .input('Value',   sql.Decimal(7, 4), value != null ? Number(value) : null)
       .execute('dbo.sp_SPC_Offline_Data_F_Update')
 
-    if (result.recordset?.length === 0)
+    if (!result.recordset?.length)
       return res.status(404).json({ success: false, message: 'Record not found' })
 
-    const row = result.recordset?.[0] ?? null
-    res.json({ success: true, data: row })
+    res.json({ success: true, data: result.recordset[0] })
   } catch (err) {
-    if (err?.message?.includes('sp_SPC_Offline_Data_F_Update'))
-      return res.status(501).json({
-        success: false,
-        message: 'sp_SPC_Offline_Data_F_Update not found — SP ยังไม่ได้สร้าง',
-      })
     handleServerError(res, err, `PUT /offline/data/${recordId}`)
   }
 })
@@ -421,11 +431,6 @@ router.delete('/data/:id', requireAdmin, async (req, res) => {
 
     res.json({ success: true, message: 'Deleted successfully' })
   } catch (err) {
-    if (err?.message?.includes('sp_SPC_Offline_Data_F_Delete'))
-      return res.status(501).json({
-        success: false,
-        message: 'sp_SPC_Offline_Data_F_Delete not found — SP ยังไม่ได้สร้าง',
-      })
     handleServerError(res, err, `DELETE /offline/data/${recordId}`)
   }
 })

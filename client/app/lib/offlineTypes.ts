@@ -52,7 +52,7 @@ export type TempStatus = 'ok' | 'warn' | 'ooc'
 export type TempJudgement = 'OK' | 'NG'
 
 export interface TempSpec {
-  process: string
+  process: OfflineProcess
   machineNo: string
   model: string
   max: number

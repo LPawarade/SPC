@@ -4,7 +4,7 @@
 
 import config from '@/config'
 import { TypeOption, ModelOption, ProcessOption, ParameterOption, MachineOption, InlineSpec, RawDataPoint } from './inlineTypes'
-import { OfflineDataRow } from './offlineTypes'
+import { OfflineDataRow, OfflineProcess } from './offlineTypes'
 
 const BASE_URL = config.apiServer
 
@@ -42,6 +42,8 @@ export const ENDPOINTS = {
   },
   offline: {
     data: (params: Record<string, string>) => `/api/offline/data?${new URLSearchParams(params).toString()}`,
+    dataById: (id: number) => `/api/offline/data/${id}`,
+    dataRoot: '/api/offline/data',
     specs: (process: string) => `/api/offline/specs?process=${encodeURIComponent(process)}`,
   },
 } as const
@@ -270,5 +272,44 @@ export async function fetchOfflineSpecs(
     { credentials: 'include' },
     signal
   )
+  return res.data
+}
+
+// ============================================================
+// OFFLINE CRUD (Admin Only)
+// ============================================================
+
+export interface OfflineUpsertPayload {
+  process: OfflineProcess
+  head?: string
+  x1?: number; x2?: number; x3?: number; x4?: number; x5?: number
+  avg?: number
+  value?: number
+}
+
+export async function updateOfflineRow(id: number, values: OfflineUpsertPayload): Promise<OfflineDataRow> {
+  const res = await apiFetch<{ data: OfflineDataRow }>(ENDPOINTS.offline.dataById(id), {
+    method: 'PUT',
+    body: JSON.stringify(values),
+  })
+  return res.data
+}
+
+export async function deleteOfflineRow(id: number): Promise<void> {
+  await apiFetch<unknown>(ENDPOINTS.offline.dataById(id), { method: 'DELETE' })
+}
+
+// INSERT เผื่อไว้ในอนาคต (เหมือน insertInlineRow)
+export interface OfflineInsertPayload extends OfflineUpsertPayload {
+  specId: number
+  dateTime: string
+  shift?: string
+}
+
+export async function insertOfflineRow(payload: OfflineInsertPayload): Promise<OfflineDataRow> {
+  const res = await apiFetch<{ data: OfflineDataRow }>(ENDPOINTS.offline.dataRoot, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
   return res.data
 }

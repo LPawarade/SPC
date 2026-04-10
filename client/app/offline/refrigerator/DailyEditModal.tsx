@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import type { RefrigDailyRecord, RefrigDailySpec } from '@/app/lib/offlineTypes'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles       from '@/app/components/styles/EditModal.module.css'
+import { deleteOfflineRow, updateOfflineRow } from '@/app/lib/api'
 
 export interface DailyEditModalProps {
   record:   RefrigDailyRecord
@@ -67,25 +68,21 @@ export default function DailyEditModal({
     if (!isValid) return
     setSaving(true); setError(null)
     try {
-      // TODO: replace with real API call when backend is ready
-      await new Promise(res => setTimeout(res, 300))
-      const updated: RefrigDailyRecord = {
-        ...record,
-        temp:  parsed,
-        judge: getJudge(parsed, spec),
-      }
-      onSaved(updated)
+      await updateOfflineRow(record.id, {
+        process: 'Frige',
+        avg: parsed,
+      })
+      onSaved({ ...record, temp: parsed, judge: getJudge(parsed, spec) })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
     } finally { setSaving(false) }
   }
-
+  
   const handleDelete = async () => {
     if (!confirmDel) { setConfirmDel(true); return }
     setDeleting(true); setError(null)
     try {
-      // TODO: replace with real API call when backend is ready
-      await new Promise(res => setTimeout(res, 300))
+      await deleteOfflineRow(record.id)
       onDelete(record.id)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Delete failed')

@@ -7,10 +7,12 @@ import { useEffect, useState } from 'react'
 import type { WeightRecord, WeightSpec } from '@/app/lib/offlineTypes'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from '@/app/components/styles/EditModal.module.css'
+import { deleteOfflineRow, updateOfflineRow } from '@/app/lib/api'
 
 export interface WeightEditModalProps {
   record: WeightRecord
   spec: WeightSpec
+  process: 'Adh' | 'Oil'   
   onClose: () => void
   onSaved: (updated: WeightRecord) => void
   onDelete: (id: number) => void
@@ -34,7 +36,7 @@ const STATUS_COLOR: Record<ValueStatus, string> = {
   ooc: '#dc2626',
 }
 
-export default function WeightEditModal({ record, spec, onClose, onSaved, onDelete }: WeightEditModalProps) {
+export default function WeightEditModal({ record, spec, process: offlineProcess, onClose, onSaved, onDelete }: WeightEditModalProps) {
   const [valStr, setValStr] = useState(String(record.value))
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -61,22 +63,21 @@ export default function WeightEditModal({ record, spec, onClose, onSaved, onDele
     if (!isValid) return
     setSaving(true); setError(null)
     try {
-      await new Promise(res => setTimeout(res, 300))
-      onSaved({
-        ...record,
-        value: parsed,
-        judgement: parsed >= spec.drawingMin && parsed <= spec.drawingMax ? 'OK' : 'NG',
+      await updateOfflineRow(record.id, {
+        process: offlineProcess,
+        avg: parsed,    // SP รับ @Avg สำหรับ Weight
       })
+      onSaved({ ...record, value: parsed, judgement: parsed >= spec.drawingMin && parsed <= spec.drawingMax ? 'OK' : 'NG' })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
     } finally { setSaving(false) }
   }
-
+  
   const handleDelete = async () => {
     if (!confirmDel) { setConfirmDel(true); return }
     setDeleting(true); setError(null)
     try {
-      await new Promise(res => setTimeout(res, 300))
+      await deleteOfflineRow(record.id)
       onDelete(record.id)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Delete failed')

@@ -21,6 +21,7 @@ import {
   type TempRecord, type TempSpec, type TempStatus, type TempJudgement,
   type DailyShift, type RefrigDailyRecord, type RefrigDailySpec,
   getAvgTemp,
+  OfflineProcess,
 } from '@/app/lib/offlineTypes'
 import { useChartColors } from '@/app/lib/inlineHelpers'
 import layoutStyles from '../styles/layout.module.css'
@@ -167,6 +168,7 @@ export default function RefrigeratorPage() {
   const [inserting, setInserting] = useState(false)
   const [insertError, setInsertError] = useState<string | null>(null)
   const [confirmDelId, setConfirmDelId] = useState<number | null>(null)
+  const [confirmDelDailyId, setConfirmDelDailyId] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [showDailyTable, setShowDailyTable] = useState(false)
   const [editDailyRecord, setEditDailyRecord] = useState<RefrigDailyRecord | null>(null)
@@ -199,7 +201,7 @@ export default function RefrigeratorPage() {
   const trendSpec = useMemo((): TempSpec => {
     const found = findSpec(tMachineNo)
     return {
-      process: found?.ProcessName ?? 'Frige',
+      process: (found?.ProcessName ?? 'Frige') as OfflineProcess,
       machineNo: tMachineNo ?? '',
       model: found?.ModelCoreName ?? '',
       max: found?.MaxVal ?? 0,
@@ -214,7 +216,7 @@ export default function RefrigeratorPage() {
   const dailySpec = useMemo((): TempSpec => {
     const found = findSpec(dMachineNo)
     return {
-      process: found?.ProcessName ?? 'Frige',
+      process: (found?.ProcessName ?? 'Frige') as OfflineProcess,
       machineNo: dMachineNo ?? '',
       model: found?.ModelCoreName ?? '',
       max: found?.MaxVal ?? 0,
@@ -337,17 +339,17 @@ export default function RefrigeratorPage() {
 
   const handleDailyApply = useCallback(async () => {
     if (!dDate || !dMachineNo) return
-  
+
     abortRef.current?.abort()
     const ctrl = new AbortController()
     abortRef.current = ctrl
-  
+
     setDLoading(true)
     setRealError(null)
     try {
       const found = findSpec(dMachineNo)
       if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
-  
+
       const rows = await fetchData(
         {
           process: 'Frige',
@@ -360,7 +362,7 @@ export default function RefrigeratorPage() {
         },
         ctrl.signal
       )
-  
+
       const mapped: RefrigDailyRecord[] = rows
         .filter(row => row.avg !== null)
         .map((row, index) => {
@@ -379,7 +381,7 @@ export default function RefrigeratorPage() {
           }
         })
         .sort((a, b) => a.time.localeCompare(b.time))
-  
+
       setDRecords(mapped)
       setDApplied(true)
     } catch (e) {
@@ -944,13 +946,19 @@ export default function RefrigeratorPage() {
                               <th className={`${tableStyles.th} ${tableStyles.thNum}`} style={{ width: 120 }}>Temp (°C)</th>
                               <th className={tableStyles.th} style={{ width: 90 }}>Judge</th>
                               <th className={tableStyles.th} style={{ width: 110 }}>MC No</th>
+                              {isAdmin && <th className={tableStyles.th} style={{ width: 190 }}>Actions</th>}
                             </tr>
                           </thead>
                           <tbody>
                             {dRecords.map((r, i) => {
                               const shiftColor: Record<string, string> = { A: '#2563eb', B: '#7c3aed', C: '#0891b2' }
                               return (
-                                <tr key={r.id} className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ''} ${r.judge === 'NG' ? tableStyles.rowOoc : ''}`}>
+                                <tr
+                                key={r.id}
+                                className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ''} ${r.judge === 'NG' ? tableStyles.rowOoc : ''}`}
+                                onClick={() => setConfirmDelDailyId(null)}
+                                onDoubleClick={() => isAdmin && setEditDailyRecord(r)}
+                              >
                                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(r.date)}</td>
                                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(r.time)}</td>
                                   <td className={tableStyles.td}><span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', fontWeight: 700, color: shiftColor[r.shift] }}>{r.shift}</span></td>
@@ -961,6 +969,27 @@ export default function RefrigeratorPage() {
                                     </span>
                                   </td>
                                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{r.mcNo}</td>
+                                  {isAdmin && (
+  <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={e => e.stopPropagation()}>
+    <span className={tableStyles.tdActionsInner}>
+      <button className={tableStyles.editBtn} onClick={() => setEditDailyRecord(r)} type="button">Edit</button>
+      <button
+        className={`${tableStyles.deleteBtn} ${confirmDelDailyId === r.id ? tableStyles.deleteBtnConfirm : ''}`}
+        onClick={() => {
+          if (confirmDelDailyId !== r.id) { setConfirmDelDailyId(r.id); return }
+          setDRecords(prev => prev.filter(x => x.id !== r.id))
+          setConfirmDelDailyId(null)
+        }}
+        type="button"
+      >
+        {confirmDelDailyId === r.id ? 'Confirm' : 'Delete'}
+      </button>
+      {confirmDelDailyId === r.id && (
+        <button className={tableStyles.cancelBtn} onClick={() => setConfirmDelDailyId(null)} type="button">Cancel</button>
+      )}
+    </span>
+  </td>
+)}
                                 </tr>
                               )
                             })}
@@ -1018,8 +1047,14 @@ export default function RefrigeratorPage() {
       </main>
 
       {editRecord && (
-        <TempEditModal record={editRecord} spec={trendSpec} onClose={() => setEditRecord(null)} onSaved={handleSaved}
-          onDelete={(id: number) => { setTRecords(prev => prev.filter(r => r.id !== id)); setEditRecord(null) }} />
+        <TempEditModal
+          record={editRecord}
+          spec={trendSpec}
+          process="Frige"         // ← เพิ่ม
+          onClose={() => setEditRecord(null)}
+          onSaved={handleSaved}
+          onDelete={(id: number) => { setTRecords(prev => prev.filter(r => r.id !== id)); setEditRecord(null) }}
+        />
       )}
 
       {showSettings && (
@@ -1027,9 +1062,19 @@ export default function RefrigeratorPage() {
           <SettingOfflinePage process="Frige" onBack={handleSettingsBack} />
         </div>
       )}
-
       {editDailyRecord && (
-        <DailyEditModal record={editDailyRecord} spec={dailySpec as any} onClose={() => setEditDailyRecord(null)}
+        <DailyEditModal
+          record={editDailyRecord}
+          spec={{
+            machineNo: dailySpec.machineNo,
+            specMax: dailySpec.max,
+            specMin: dailySpec.min,
+            upperControl: dailySpec.ucl ?? dailySpec.max,
+            control: dailySpec.cl ?? (dailySpec.max + dailySpec.min) / 2,
+            lowerControl: dailySpec.lcl ?? dailySpec.min,
+            unit: dailySpec.unit,
+          }}
+          onClose={() => setEditDailyRecord(null)}
           onSaved={updated => { setDRecords(prev => prev.map(r => r.id === updated.id ? updated : r)); setEditDailyRecord(null) }}
           onDelete={id => { setDRecords(prev => prev.filter(r => r.id !== id)); setEditDailyRecord(null) }}
         />
