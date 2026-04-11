@@ -37,6 +37,8 @@ import DailyEditModal from '../refrigerator/DailyEditModal'
 import SettingOfflinePage from '@/app/components/SettingOfflinePage'
 import { useOfflineSpec } from '@/app/lib/useOfflineSpec'
 import { useOfflineData } from '@/app/lib/useOfflineData'
+import { insertOfflineRow } from '@/app/lib/api'
+
 // STEP 1: import shared utilities แทน local duplicates
 import {
   fmtDate, fmtTime, formatMonthDisplay, getLast12Months,
@@ -149,7 +151,26 @@ function DailyTooltip({ active, payload }: { active?: boolean; payload?: Array<{
   )
 }
 
-// ══════════════════════════════════════════════════════════════════════════
+const SHIFT_SCHEDULE = [
+  { label: 'A', startH: 7, startM: 0, endH: 15, endM: 9 },
+  { label: 'B', startH: 15, startM: 10, endH: 22, endM: 59 },
+  { label: 'C', startH: 23, startM: 0, endH: 6, endM: 59 },
+]
+function deriveShift(timeStr: string): string {
+  const [hStr, mStr] = timeStr.split(':')
+  const h = parseInt(hStr ?? '0', 10)
+  const m = parseInt(mStr ?? '0', 10)
+  if (isNaN(h) || isNaN(m)) return '—'
+  const t = h * 60 + m
+  for (const s of SHIFT_SCHEDULE) {
+    const start = s.startH * 60 + s.startM
+    const end = s.endH * 60 + s.endM
+    if (start <= end) { if (t >= start && t <= end) return s.label }
+    else { if (t >= start || t <= end) return s.label }
+  }
+  return '—'
+}
+
 export default function RefrigeratorPage() {
   const router = useRouter()
   const { theme } = useTheme()
@@ -253,7 +274,8 @@ export default function RefrigeratorPage() {
   const showDailySkeleton = dLoading || !dApplied
 
   const draftTempParsed = parseFloat(draft.temp)
-  const draftValid = Boolean(draft.date) && Boolean(draft.time) && Number.isFinite(draftTempParsed)
+  const derivedShift = useMemo(() => deriveShift(draft.time), [draft.time])   // ← ขึ้นมาก่อน
+  const draftValid = Boolean(draft.date) && Boolean(draft.time) && Number.isFinite(draftTempParsed) && derivedShift !== '—'
   const draftStatus = Number.isFinite(draftTempParsed) ? getTempStatus(draftTempParsed, trendSpec) : null
 
   // ── Auto-apply ref ────────────────────────────────────────────────────
@@ -462,20 +484,29 @@ export default function RefrigeratorPage() {
 
   const handleInsert = useCallback(async () => {
     if (!draftValid) return
-    setInserting(true); setInsertError(null)
+    setInserting(true)
+    setInsertError(null)
     try {
-      await new Promise(r => setTimeout(r, 300))
-      const newId = Math.max(0, ...tRecords.map(r => r.id)) + 1
-      const newRec: TempRecord = {
-        id: newId, date: draft.date, time: draft.time + ':00', temp: draftTempParsed,
-        judgement: draftTempParsed >= trendSpec.min && draftTempParsed <= trendSpec.max ? 'OK' : 'NG',
-      }
-      setTRecords(prev => [...prev, newRec].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)))
-      setDraft(EMPTY_DRAFT); setShowInsert(false)
+      const found = findSpec(tMachineNo)
+      if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
+
+      await insertOfflineRow({
+        process: 'Frige',
+        specId: found.SpecOfflineID,
+        dateTime: `${draft.date}T${draft.time}:00`,
+        shift: derivedShift,
+        avg: draftTempParsed,
+      })
+
+      setDraft(EMPTY_DRAFT)
+      setShowInsert(false)
+      await handleTrendApply()
     } catch (e) {
       setInsertError(e instanceof Error ? e.message : 'Insert failed')
-    } finally { setInserting(false) }
-  }, [draftValid, draft, draftTempParsed, tRecords, trendSpec])
+    } finally {
+      setInserting(false)
+    }
+  }, [draftValid, draft, draftTempParsed, derivedShift, findSpec, tMachineNo, handleTrendApply])
 
   const handleDotClick = useCallback((id: number) => {
     if (!isAdmin || isReal) return
@@ -858,23 +889,63 @@ export default function RefrigeratorPage() {
                           {insertError && <span className={tableStyles.insertPanelError}>{insertError}</span>}
                         </div>
                         <div className={tableStyles.insertPanelFields}>
-                          <div className={tableStyles.insertField} style={{ width: 148, flex: 'none' }}><label className={tableStyles.insertLabel}>Date</label><DateInput value={draft.date} onChange={v => setDraft(p => ({ ...p, date: v }))} /></div>
-                          <div className={tableStyles.insertField} style={{ width: 112, flex: 'none' }}><label className={tableStyles.insertLabel}>Time</label><TimeInput value={draft.time} onChange={v => setDraft(p => ({ ...p, time: v }))} /></div>
+                          <div className={tableStyles.insertField} style={{ width: 148, flex: 'none' }}>
+                            <label className={tableStyles.insertLabel}>Date</label>
+                            <DateInput value={draft.date} onChange={v => setDraft(p => ({ ...p, date: v }))} />
+                          </div>
+                          <div className={tableStyles.insertField} style={{ width: 112, flex: 'none' }}>
+                            <label className={tableStyles.insertLabel}>Time</label>
+                            <TimeInput value={draft.time} onChange={v => setDraft(p => ({ ...p, time: v }))} />
+                          </div>
+
+                          {/* ── เพิ่มใหม่: Shift auto-derived ── */}
+                          <div className={tableStyles.insertField} style={{ width: 56, flex: 'none' }}>
+                            <label className={tableStyles.insertLabel}>Shift</label>
+                            <div
+                              style={{
+                                height: 32, display: 'flex', alignItems: 'center',
+                                fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '0.875rem',
+                                color: derivedShift !== '—'
+                                  ? ({ A: '#0284c7', B: '#7c3aed', C: '#0f766e' }[derivedShift] ?? 'var(--text-700)')
+                                  : 'var(--text-300)',
+                              }}
+                              title="Auto-derived · A 07:00–15:09 · B 15:10–22:59 · C 23:00–06:59"
+                            >
+                              {derivedShift}
+                            </div>
+                          </div>
+
                           <div className={tableStyles.insertField} style={{ width: 120, flex: 'none' }}>
                             <label className={tableStyles.insertLabel}>Temp ({trendSpec.unit})</label>
-                            <input type="number" step="0.01" placeholder="0.00" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={draft.temp} onChange={e => setDraft(p => ({ ...p, temp: e.target.value }))} />
+                            <input type="number" step="0.01" placeholder="0.00"
+                              className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`}
+                              value={draft.temp} onChange={e => setDraft(p => ({ ...p, temp: e.target.value }))} />
                           </div>
                           <div className={tableStyles.insertField} style={{ width: 90, flex: 'none' }}>
                             <label className={tableStyles.insertLabel}>Status</label>
-                            <div className={tableStyles.insertPreview} style={{ color: draftStatus ? STATUS_COLOR[draftStatus] : 'var(--text-300)' }}>{draftStatus ? draftStatus.toUpperCase() : '—'}</div>
+                            <div className={tableStyles.insertPreview} style={{ color: draftStatus ? STATUS_COLOR[draftStatus] : 'var(--text-300)' }}>
+                              {draftStatus ? draftStatus.toUpperCase() : '—'}
+                            </div>
                           </div>
                           <div className={tableStyles.insertField} style={{ flex: '1 1 auto', minWidth: 120, justifyContent: 'flex-end' }}>
                             <label className={tableStyles.insertLabel}>&nbsp;</label>
                             <div style={{ display: 'flex', gap: 6 }}>
-                              <button className={tableStyles.clearInsertBtn} onClick={() => { setDraft(EMPTY_DRAFT); setInsertError(null) }} disabled={inserting} type="button">Clear</button>
-                              <button className={tableStyles.saveInsertBtn} onClick={handleInsert} disabled={inserting || !draftValid} type="button">{inserting ? 'Saving...' : 'Save'}</button>
+                              <button className={tableStyles.clearInsertBtn}
+                                onClick={() => { setDraft(EMPTY_DRAFT); setInsertError(null) }}
+                                disabled={inserting} type="button">Clear</button>
+                              <button className={tableStyles.saveInsertBtn}
+                                onClick={handleInsert}
+                                disabled={inserting || !draftValid}
+                                type="button">{inserting ? 'Saving…' : 'Save'}</button>
                             </div>
                           </div>
+                        </div>
+
+                        {/* ── เพิ่มใหม่: Shift legend ── */}
+                        <div style={{ display: 'flex', gap: 16, padding: '6px 0 0', fontSize: 10, fontFamily: 'var(--font-mono)' }}>
+                          <span style={{ color: '#0284c7' }}>● A 07:00–15:09</span>
+                          <span style={{ color: '#7c3aed' }}>● B 15:10–22:59</span>
+                          <span style={{ color: '#0f766e' }}>● C 23:00–06:59</span>
                         </div>
                       </div>
                     )}

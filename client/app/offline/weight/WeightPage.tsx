@@ -45,6 +45,7 @@ import config from '@/config'
 import SettingOfflinePage from '@/app/components/SettingOfflinePage'
 import { useOfflineSpec } from '@/app/lib/useOfflineSpec'
 import { useOfflineData } from '@/app/lib/useOfflineData'
+import { insertOfflineRow } from '@/app/lib/api'
 
 // ── Types ─────────────────────────────────────────────────────────────────
 type SPCStatus = 'ok' | 'warn' | 'ooc'
@@ -59,9 +60,9 @@ interface IChartPoint {
 
 interface InsertDraft {
   date: string; time: string; shift: WeightShift | ''
-  value: string; lot: string; smpl: string
+  value: string; lot: string
 }
-const EMPTY_DRAFT: InsertDraft = { date: '', time: '', shift: '', value: '', lot: '', smpl: '' }
+const EMPTY_DRAFT: InsertDraft = { date: '', time: '', shift: '', value: '', lot: '' }
 
 const SHIFT_COLOR: Record<WeightShift, string> = { A: '#0284c7', B: '#7c3aed', C: '#0f766e' }
 const STATUS_COLOR: Record<SPCStatus, string> = { ok: '#059669', warn: '#d97706', ooc: '#dc2626' }
@@ -262,12 +263,12 @@ export default function WeightPage() {
   // ── useMemo ───────────────────────────────────────────────────────────
   const spec = useMemo((): WeightSpec => {
     const found = findSpec(machineNo)
-  
+
     // WHY: Weight/Adh DB ไม่มี CL column → คำนวณจาก I_Max + I_Min แทน
     const computedCl = (found?.I_Max != null && found?.I_Min != null)
       ? (found.I_Max + found.I_Min) / 2
       : null
-  
+
     return {
       product: found?.ProcessName ?? 'Weight',
       parameter: found?.ProcessName ?? '',
@@ -317,7 +318,7 @@ export default function WeightPage() {
 
   const draftValueParsed = parseFloat(draft.value)
   const draftValid = Boolean(draft.date) && Boolean(draft.time) && Boolean(draft.shift)
-    && Number.isFinite(draftValueParsed) && Boolean(draft.lot.trim()) && Boolean(draft.smpl.trim())
+  && Number.isFinite(draftValueParsed) && Boolean(draft.lot.trim())
 
   // ── Auth ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -462,27 +463,33 @@ export default function WeightPage() {
     finally { setDeletingId(null) }
   }, [confirmDelId])
 
+  // แทน handleInsert เดิมทั้งหมด
   const handleInsert = useCallback(async () => {
     if (!draftValid) return
-    setInserting(true); setInsertError(null)
+    setInserting(true)
+    setInsertError(null)
     try {
-      await new Promise(res => setTimeout(res, 300))
-      const newId = Math.max(0, ...records.map(r => r.id)) + 1
-      const newRec: WeightRecord = {
-        id: newId, date: draft.date, shift: draft.shift as WeightShift,
-        time: draft.time + ':00', value: draftValueParsed, mr: 0,
-        lot: draft.lot.trim().toUpperCase(), smpl: draft.smpl.trim().toUpperCase(),
-        judgement: (draftValueParsed >= spec.drawingMin && draftValueParsed <= spec.drawingMax ? 'OK' : 'NG') as WeightJudgement,
-      }
-      setRecords(prev => {
-        const sorted = [...prev, newRec].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
-        return recalcMR(sorted)
-      })
-      setDraft(EMPTY_DRAFT); setShowInsert(false)
+      const found = findSpec(machineNo)
+      if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
+
+        await insertOfflineRow({
+          process: isOil ? 'Oil' : 'Adh',
+          specId: found.SpecOfflineID,
+          dateTime: `${draft.date}T${draft.time}:00`,
+          shift: draft.shift || undefined,
+          lotMO: draft.lot.trim().toUpperCase(),
+          avg: draftValueParsed,
+        })
+
+      setDraft(EMPTY_DRAFT)
+      setShowInsert(false)
+      await handleApply()
     } catch (e) {
       setInsertError(e instanceof Error ? e.message : 'Insert failed')
-    } finally { setInserting(false) }
-  }, [draftValid, draft, draftValueParsed, records, spec])
+    } finally {
+      setInserting(false)
+    }
+  }, [draftValid, draft, draftValueParsed, isOil, findSpec, machineNo, handleApply])
 
   const handleDotClick = useCallback((id: number) => {
     if (!isAdmin || isReal) return
@@ -548,14 +555,14 @@ export default function WeightPage() {
     // WHY: แบ่งเป็น 2 กลุ่ม — spec values ต้องแสดงเสมอ, data outliers กรองได้
     const specVals = [spec.drawingMax, spec.ucl, spec.cl, spec.lcl, spec.drawingMin]
       .filter((v): v is number => v !== null && v !== undefined)
-  
+
     const dataMax = chartData.length > 0 ? Math.max(...chartData.map(d => d.value)) : null
     const dataMin = chartData.length > 0 ? Math.min(...chartData.map(d => d.value)) : null
-  
+
     // data outliers — เพิ่มเฉพาะเมื่อเกิน spec และห่างจาก spec tick พอ
     const range = Math.abs(iDomain[1] - iDomain[0]) || 0.01
     const minGap = range * 0.10
-  
+
     const extraTicks: number[] = []
     if (dataMax !== null && dataMax > spec.drawingMax) {
       if (Math.abs(dataMax - spec.drawingMax) >= minGap) extraTicks.push(dataMax)
@@ -563,12 +570,12 @@ export default function WeightPage() {
     if (dataMin !== null && dataMin < spec.drawingMin) {
       if (Math.abs(dataMin - spec.drawingMin) >= minGap) extraTicks.push(dataMin)
     }
-  
+
     // spec ticks ไม่กรอง, extra ticks กรองเฉพาะที่ชนกับ spec
     const all = [...new Set([...specVals, ...extraTicks])].sort((a, b) => a - b)
     return all
   }, [spec, chartData, iDomain])
-  
+
   const mrDomain = useMemo((): [number, number] => {
     if (chartData.length === 0) return [0, spec.mrUcl * 1.2 || 0.01]
     return [0, Math.max(spec.mrUcl, ...chartData.map(d => d.mr)) * 1.2 || 0.01]
@@ -829,51 +836,73 @@ export default function WeightPage() {
                   <div className={tableStyles.scroll}>
                     <table className={tableStyles.table} style={{ tableLayout: 'fixed', width: 'max-content', minWidth: '100%' }}>
                       <colgroup>
-                        <col style={{ width: 100 }} /><col style={{ width: 52 }} /><col style={{ width: 80 }} />
-                        <col style={{ width: 85 }} /><col style={{ width: 120 }} /><col style={{ width: 70 }} />
-                        <col style={{ width: 100 }} />{isAdmin && <col style={{ width: 190 }} />}
+                        <col style={{ width: 150 }} />
+                        <col style={{ width: 52 }} />
+                        <col style={{ width: 130 }} />
+                        <col style={{ width: 100 }} />
+                        <col style={{ width: 100 }} />
+                        {isAdmin && <col style={{ width: 190 }} />}
                       </colgroup>
                       <thead>
                         <tr>
-                          <th className={tableStyles.th}>Date</th><th className={tableStyles.th}>Shift</th>
-                          <th className={tableStyles.th}>Time</th><th className={`${tableStyles.th} ${tableStyles.thNum}`}>MR</th>
-                          <th className={tableStyles.th}>Lot</th><th className={tableStyles.th}>smpl</th>
-                          <th className={tableStyles.th}>Judge</th>{isAdmin && <th className={tableStyles.th}>Actions</th>}
+                          <th className={tableStyles.th}>DateTime</th>
+                          <th className={tableStyles.th}>Shift</th>
+                          <th className={tableStyles.th}>Lot</th>
+                          <th className={`${tableStyles.th} ${tableStyles.thNum}`}>Value ({spec.unit})</th>
+                          <th className={tableStyles.th}>Judge</th>
+                          {isAdmin && <th className={tableStyles.th}>Actions</th>}
                         </tr>
                       </thead>
                       <tbody>
-                        {records.map((rec, i) => {
-                          const st = getIStatus(rec.value, spec)
-                          const isDeleting = deletingId === rec.id; const isConfirm = confirmDelId === rec.id
-                          const rowBg = rec.judgement === 'NG' ? tableStyles.rowOoc : st === 'warn' ? tableStyles.rowWarn : ''
-                          return (
-                            <tr key={rec.id} className={[tableStyles.row, i % 2 === 1 ? tableStyles.rowEven : '', rowBg].filter(Boolean).join(' ')} onClick={() => setConfirmDelId(null)} onDoubleClick={() => isAdmin && !isReal && setEditRecord(rec)}>
-                              {/* [MIGRATED] fmtDate / fmtTime จาก offlineUtils */}
-                              <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(rec.date)}</td>
-                              <td className={tableStyles.td} style={{ textAlign: 'center', fontWeight: 700, color: SHIFT_COLOR[rec.shift] }}>{rec.shift}</td>
-                              <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(rec.time)}</td>
-                              <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono}`} style={{ fontSize: '0.8rem', color: getMRStatus(rec.mr, spec) === 'ooc' ? '#dc2626' : 'var(--text-500)' }}>{rec.mr.toFixed(3)}</td>
-                              <td className={`${tableStyles.td} ${tableStyles.tdUpper} ${tableStyles.tdMono}`} style={{ fontSize: '0.8rem' }}>{rec.lot}</td>
-                              <td className={`${tableStyles.td} ${tableStyles.tdMono}`} style={{ fontSize: '0.8rem', color: 'var(--text-400)' }}>{rec.smpl}</td>
-                              <td className={tableStyles.td}>
-                                <span className={`${tableStyles.statusBadge} ${rec.judgement === 'OK' ? tableStyles.status_ok : tableStyles.status_ooc}`}>
-                                  <span className={tableStyles.statusDot} style={{ background: rec.judgement === 'OK' ? '#059669' : '#dc2626' }} />{rec.judgement}
-                                </span>
-                              </td>
-                              {isAdmin && (
-                                <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={e => e.stopPropagation()}>
-                                  <span className={tableStyles.tdActionsInner}>
-                                    <button className={tableStyles.editBtn} onClick={() => setEditRecord(rec)} type="button">Edit</button>
-                                    <button className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ''}`} onClick={() => handleDeleteRow(rec.id)} disabled={isDeleting} type="button">
-                                      {isDeleting ? '...' : isConfirm ? 'Confirm' : 'Delete'}
-                                    </button>
-                                    {isConfirm && <button className={tableStyles.cancelBtn} onClick={() => setConfirmDelId(null)} type="button">Cancel</button>}
-                                  </span>
-                                </td>
-                              )}
-                            </tr>
-                          )
-                        })}
+                      {records.map((rec, i) => {
+  const st = getIStatus(rec.value, spec)
+  const isDeleting = deletingId === rec.id
+  const isConfirm = confirmDelId === rec.id
+  const rowBg = rec.judgement === 'NG' ? tableStyles.rowOoc : st === 'warn' ? tableStyles.rowWarn : ''
+  return (
+    <tr
+      key={rec.id}
+      className={[tableStyles.row, i % 2 === 1 ? tableStyles.rowEven : '', rowBg].filter(Boolean).join(' ')}
+      onClick={() => setConfirmDelId(null)}
+      onDoubleClick={() => isAdmin && !isReal && setEditRecord(rec)}
+    >
+      <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>
+        {fmtDate(rec.date)} {fmtTime(rec.time)}
+      </td>
+      <td className={tableStyles.td} style={{ textAlign: 'center', fontWeight: 700, color: SHIFT_COLOR[rec.shift] }}>
+        {rec.shift}
+      </td>
+      <td className={`${tableStyles.td} ${tableStyles.tdUpper} ${tableStyles.tdMono}`} style={{ fontSize: '0.8rem' }}>
+        {rec.lot}
+      </td>
+      <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>
+        {rec.value.toFixed(3)}
+      </td>
+      <td className={tableStyles.td}>
+        <span className={`${tableStyles.statusBadge} ${rec.judgement === 'OK' ? tableStyles.status_ok : tableStyles.status_ooc}`}>
+          <span className={tableStyles.statusDot} style={{ background: rec.judgement === 'OK' ? '#059669' : '#dc2626' }} />
+          {rec.judgement}
+        </span>
+      </td>
+      {isAdmin && (
+        <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={e => e.stopPropagation()}>
+          <span className={tableStyles.tdActionsInner}>
+            <button className={tableStyles.editBtn} onClick={() => setEditRecord(rec)} type="button">Edit</button>
+            <button
+              className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ''}`}
+              onClick={() => handleDeleteRow(rec.id)}
+              disabled={isDeleting}
+              type="button"
+            >
+              {isDeleting ? '...' : isConfirm ? 'Confirm' : 'Delete'}
+            </button>
+            {isConfirm && <button className={tableStyles.cancelBtn} onClick={() => setConfirmDelId(null)} type="button">Cancel</button>}
+          </span>
+        </td>
+      )}
+    </tr>
+  )
+})}
                       </tbody>
                     </table>
                   </div>
@@ -884,34 +913,68 @@ export default function WeightPage() {
                         {insertError && <span className={tableStyles.insertPanelError}>{insertError}</span>}
                       </div>
                       <div className={tableStyles.insertPanelFields}>
-                        <div className={tableStyles.insertField} style={{ width: 148, flex: 'none' }}><label className={tableStyles.insertLabel}>Date</label><DateInput value={draft.date} onChange={v => setDraft(p => ({ ...p, date: v }))} /></div>
-                        <div className={tableStyles.insertField} style={{ width: 112, flex: 'none' }}><label className={tableStyles.insertLabel}>Time</label><TimeInput value={draft.time} onChange={v => setDraft(p => ({ ...p, time: v }))} /></div>
-                        <div className={tableStyles.insertField} style={{ width: 64, flex: 'none' }}>
-                          <label className={tableStyles.insertLabel}>Shift</label>
-                          <select className={tableStyles.insertInput} value={draft.shift} onChange={e => setDraft(p => ({ ...p, shift: e.target.value as WeightShift | '' }))} style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, color: draft.shift ? SHIFT_COLOR[draft.shift as WeightShift] : 'var(--text-400)' }}>
-                            <option value="">---</option><option value="A">A</option><option value="B">B</option><option value="C">C</option>
-                          </select>
-                        </div>
-                        <div className={tableStyles.insertField} style={{ width: 130, flex: 'none' }}><label className={tableStyles.insertLabel}>Lot</label><input type="text" className={`${tableStyles.insertInput} ${tableStyles.insertInputUpper}`} value={draft.lot} onChange={e => setDraft(p => ({ ...p, lot: e.target.value.toUpperCase() }))} placeholder="F2963TA001" /></div>
-                        <div className={tableStyles.insertField} style={{ width: 80, flex: 'none' }}><label className={tableStyles.insertLabel}>smpl</label><input type="text" className={`${tableStyles.insertInput} ${tableStyles.insertInputUpper}`} value={draft.smpl} onChange={e => setDraft(p => ({ ...p, smpl: e.target.value.toUpperCase() }))} placeholder="TJ293" /></div>
-                        <div className={tableStyles.insertField} style={{ width: 100, flex: 'none' }}>
-                          <label className={tableStyles.insertLabel}>Value ({spec.unit})</label>
-                          <input type="number" step="0.001" placeholder="0.000" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={draft.value} onChange={e => setDraft(p => ({ ...p, value: e.target.value }))} />
-                        </div>
-                        <div className={tableStyles.insertField} style={{ width: 80, flex: 'none' }}>
-                          <label className={tableStyles.insertLabel}>Status</label>
-                          <div className={tableStyles.insertPreview} style={{ color: Number.isFinite(draftValueParsed) ? STATUS_COLOR[getIStatus(draftValueParsed, spec)] : 'var(--text-300)' }}>
-                            {Number.isFinite(draftValueParsed) ? getIStatus(draftValueParsed, spec).toUpperCase() : '---'}
-                          </div>
-                        </div>
-                        <div className={tableStyles.insertField} style={{ flex: '1 1 auto', minWidth: 120, justifyContent: 'flex-end' }}>
-                          <label className={tableStyles.insertLabel}>&nbsp;</label>
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button className={tableStyles.clearInsertBtn} onClick={() => { setDraft(EMPTY_DRAFT); setInsertError(null) }} disabled={inserting} type="button">Clear</button>
-                            <button className={tableStyles.saveInsertBtn} onClick={handleInsert} disabled={inserting || !draftValid} type="button">{inserting ? 'Saving...' : 'Save'}</button>
-                          </div>
-                        </div>
-                      </div>
+  <div className={tableStyles.insertField} style={{ width: 148, flex: 'none' }}>
+    <label className={tableStyles.insertLabel}>Date</label>
+    <DateInput value={draft.date} onChange={v => setDraft(p => ({ ...p, date: v }))} />
+  </div>
+  <div className={tableStyles.insertField} style={{ width: 112, flex: 'none' }}>
+    <label className={tableStyles.insertLabel}>Time</label>
+    <TimeInput value={draft.time} onChange={v => setDraft(p => ({ ...p, time: v }))} />
+  </div>
+  <div className={tableStyles.insertField} style={{ width: 64, flex: 'none' }}>
+    <label className={tableStyles.insertLabel}>Shift</label>
+    <select
+      className={tableStyles.insertInput}
+      value={draft.shift}
+      onChange={e => setDraft(p => ({ ...p, shift: e.target.value as WeightShift | '' }))}
+      style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, color: draft.shift ? SHIFT_COLOR[draft.shift as WeightShift] : 'var(--text-400)' }}
+    >
+      <option value="">---</option>
+      <option value="A">A</option>
+      <option value="B">B</option>
+      <option value="C">C</option>
+    </select>
+  </div>
+  <div className={tableStyles.insertField} style={{ width: 130, flex: 'none' }}>
+    <label className={tableStyles.insertLabel}>Lot</label>
+    <input
+      type="text"
+      className={`${tableStyles.insertInput} ${tableStyles.insertInputUpper}`}
+      value={draft.lot}
+      onChange={e => setDraft(p => ({ ...p, lot: e.target.value.toUpperCase() }))}
+      placeholder="F2963TA001"
+    />
+  </div>
+  <div className={tableStyles.insertField} style={{ width: 100, flex: 'none' }}>
+    <label className={tableStyles.insertLabel}>Value ({spec.unit})</label>
+    <input
+      type="number"
+      step="0.001"
+      placeholder="0.000"
+      className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`}
+      value={draft.value}
+      onChange={e => setDraft(p => ({ ...p, value: e.target.value }))}
+    />
+  </div>
+  <div className={tableStyles.insertField} style={{ width: 80, flex: 'none' }}>
+    <label className={tableStyles.insertLabel}>Status</label>
+    <div
+      className={tableStyles.insertPreview}
+      style={{ color: Number.isFinite(draftValueParsed) ? STATUS_COLOR[getIStatus(draftValueParsed, spec)] : 'var(--text-300)' }}
+    >
+      {Number.isFinite(draftValueParsed) ? getIStatus(draftValueParsed, spec).toUpperCase() : '---'}
+    </div>
+  </div>
+  <div className={tableStyles.insertField} style={{ flex: '1 1 auto', minWidth: 120, justifyContent: 'flex-end' }}>
+    <label className={tableStyles.insertLabel}>&nbsp;</label>
+    <div style={{ display: 'flex', gap: 6 }}>
+      <button className={tableStyles.clearInsertBtn} onClick={() => { setDraft(EMPTY_DRAFT); setInsertError(null) }} disabled={inserting} type="button">Clear</button>
+      <button className={tableStyles.saveInsertBtn} onClick={handleInsert} disabled={inserting || !draftValid} type="button">
+        {inserting ? 'Saving...' : 'Save'}
+      </button>
+    </div>
+  </div>
+</div>
                       <div className={tableStyles.shiftLegend}>
                         <span style={{ color: SHIFT_COLOR.A }}>● A 07:00-15:09</span>
                         <span style={{ color: SHIFT_COLOR.B }}>● B 15:10-22:59</span>

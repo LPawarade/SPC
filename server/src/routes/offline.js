@@ -346,19 +346,36 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
 
 // POST /api/offline/data
 router.post('/data', requireAdmin, async (req, res) => {
-  const { process, specId, dateTime, shift, avg } = req.body
-  if (!process || !specId || !dateTime || !avg)
-    return res.status(400).json({ success: false, message: 'process, specId, dateTime, avg required' })
+  const { process, specId, dateTime, shift, lotMO, head, x1, x2, x3, x4, x5, avg, value } = req.body
+
+  // WHY: Oven/Frige ส่ง avg, Adh/Oil ส่ง value — รองรับทั้งคู่
+  const avgOrValue = avg ?? value
+
+  if (!process || !specId || !dateTime || avgOrValue == null)
+    return res.status(400).json({ success: false, message: 'process, specId, dateTime, and avg (or value) required' })
+
+  if (!DATA_PROCESSES.includes(process))
+    return res.status(400).json({
+      success: false,
+      message: `process must be one of: ${DATA_PROCESSES.join(', ')}`,
+    })
 
   try {
     logAudit(req, 'POST_OFFLINE_DATA', `process: ${process}, specId: ${specId}`)
 
     const result = await qcPool.request()
       .input('Process', sql.NVarChar(50), process)
+      .input('DateTime', sql.DateTime2(0), new Date(dateTime))
+      .input('LotMO', sql.NVarChar(100), lotMO ?? null)
+      .input('Shift', sql.NVarChar(3), shift ?? null)
       .input('SpecOfflineID', sql.Int, specId)
-      .input('DateTime', sql.NVarChar(30), dateTime)
-      .input('Shift', sql.NVarChar(10), shift ?? null)
-      .input('Avg', sql.Decimal(10, 4), Number(avg))
+      .input('Head', sql.NVarChar(3), head ?? null)
+      .input('X1', sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
+      .input('X2', sql.Decimal(7, 4), x2 != null ? Number(x2) : null)
+      .input('X3', sql.Decimal(7, 4), x3 != null ? Number(x3) : null)
+      .input('X4', sql.Decimal(7, 4), x4 != null ? Number(x4) : null)
+      .input('X5', sql.Decimal(7, 4), x5 != null ? Number(x5) : null)
+      .input('AvgOrValue', sql.Decimal(7, 4), Number(avgOrValue))
       .execute('dbo.sp_SPC_Offline_Data_F_Insert')
 
     const row = result.recordset?.[0] ?? null

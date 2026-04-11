@@ -74,6 +74,7 @@ export interface TempRecord {
   time: string
   temp: number
   judgement: TempJudgement
+  lotMO?: string | null
 }
 
 // WHY: แก้ getTempStatus ให้รองรับ ucl/lcl เป็น null

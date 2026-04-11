@@ -304,6 +304,7 @@ export interface OfflineInsertPayload extends OfflineUpsertPayload {
   specId: number
   dateTime: string
   shift?: string
+  lotMO?: string
 }
 
 export async function insertOfflineRow(payload: OfflineInsertPayload): Promise<OfflineDataRow> {

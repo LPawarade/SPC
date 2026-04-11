@@ -47,10 +47,11 @@ import TempEditModal from '@/app/components/TempEditModal'
 import SettingOfflinePage from '@/app/components/SettingOfflinePage'
 import { useOfflineSpec } from '@/app/lib/useOfflineSpec'
 import { useOfflineData } from '@/app/lib/useOfflineData'
+import { insertOfflineRow } from '@/app/lib/api'
 
 // ── Types ─────────────────────────────────────────────────────────────────
-interface InsertDraft { date: string; time: string; temp: string }
-const EMPTY_DRAFT: InsertDraft = { date: '', time: '', temp: '' }
+interface InsertDraft { date: string; time: string; temp: string; lotMO: string }
+const EMPTY_DRAFT: InsertDraft = { date: '', time: '', temp: '', lotMO: '' }
 const STATUS_COLOR: Record<TempStatus, string> = {
   ok: '#059669', warn: '#d97706', ooc: '#dc2626',
 }
@@ -275,7 +276,8 @@ export default function OvenPage() {
   const showTrendSkeleton = tLoading || !tApplied
   const showDailySkeleton = dLoading || !dApplied
   const draftTempParsed = parseFloat(draft.temp)
-  const draftValid = Boolean(draft.date) && Boolean(draft.time) && Number.isFinite(draftTempParsed)
+  const draftValid = Boolean(draft.date) && Boolean(draft.time)
+    && Number.isFinite(draftTempParsed) && Boolean(draft.lotMO.trim())
   const draftStatus = Number.isFinite(draftTempParsed) ? getTempStatus(draftTempParsed, trendSpec) : null
 
   // ── Auth ──────────────────────────────────────────────────────────────
@@ -351,6 +353,7 @@ export default function OvenPage() {
             time: (timePart ?? '00:00:00').slice(0, 8),
             temp,
             judgement: (temp >= trendSpec.min && temp <= trendSpec.max ? 'OK' : 'NG') as TempJudgement,
+            lotMO: row.lotMO ?? null,
           }
         })
         .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
@@ -457,22 +460,32 @@ export default function OvenPage() {
     finally { setDeletingId(null) }
   }, [confirmDelId])
 
+  // แทน handleInsert เดิมทั้งหมด
   const handleInsert = useCallback(async () => {
     if (!draftValid) return
-    setInserting(true); setInsertError(null)
+    setInserting(true)
+    setInsertError(null)
     try {
-      await new Promise(r => setTimeout(r, 300))
-      const newId = Math.max(0, ...tRecords.map(r => r.id)) + 1
-      const newRec: TempRecord = {
-        id: newId, date: draft.date, time: draft.time + ':00', temp: draftTempParsed,
-        judgement: draftTempParsed >= trendSpec.min && draftTempParsed <= trendSpec.max ? 'OK' : 'NG',
-      }
-      setTRecords(prev => [...prev, newRec].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)))
-      setDraft(EMPTY_DRAFT); setShowInsert(false)
+      const found = findSpec(tMachineNo)
+      if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
+
+      await insertOfflineRow({
+        process: 'Oven',
+        specId: found.SpecOfflineID,
+        dateTime: `${draft.date}T${draft.time}:00`,
+        lotMO: draft.lotMO.trim().toUpperCase(),
+        avg: draftTempParsed,
+      })
+
+      setDraft(EMPTY_DRAFT)
+      setShowInsert(false)
+      await handleTrendApply()
     } catch (e) {
       setInsertError(e instanceof Error ? e.message : 'Insert failed')
-    } finally { setInserting(false) }
-  }, [draftValid, draft, draftTempParsed, tRecords, trendSpec])
+    } finally {
+      setInserting(false)
+    }
+  }, [draftValid, draft, draftTempParsed, findSpec, tMachineNo, handleTrendApply])
 
   const handleDotClick = useCallback((id: number) => {
     if (!isAdmin || isReal) return
@@ -816,13 +829,16 @@ export default function OvenPage() {
                       <table className={tableStyles.table} style={{ tableLayout: 'fixed', width: 'max-content', minWidth: '100%' }}>
                         <colgroup>
                           <col style={{ width: 120 }} /><col style={{ width: 100 }} />
-                          <col style={{ width: 110 }} /><col style={{ width: 110 }} />
+                          <col style={{ width: 110 }} /><col style={{ width: 130 }} />
+                          <col style={{ width: 110 }} />
                           {isAdmin && <col style={{ width: 190 }} />}
                         </colgroup>
                         <thead>
                           <tr>
-                            <th className={tableStyles.th}>Date</th><th className={tableStyles.th}>Time</th>
+                            <th className={tableStyles.th}>Date</th>
+                            <th className={tableStyles.th}>Time</th>
                             <th className={`${tableStyles.th} ${tableStyles.thNum}`}>Temp ({trendSpec.unit})</th>
+                            <th className={tableStyles.th}>Lot</th>
                             <th className={tableStyles.th}>Status</th>
                             {isAdmin && <th className={tableStyles.th}>Actions</th>}
                           </tr>
@@ -836,6 +852,9 @@ export default function OvenPage() {
                                 <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(rec.date)}</td>
                                 <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(rec.time)}</td>
                                 <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>{rec.temp.toFixed(2)}</td>
+                                <td className={`${tableStyles.td} ${tableStyles.tdMono}`} style={{ fontSize: '0.8rem' }}>
+                                  {rec.lotMO ?? '—'}
+                                </td>
                                 <td className={tableStyles.td}>
                                   <span className={`${tableStyles.statusBadge} ${st === 'ok' ? tableStyles.status_ok : st === 'warn' ? tableStyles.status_warn : tableStyles.status_ooc}`}>
                                     <span className={tableStyles.statusDot} style={{ background: STATUS_COLOR[st] }} />
@@ -868,6 +887,16 @@ export default function OvenPage() {
                         <div className={tableStyles.insertPanelFields}>
                           <div className={tableStyles.insertField} style={{ width: 148, flex: 'none' }}><label className={tableStyles.insertLabel}>Date</label><DateInput value={draft.date} onChange={v => setDraft(p => ({ ...p, date: v }))} /></div>
                           <div className={tableStyles.insertField} style={{ width: 112, flex: 'none' }}><label className={tableStyles.insertLabel}>Time</label><TimeInput value={draft.time} onChange={v => setDraft(p => ({ ...p, time: v }))} /></div>
+                          <div className={tableStyles.insertField} style={{ width: 140, flex: 'none' }}>
+                            <label className={tableStyles.insertLabel}>Lot</label>
+                            <input
+                              type="text"
+                              className={`${tableStyles.insertInput} ${tableStyles.insertInputUpper}`}
+                              value={draft.lotMO}
+                              onChange={e => setDraft(p => ({ ...p, lotMO: e.target.value.toUpperCase() }))}
+                              placeholder="LOTXXXXXX"
+                            />
+                          </div>
                           <div className={tableStyles.insertField} style={{ width: 120, flex: 'none' }}>
                             <label className={tableStyles.insertLabel}>Temp ({trendSpec.unit})</label>
                             <input type="number" step="0.01" placeholder="0.00" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={draft.temp} onChange={e => setDraft(p => ({ ...p, temp: e.target.value }))} />
