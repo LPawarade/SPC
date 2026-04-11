@@ -56,13 +56,15 @@ export interface TempSpec {
   machineNo: string
   model: string
   max: number
-  // WHY: Oven ไม่มี UCL/CL/LCL → nullable
-  // getTempStatus จะ skip warn zone check ถ้า null
   ucl: number | null
   cl: number | null
   lcl: number | null
   min: number
   unit: string
+  iMax: number | null   // ← เพิ่ม
+  iMin: number | null   // ← เพิ่ม
+  mrMax: number | null  // ← เพิ่ม
+  mrMin: number | null  // ← เพิ่ม
 }
 
 export interface TempRecord {
@@ -84,20 +86,9 @@ export interface TempRecord {
 //          หรือใกล้ขอบ UCL/LCL ±1/6 ของช่วง (ถ้ามี)
 //   ok   = อยู่ใน control limits
 export function getTempStatus(temp: number, spec: TempSpec): TempStatus {
-  // OOC: เกิน Spec limit เสมอ ไม่ว่าจะมี UCL/LCL หรือไม่
   if (temp > spec.max || temp < spec.min) return 'ooc'
-
-  // ถ้าไม่มี control limits (Oven) → ไม่มี warn zone
-  // ทุก temp ที่อยู่ใน spec ถือว่า ok
   if (spec.ucl === null || spec.lcl === null) return 'ok'
-
-  // Warn: อยู่ระหว่าง Spec limit กับ Control limit
   if (temp > spec.ucl || temp < spec.lcl) return 'warn'
-
-  // Warn zone ภายใน UCL–LCL (ใกล้ขอบ ±1/6 ของช่วง control)
-  const warn = (spec.ucl - spec.lcl) / 6
-  if (temp > spec.ucl - warn || temp < spec.lcl + warn) return 'warn'
-
   return 'ok'
 }
 
@@ -192,4 +183,37 @@ export interface RefrigDailySpec {
 export function getAvgTemp(records: RefrigDailyRecord[]): number {
   if (!records.length) return 0
   return records.reduce((s, r) => s + r.temp, 0) / records.length
+}
+
+// เพิ่มต่อท้ายไฟล์ offlineTypes.ts
+
+/**
+ * WHY: แต่ละ process มี spec limits ต่างกัน
+ * - Frige: Max, UCL, CL, LCL, Min, Avg
+ * - Oven:  Max, Min, Avg  (ไม่มี UCL/CL/LCL)
+ * - Adh/Oil: DrawingMax, I-Max, CL, I-Min, DrawingMin, MR-Max, MR-Min
+ * ฟังก์ชันนี้คืนเฉพาะ cells ที่มีค่า (ไม่ null) เพื่อให้ UI แสดงเฉพาะส่วนที่มีข้อมูล
+ */
+export interface SpecCell {
+  label: string
+  value: number | null
+  color: string
+}
+
+export function getTempSpecCells(spec: TempSpec, avg: number | null): SpecCell[] {
+  const cells: SpecCell[] = []
+
+  cells.push({ label: 'USL', value: spec.max, color: '#be123c' })
+  if (spec.ucl !== null) cells.push({ label: 'UCL', value: spec.ucl, color: '#b45309' })
+  if (spec.cl !== null)  cells.push({ label: 'CL',  value: spec.cl,  color: '#059669' })
+  if (spec.lcl !== null) cells.push({ label: 'LCL', value: spec.lcl, color: '#b45309' })
+  cells.push({ label: 'LSL', value: spec.min, color: '#be123c' })
+
+  if (spec.iMax !== null && spec.iMax !== 0) cells.push({ label: 'I-Max', value: spec.iMax, color: '#7c3aed' })
+  if (spec.iMin !== null && spec.iMin !== 0) cells.push({ label: 'I-Min', value: spec.iMin, color: '#7c3aed' })
+  if (spec.mrMax !== null && spec.mrMax !== 0) cells.push({ label: 'MR-Max', value: spec.mrMax, color: '#0891b2' })
+  if (spec.mrMin !== null && spec.mrMin !== 0) cells.push({ label: 'MR-Min', value: spec.mrMin, color: '#0891b2' })
+
+  cells.push({ label: 'Avg', value: avg, color: 'var(--accent-600)' })
+  return cells
 }

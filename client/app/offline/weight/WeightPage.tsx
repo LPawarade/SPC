@@ -1,5 +1,5 @@
 'use client'
-
+//CL = (I_Max + I_Min) / 2 = (0.022 + 0.012) / 2 = 0.017
 // WeightPage.tsx — SPC System / Offline / Weight Amount
 // เพิ่ม: URL sync (รีเฟรชแล้วไม่หาย) + handleSettingsBack (spec update ทันที)
 // [MIGRATED] ใช้ shared utilities แทน duplicated code
@@ -262,17 +262,22 @@ export default function WeightPage() {
   // ── useMemo ───────────────────────────────────────────────────────────
   const spec = useMemo((): WeightSpec => {
     const found = findSpec(machineNo)
+  
+    // WHY: Weight/Adh DB ไม่มี CL column → คำนวณจาก I_Max + I_Min แทน
+    const computedCl = (found?.I_Max != null && found?.I_Min != null)
+      ? (found.I_Max + found.I_Min) / 2
+      : null
+  
     return {
       product: found?.ProcessName ?? 'Weight',
       parameter: found?.ProcessName ?? '',
       model: found?.ModelCoreName ?? '',
       mcNo: machineNo ?? '',
       drawingMax: found?.MaxVal ?? 0,
-      drawingAvg: found?.CL ?? 0,
+      drawingAvg: computedCl ?? 0,
       drawingMin: found?.MinVal ?? 0,
-      // DB returns I-Max and I-Min for I-Chart control limits, not UCL/LCL
       ucl: found?.I_Max ?? null,
-      cl: found?.CL ?? null,
+      cl: computedCl,          // ← แก้ตรงนี้
       lcl: found?.I_Min ?? null,
       mrUcl: found?.MR_Max ?? 0,
       mrCl: found?.MR_Min ?? 0,
@@ -512,24 +517,69 @@ export default function WeightPage() {
   const cpk = useMemo(() => computeWeightCpk(records, spec), [records, spec])
   const avgI = useMemo(() => records.length > 0 ? records.reduce((s, r) => s + r.value, 0) / records.length : 0, [records])
   const avgMR = useMemo(() => records.length > 1 ? records.slice(1).reduce((s, r) => s + r.mr, 0) / (records.length - 1) : 0, [records])
-
+  // แทนของเดิม
   const iDomain = useMemo((): [number, number] => {
-    if (chartData.length === 0) {
-      const pad = (spec.drawingMax - spec.drawingMin) * 0.08 || 0.005
-      return [spec.drawingMin - pad, spec.drawingMax + pad]
-    }
-    const vals = [...chartData.map(d => d.value), spec.drawingMin, spec.lcl].filter((v): v is number => v != null)
-    const maxV = Math.max(spec.drawingMax, spec.ucl ?? spec.drawingMax, ...chartData.map(d => d.value))
-    const pad = (maxV - Math.min(...vals)) * 0.08 || 0.005
-    return [Math.min(...vals) - pad, maxV + pad]
-  }, [spec, chartData])
+    const specMin = spec.drawingMin
+    const specMax = spec.drawingMax
+    const range = Math.abs(specMax - specMin) || 0.01
+    const pad = range * 0.15
 
+    const allVals = [
+      specMin, specMax,
+      spec.ucl, spec.lcl, spec.cl,
+      ...chartData.map(d => d.value),
+    ].filter((v): v is number => v !== null && v !== undefined)
+
+    if (allVals.length === 0) return [specMin - pad, specMax + pad]
+
+    const mn = Math.min(...allVals)
+    const mx = Math.max(...allVals)
+    const totalRange = Math.abs(mx - mn) || 0.01
+    const dynPad = totalRange * 0.1  // ← ใช้ dynamic pad จาก actual range
+
+    return [
+      Math.floor((mn - dynPad) * 10000) / 10000,
+      Math.ceil((mx + dynPad) * 10000) / 10000,
+    ]
+  }, [chartData, spec])
+
+  // แทน iTicks เดิมทั้งหมด
+  const iTicks = useMemo(() => {
+    // WHY: แบ่งเป็น 2 กลุ่ม — spec values ต้องแสดงเสมอ, data outliers กรองได้
+    const specVals = [spec.drawingMax, spec.ucl, spec.cl, spec.lcl, spec.drawingMin]
+      .filter((v): v is number => v !== null && v !== undefined)
+  
+    const dataMax = chartData.length > 0 ? Math.max(...chartData.map(d => d.value)) : null
+    const dataMin = chartData.length > 0 ? Math.min(...chartData.map(d => d.value)) : null
+  
+    // data outliers — เพิ่มเฉพาะเมื่อเกิน spec และห่างจาก spec tick พอ
+    const range = Math.abs(iDomain[1] - iDomain[0]) || 0.01
+    const minGap = range * 0.10
+  
+    const extraTicks: number[] = []
+    if (dataMax !== null && dataMax > spec.drawingMax) {
+      if (Math.abs(dataMax - spec.drawingMax) >= minGap) extraTicks.push(dataMax)
+    }
+    if (dataMin !== null && dataMin < spec.drawingMin) {
+      if (Math.abs(dataMin - spec.drawingMin) >= minGap) extraTicks.push(dataMin)
+    }
+  
+    // spec ticks ไม่กรอง, extra ticks กรองเฉพาะที่ชนกับ spec
+    const all = [...new Set([...specVals, ...extraTicks])].sort((a, b) => a - b)
+    return all
+  }, [spec, chartData, iDomain])
+  
   const mrDomain = useMemo((): [number, number] => {
     if (chartData.length === 0) return [0, spec.mrUcl * 1.2 || 0.01]
     return [0, Math.max(spec.mrUcl, ...chartData.map(d => d.mr)) * 1.2 || 0.01]
   }, [spec, chartData])
 
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0
+  const mrTicks = useMemo(() => {
+    const vals = [spec.mrUcl, spec.mrCl, 0]
+      .filter((v): v is number => v !== null && v !== undefined)
+    return [...new Set(vals)].sort((a, b) => a - b)
+  }, [spec])
   const countOk = chartData.filter(d => d.status === 'ok').length
   const countWarn = chartData.filter(d => d.status === 'warn').length
   const countOoc = chartData.filter(d => d.status === 'ooc').length
@@ -626,19 +676,23 @@ export default function WeightPage() {
                 <span className={specStyles.specMachine}>{spec.product} · {spec.mcNo}</span>
               </div>
               <div className={specStyles.specLimitsTable}>
-                {[
-                  { label: 'USL', value: spec.drawingMax, color: '#be123c' },
-                  { label: 'I-Max', value: spec.ucl, color: '#b45309' },
-                  { label: 'CL', value: spec.cl, color: '#059669' },
-                  { label: 'I-Min', value: spec.lcl, color: '#b45309' },
-                  { label: 'LSL', value: spec.drawingMin, color: '#be123c' },
-                  { label: 'MR-Max', value: spec.mrUcl, color: '#b45309' },
-                ].map(cell => (
-                  <div key={cell.label} className={specStyles.specCell}>
-                    <span className={specStyles.specCellLabel}>{cell.label}</span>
-                    <span className={specStyles.specCellValue} style={{ color: cell.color }}>{cell.value != null ? cell.value.toFixed(3) : '—'}</span>
-                  </div>
-                ))}
+                {([
+                  { label: 'Max', value: spec.drawingMax, color: '#be123c' },
+                  spec.ucl !== null && spec.ucl !== 0 ? { label: 'I-Max', value: spec.ucl, color: '#7c3aed' } : null,
+                  spec.cl !== null && spec.cl !== 0 ? { label: 'CL', value: spec.cl, color: '#059669' } : null,
+                  spec.lcl !== null && spec.lcl !== 0 ? { label: 'I-Min', value: spec.lcl, color: '#7c3aed' } : null,
+                  { label: 'Min', value: spec.drawingMin, color: '#be123c' },
+                  spec.mrUcl !== 0 ? { label: 'MR-Max', value: spec.mrUcl, color: '#0891b2' } : null,
+                  spec.mrCl !== 0 ? { label: 'MR-Min', value: spec.mrCl, color: '#0891b2' } : null,
+                ] as const).filter((c): c is { label: string; value: number; color: string } => c !== null)
+                  .map(cell => (
+                    <div key={cell.label} className={specStyles.specCell}>
+                      <span className={specStyles.specCellLabel}>{cell.label}</span>
+                      <span className={specStyles.specCellValue} style={{ color: cell.color }}>
+                        {cell.value != null ? cell.value.toFixed(3) : '—'}
+                      </span>
+                    </div>
+                  ))}
               </div>
               <div className={specStyles.specCardFooter}>
                 <div className={specStyles.specSampling}><span className={specStyles.specSamplingLabel}>Sampling:</span><span className={specStyles.specSamplingValue}>{spec.frequency}</span></div>
@@ -694,7 +748,7 @@ export default function WeightPage() {
                 <div className={chartStyles.chartLegend}>
                   {!showTable && ([
                     { color: colors.error, label: `USL ${spec.drawingMax} / LSL ${spec.drawingMin} ${spec.unit}`, dashed: true },
-                    { color: colors.warning, label: `UCL ${spec.ucl ?? '—'} / LCL ${spec.lcl ?? '—'} ${spec.unit}`, dashed: true },
+                    ...(spec.ucl != null ? [{ color: colors.warning, label: `I-Max ${spec.ucl} / I-Min ${spec.lcl} ${spec.unit}`, dashed: true }] : []),
                     { color: colors.cl, label: `CL ${spec.cl ?? '—'} ${spec.unit}`, dashed: false },
                   ].map((item, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
@@ -720,7 +774,16 @@ export default function WeightPage() {
                       </defs>
                       <CartesianGrid stroke={colors.grid} vertical={false} />
                       <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80} />
-                      <YAxis domain={iDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(3)} width={58} />
+                      <YAxis
+                        domain={iDomain}
+                        ticks={iTicks}
+                        interval={0}
+                        tick={{ fontSize: 11, fill: colors.axis }}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(v: number) => v.toFixed(3)}
+                        width={58}
+                      />
                       <Tooltip content={<ITooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                       <ReferenceLine y={spec.drawingMax} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                       <ReferenceLine y={spec.drawingMin} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
@@ -887,7 +950,16 @@ export default function WeightPage() {
                       </defs>
                       <CartesianGrid stroke={colors.grid} vertical={false} />
                       <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tickInterval} height={80} />
-                      <YAxis domain={mrDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(3)} width={58} />
+                      <YAxis
+                        domain={mrDomain}
+                        ticks={mrTicks}
+                        interval={0}
+                        tick={{ fontSize: 11, fill: colors.axis }}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(v: number) => v.toFixed(3)}
+                        width={58}
+                      />
                       <Tooltip content={<MRTooltip spec={spec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                       <ReferenceLine y={spec.mrUcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />
                       <ReferenceLine y={spec.mrCl} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.55} />
@@ -924,7 +996,7 @@ export default function WeightPage() {
       </main>
 
       {editRecord && (
-        <WeightEditModal record={editRecord} spec={spec} process={isOil ? 'Oil' : 'Adh'}  onClose={() => setEditRecord(null)} onSaved={handleSaved}
+        <WeightEditModal record={editRecord} spec={spec} process={isOil ? 'Oil' : 'Adh'} onClose={() => setEditRecord(null)} onSaved={handleSaved}
           onDelete={(id) => { setRecords(prev => recalcMR(prev.filter(r => r.id !== id))); setEditRecord(null) }}
         />
       )}

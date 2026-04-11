@@ -73,7 +73,7 @@ async function getOfflineRecordsets(process) {
 
   //console.log('recordsets count:', result.recordsets.length)
   result.recordsets.forEach((rs, i) => {
-   // console.log(`recordsets[${i}] length:`, rs.length, 'first row keys:', rs[0] ? Object.keys(rs[0]) : [])
+    // console.log(`recordsets[${i}] length:`, rs.length, 'first row keys:', rs[0] ? Object.keys(rs[0]) : [])
   })
 
   // ✅ เพิ่ม return และลบ normalizeRecordsets ออก เพราะ SP คืน 5 recordsets ครบแล้ว
@@ -395,16 +395,16 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
     logAudit(req, 'PUT_OFFLINE_DATA', `id: ${recordId}, process: ${process}`)
 
     const result = await qcPool.request()
-      .input('ID',      sql.Int,           recordId)
-      .input('Process', sql.NVarChar(50),  process)
-      .input('Head',    sql.NVarChar(50),  head  ?? null)
-      .input('X1',      sql.Decimal(7, 4), x1    != null ? Number(x1)    : null)
-      .input('X2',      sql.Decimal(7, 4), x2    != null ? Number(x2)    : null)
-      .input('X3',      sql.Decimal(7, 4), x3    != null ? Number(x3)    : null)
-      .input('X4',      sql.Decimal(7, 4), x4    != null ? Number(x4)    : null)
-      .input('X5',      sql.Decimal(7, 4), x5    != null ? Number(x5)    : null)
-      .input('Avg',     sql.Decimal(7, 4), avg   != null ? Number(avg)   : null)
-      .input('Value',   sql.Decimal(7, 4), value != null ? Number(value) : null)
+      .input('ID', sql.Int, recordId)
+      .input('Process', sql.NVarChar(50), process)
+      .input('Head', sql.NVarChar(50), head ?? null)
+      .input('X1', sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
+      .input('X2', sql.Decimal(7, 4), x2 != null ? Number(x2) : null)
+      .input('X3', sql.Decimal(7, 4), x3 != null ? Number(x3) : null)
+      .input('X4', sql.Decimal(7, 4), x4 != null ? Number(x4) : null)
+      .input('X5', sql.Decimal(7, 4), x5 != null ? Number(x5) : null)
+      .input('Avg', sql.Decimal(7, 4), avg != null ? Number(avg) : null)
+      .input('Value', sql.Decimal(7, 4), value != null ? Number(value) : null)
       .execute('dbo.sp_SPC_Offline_Data_F_Update')
 
     if (!result.recordset?.length)
@@ -518,38 +518,38 @@ router.get('/data', async (req, res) => {
       })
   }
 
- // Oven → แยก validation ตาม useReal และ monthlyOrDaily
-if (process === 'Oven') {
-  if (!monthlyOrDaily || !['Daily', 'Monthly'].includes(monthlyOrDaily))
-    return res.status(400).json({
-      success: false,
-      message: 'monthlyOrDaily required for Oven: "Daily" or "Monthly"',
-    })
+  // Oven → แยก validation ตาม useReal และ monthlyOrDaily
+  if (process === 'Oven') {
+    if (!monthlyOrDaily || !['Daily', 'Monthly'].includes(monthlyOrDaily))
+      return res.status(400).json({
+        success: false,
+        message: 'monthlyOrDaily required for Oven: "Daily" or "Monthly"',
+      })
 
-  if (useReal) {
-    if (monthlyOrDaily === 'Monthly' && (!month || !year))
-      return res.status(400).json({
-        success: false,
-        message: 'month and year required for Oven Monthly real data',
-      })
-    if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
-      return res.status(400).json({
-        success: false,
-        message: 'startDate and endDate required for Oven Daily real data',
-      })
-  } else {
-    if (monthlyOrDaily === 'Monthly' && (!month || !year))
-      return res.status(400).json({
-        success: false,
-        message: 'month and year required for Oven Monthly fake data',
-      })
-    if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
-      return res.status(400).json({
-        success: false,
-        message: 'startDate and endDate required for Oven Daily fake data',
-      })
+    if (useReal) {
+      if (monthlyOrDaily === 'Monthly' && (!month || !year))
+        return res.status(400).json({
+          success: false,
+          message: 'month and year required for Oven Monthly real data',
+        })
+      if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
+        return res.status(400).json({
+          success: false,
+          message: 'startDate and endDate required for Oven Daily real data',
+        })
+    } else {
+      if (monthlyOrDaily === 'Monthly' && (!month || !year))
+        return res.status(400).json({
+          success: false,
+          message: 'month and year required for Oven Monthly fake data',
+        })
+      if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
+        return res.status(400).json({
+          success: false,
+          message: 'startDate and endDate required for Oven Daily fake data',
+        })
+    }
   }
-}
 
   // Permission check สำหรับ real data
   if (useReal && !['admin', 'supervisor'].includes(req.auth?.role))
@@ -576,31 +576,31 @@ if (process === 'Oven') {
       if (process === 'Oven') {
         result = await qcPool.request()
           .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily)
-          .input('Month',          sql.Int,          month ?? null)
-          .input('Year',           sql.Int,          year ?? null)
-          .input('StartDate',      sql.DateTime,     startDate ? new Date(startDate) : null)
-          .input('EndDate',        sql.DateTime,     endDate ? new Date(endDate) : null)
-          .input('SpecOfflineID',  sql.Int,          specId)
+          .input('Month', sql.Int, month ?? null)
+          .input('Year', sql.Int, year ?? null)
+          .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
+          .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
+          .input('SpecOfflineID', sql.Int, specId)
           .execute('dbo.sp_SPC_Offline_Data_R_Oven_Get')
       } else if (process === 'Oil') {
         return res.status(501).json({ success: false, message: 'Real data for Oil is not yet implemented.' })
       } else if (process === 'Frige') {
         result = await qcPool.request()
           .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
-          .input('Month',          sql.Int,          month ?? null)
-          .input('Year',           sql.Int,          year ?? null)
-          .input('StartDate',      sql.DateTime,     startDate ? new Date(startDate) : null)
-          .input('EndDate',        sql.DateTime,     endDate   ? new Date(endDate)   : null)
+          .input('Month', sql.Int, month ?? null)
+          .input('Year', sql.Int, year ?? null)
+          .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
+          .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
           .execute('dbo.sp_SPC_Offline_Data_R_Freezer_Get')
       } else if (process === 'Adh') {
         if (!model) return res.status(400).json({ success: false, message: 'model required for Adh real data' })
-    
+
         result = await qcPool.request()
           .input('Model', sql.NVarChar(100), model)
-          .input('Month', sql.Int,          month)
-          .input('Year',  sql.Int,          year)
+          .input('Month', sql.Int, month)
+          .input('Year', sql.Int, year)
           .execute('dbo.sp_SPC_Offline_Data_R_ADH_Get')
-    
+
         result.recordset = result.recordset.filter(r =>
           new RegExp(`^${model}[LR]?$`).test(r.Model ?? '') &&
           r.Value != null &&
@@ -611,15 +611,15 @@ if (process === 'Oven') {
     } else {
       // Fake Data
       result = await qcPool.request()
-        .input('StartDate',      sql.DateTime,     startDate ? new Date(startDate) : null)
-        .input('EndDate',        sql.DateTime,     endDate ? new Date(endDate) : null)
-        .input('SpecOfflineID',  sql.Int,          specId)
-        .input('Process',        sql.NVarChar(50), process)
+        .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
+        .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
+        .input('SpecOfflineID', sql.Int, specId)
+        .input('Process', sql.NVarChar(50), process)
         .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
-        .input('Month',          sql.Int,          month ?? null)
-        .input('Year',           sql.Int,          year ?? null)
-        .input('Shift',          sql.NVarChar(10), shift ?? null)
-        .input('Head',           sql.NVarChar(50), head ?? null)
+        .input('Month', sql.Int, month ?? null)
+        .input('Year', sql.Int, year ?? null)
+        .input('Shift', sql.NVarChar(10), shift ?? null)
+        .input('Head', sql.NVarChar(50), head ?? null)
         .execute('dbo.sp_SPC_Offline_Data_F_Get')
     }
 

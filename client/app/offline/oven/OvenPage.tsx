@@ -24,6 +24,7 @@ import {
   type DailyShift, type RefrigDailyRecord,
   getAvgTemp,
   OfflineProcess,
+  getTempSpecCells,
 } from '@/app/lib/offlineTypes'
 import { useChartColors } from '@/app/lib/inlineHelpers'
 import {
@@ -241,6 +242,10 @@ export default function OvenPage() {
       lcl: found?.LCL ?? null,
       min: found?.MinVal ?? 0,
       unit: found?.Unit ?? '°C',
+      iMax: found?.I_Max ?? null,
+      iMin: found?.I_Min ?? null,
+      mrMax: found?.MR_Max ?? null,
+      mrMin: found?.MR_Min ?? null,
     }
   }, [findSpec, tMachineNo])
 
@@ -256,9 +261,12 @@ export default function OvenPage() {
       lcl: found?.LCL ?? null,
       min: found?.MinVal ?? 0,
       unit: found?.Unit ?? '°C',
+      iMax: found?.I_Max ?? null,
+      iMin: found?.I_Min ?? null,
+      mrMax: found?.MR_Max ?? null,
+      mrMin: found?.MR_Min ?? null,
     }
   }, [findSpec, dMachineNo])
-
   const machineOptions = useMemo(
     () => specs.map(s => ({ value: s.Machine, label: s.Machine })),
     [specs],
@@ -488,30 +496,78 @@ export default function OvenPage() {
     rawDate: r.date, rawTime: r.time, id: r.id,
   })), [tRecords, trendSpec])
 
+  // แทนของเดิม
   const tDomain = useMemo((): [number, number] => {
-    if (!tChartData.length) {
-      const pad = (trendSpec.max - trendSpec.min) * 0.08 || 2
-      return [trendSpec.min - pad, trendSpec.max + pad]
-    }
-    const temps = tChartData.map(d => d.temp)
-    const mn = Math.min(trendSpec.min, ...temps)
-    const mx = Math.max(trendSpec.max, ...temps)
-    const pad = (mx - mn) * 0.08 || 2
-    return [mn - pad, mx + pad]
+    const specMin = trendSpec.min
+    const specMax = trendSpec.max
+    const range = Math.abs(specMax - specMin) || 10
+    const pad = range * 0.15
+
+    const allVals = [
+      specMin, specMax,
+      trendSpec.ucl, trendSpec.lcl, trendSpec.cl,
+      ...tChartData.map(d => d.temp),
+    ].filter((v): v is number => v !== null && v !== undefined)
+
+    const mn = Math.min(...allVals)
+    const mx = Math.max(...allVals)
+
+    return [
+      Math.floor((mn - pad) * 10) / 10,
+      Math.ceil((mx + pad) * 10) / 10,
+    ]
   }, [tChartData, trendSpec])
+
+  // เพิ่มใหม่
+  // แทน tTicks เดิม
+  const tTicks = useMemo(() => {
+    const vals = [
+      trendSpec.max, trendSpec.min,
+      trendSpec.ucl, trendSpec.lcl, trendSpec.cl,
+      // เพิ่ม iMax/iMin เมื่อไม่มี UCL/LCL
+      trendSpec.ucl == null ? trendSpec.iMax : null,
+      trendSpec.ucl == null ? trendSpec.iMin : null,
+    ].filter((v): v is number => v !== null && v !== undefined)
+    return [...new Set(vals)].sort((a, b) => a - b)
+  }, [trendSpec])
 
   const dChartData = useMemo(() => dRecords.map(r => ({
     label: fmtTime(r.time), temp: r.temp, time: r.time,
     shift: r.shift, judge: r.judge, id: r.id,
   })), [dRecords])
 
+  // แทน dDomain เดิมใน OvenPage.tsx
   const dDomain = useMemo((): [number, number] => {
-    if (!dChartData.length) return [0, 1]
-    const vals = dChartData.map(d => d.temp)
-    const mn = Math.min(...vals); const mx = Math.max(...vals)
-    const pad = Math.max((mx - mn) * 0.08, 1)
-    return [Math.floor(mn - pad), Math.ceil(mx + pad)]
-  }, [dChartData])
+    const specMin = dailySpec.min
+    const specMax = dailySpec.max
+    const range = Math.abs(specMax - specMin) || 10
+    const pad = range * 0.15
+
+    const allVals = [
+      specMin, specMax,
+      dailySpec.ucl, dailySpec.lcl, dailySpec.cl,
+      dailySpec.iMax, dailySpec.iMin,
+      ...dChartData.map(d => d.temp),
+    ].filter((v): v is number => v !== null && v !== undefined)
+
+    if (allVals.length === 0) return [0, 1]
+    const mn = Math.min(...allVals)
+    const mx = Math.max(...allVals)
+    return [
+      Math.floor((mn - pad) * 10) / 10,
+      Math.ceil((mx + pad) * 10) / 10,
+    ]
+  }, [dChartData, dailySpec])
+
+  const dTicks = useMemo(() => {
+    const vals = [
+      dailySpec.max, dailySpec.min,
+      dailySpec.ucl, dailySpec.lcl, dailySpec.cl,
+      dailySpec.ucl == null ? dailySpec.iMax : null,
+      dailySpec.ucl == null ? dailySpec.iMin : null,
+    ].filter((v): v is number => v !== null && v !== undefined)
+    return [...new Set(vals)].sort((a, b) => a - b)
+  }, [dailySpec])
 
   const tTickInterval = tChartData.length > 20 ? Math.ceil(tChartData.length / 20) - 1 : 0
   const dTickInterval = dChartData.length > 30 ? Math.ceil(dChartData.length / 24) - 1 : 0
@@ -619,14 +675,10 @@ export default function OvenPage() {
                     <span className={specStyles.specMachine}>{trendSpec.machineNo}</span>
                   </div>
                   <div className={specStyles.specLimitsTable}>
-                    {[
-                      { label: 'USL', value: trendSpec.max, color: '#be123c' },
-                      { label: 'UCL', value: trendSpec.ucl, color: '#b45309' },
-                      { label: 'CL', value: trendSpec.cl, color: '#059669' },
-                      { label: 'LCL', value: trendSpec.lcl, color: '#b45309' },
-                      { label: 'LSL', value: trendSpec.min, color: '#be123c' },
-                      { label: 'Avg', value: avgTemp, color: 'var(--accent-600)' },
-                    ].map(c => (
+                    {getTempSpecCells(
+                      trendSpec,
+                      tRecords.length > 0 ? tRecords.reduce((s, r) => s + r.temp, 0) / tRecords.length : null
+                    ).map(c => (
                       <div key={c.label} className={specStyles.specCell}>
                         <span className={specStyles.specCellLabel}>{c.label}</span>
                         <span className={specStyles.specCellValue} style={{ color: c.color }}>
@@ -674,8 +726,14 @@ export default function OvenPage() {
                   <div className={chartStyles.chartLegend}>
                     {!showTTable && ([
                       { color: colors.error, label: `USL ${trendSpec.max} / LSL ${trendSpec.min} ${trendSpec.unit}`, dashed: true },
-                      { color: colors.warning, label: `UCL ${trendSpec.ucl} / LCL ${trendSpec.lcl} ${trendSpec.unit}`, dashed: true },
-                      { color: colors.cl, label: `CL ${trendSpec.cl} ${trendSpec.unit}`, dashed: false },
+                      ...(trendSpec.ucl != null
+                        ? [{ color: colors.warning, label: `UCL ${trendSpec.ucl} / LCL ${trendSpec.lcl} ${trendSpec.unit}`, dashed: true }]
+                        : trendSpec.iMax != null
+                          ? [{ color: colors.warning, label: `I-Max ${trendSpec.iMax} / I-Min ${trendSpec.iMin} ${trendSpec.unit}`, dashed: true }]
+                          : []),
+                      ...(trendSpec.cl != null
+                        ? [{ color: colors.cl, label: `CL ${trendSpec.cl} ${trendSpec.unit}`, dashed: false }]
+                        : []),
                     ].map((item, i) => (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                         <span style={{ display: 'inline-block', width: 22, height: 0, borderTop: `${item.dashed ? '2px dashed' : '2px solid'} ${item.color}`, opacity: 0.9 }} />
@@ -699,12 +757,27 @@ export default function OvenPage() {
                         </defs>
                         <CartesianGrid stroke={colors.grid} vertical={false} />
                         <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tTickInterval} height={80} />
-                        <YAxis domain={tDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={52} />
+                        <YAxis
+                          domain={tDomain}
+                          ticks={tTicks}
+                          interval={0}
+                          tick={{ fontSize: 11, fill: colors.axis }}
+                          tickLine={false}
+                          axisLine={false}
+                          tickFormatter={(v: number) => v.toFixed(1)}
+                          width={52}
+                        />
                         <Tooltip content={<OvenTooltip spec={trendSpec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                         <ReferenceLine y={trendSpec.max} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                         <ReferenceLine y={trendSpec.min} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                         {trendSpec.ucl != null && <ReferenceLine y={trendSpec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
                         {trendSpec.lcl != null && <ReferenceLine y={trendSpec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                        {trendSpec.ucl == null && trendSpec.iMax != null && (
+                          <ReferenceLine y={trendSpec.iMax} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                        )}
+                        {trendSpec.ucl == null && trendSpec.iMin != null && (
+                          <ReferenceLine y={trendSpec.iMin} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                        )}
                         {trendSpec.cl != null && <ReferenceLine y={trendSpec.cl} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />}
                         <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={tChartData.length < 200} />
                         <Line type="monotone" dataKey="temp" stroke={colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
@@ -868,14 +941,10 @@ export default function OvenPage() {
                   <span className={specStyles.specMachine}>{dailySpec.machineNo} · {dShift === 'ALL' ? 'All Shifts' : `Shift ${dShift}`}</span>
                 </div>
                 <div className={specStyles.specLimitsTable}>
-                  {[
-                    { label: 'USL', value: dailySpec.max, color: '#be123c' },
-                    { label: 'UCL', value: dailySpec.ucl, color: '#b45309' },
-                    { label: 'CL', value: dailySpec.cl, color: '#059669' },
-                    { label: 'LCL', value: dailySpec.lcl, color: '#b45309' },
-                    { label: 'LSL', value: dailySpec.min, color: '#be123c' },
-                    { label: 'Avg', value: dRecords.length > 0 ? dAvg : null, color: 'var(--accent-600)' },
-                  ].map(c => (
+                  {getTempSpecCells(
+                    dailySpec,
+                    dRecords.length > 0 ? dAvg : null
+                  ).map(c => (
                     <div key={c.label} className={specStyles.specCell}>
                       <span className={specStyles.specCellLabel}>{c.label}</span>
                       <span className={specStyles.specCellValue} style={{ color: c.color }}>
@@ -924,8 +993,14 @@ export default function OvenPage() {
                       <div style={{ width: 1, height: 12, background: 'var(--border-subtle)', margin: '0 4px' }} />
                       {[
                         { color: colors.error, label: `USL ${dailySpec.max} / LSL ${dailySpec.min} ${dailySpec.unit}`, dash: true },
-                        { color: colors.warning, label: `UCL ${dailySpec.ucl} / LCL ${dailySpec.lcl} ${dailySpec.unit}`, dash: true },
-                        { color: colors.cl, label: `CL ${dailySpec.cl} ${dailySpec.unit}`, dash: false },
+                        ...(dailySpec.ucl != null
+                          ? [{ color: colors.warning, label: `UCL ${dailySpec.ucl} / LCL ${dailySpec.lcl} ${dailySpec.unit}`, dash: true }]
+                          : dailySpec.iMax != null
+                            ? [{ color: colors.warning, label: `I-Max ${dailySpec.iMax} / I-Min ${dailySpec.iMin} ${dailySpec.unit}`, dash: true }]
+                            : []),
+                        ...(dailySpec.cl != null
+                          ? [{ color: colors.cl, label: `CL ${dailySpec.cl} ${dailySpec.unit}`, dash: false }]
+                          : []),
                       ].map((item, i) => (
                         <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                           <span style={{ display: 'inline-block', width: 18, height: 0, borderTop: `2px ${item.dash ? 'dashed' : 'solid'} ${item.color}`, opacity: 0.9 }} />
@@ -1020,12 +1095,27 @@ export default function OvenPage() {
                           </defs>
                           <CartesianGrid stroke={colors.grid} vertical={false} />
                           <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 9, dy: 8, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} interval={dTickInterval} height={40} />
-                          <YAxis domain={dDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={56} />
-                          <Tooltip content={<DailyTooltip />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
+                          <YAxis
+                            domain={dDomain}
+                            ticks={dTicks}
+                            interval={0}
+                            tick={{ fontSize: 11, fill: colors.axis }}
+                            tickLine={false}
+                            axisLine={false}
+                            tickFormatter={(v: number) => v.toFixed(1)}
+                            width={56}
+                          />
                           <ReferenceLine y={dailySpec.max} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                           <ReferenceLine y={dailySpec.min} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                           {dailySpec.ucl != null && <ReferenceLine y={dailySpec.ucl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
                           {dailySpec.lcl != null && <ReferenceLine y={dailySpec.lcl} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+                          {/* เพิ่มหลัง ReferenceLine ucl/lcl ใน Daily chart */}
+                          {dailySpec.ucl == null && dailySpec.iMax != null && (
+                            <ReferenceLine y={dailySpec.iMax} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                          )}
+                          {dailySpec.ucl == null && dailySpec.iMin != null && (
+                            <ReferenceLine y={dailySpec.iMin} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
+                          )}
                           {dailySpec.cl != null && <ReferenceLine y={dailySpec.cl} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />}
                           <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenDailyGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={false} />
                           <Line type="monotone" dataKey="temp" stroke={colors.accent} strokeWidth={1.5} strokeOpacity={0.9}

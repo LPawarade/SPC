@@ -22,6 +22,7 @@ import {
   type DailyShift, type RefrigDailyRecord, type RefrigDailySpec,
   getAvgTemp,
   OfflineProcess,
+  getTempSpecCells,
 } from '@/app/lib/offlineTypes'
 import { useChartColors } from '@/app/lib/inlineHelpers'
 import layoutStyles from '../styles/layout.module.css'
@@ -185,6 +186,7 @@ export default function RefrigeratorPage() {
   // WHY: 'trend' และ 'ALL' เป็น UX default ที่ valid ไม่ใช่ hardcode data
   const [tab, setTab] = useState<TabMode>(() => readParam('tab', 'trend') as TabMode)
   const [tMonth, setTMonth] = useState<string>(() => readParam('tMonth'))
+  const [tYear, setTYear] = useState<string>(() => readParam('tYear', String(new Date().getFullYear())))
   const [tMachineNo, setTMachineNo] = useState<string>(() => readParam('tMachineNo'))
   const [dDate, setDDate] = useState<string>(() => readParam('dDate'))
   const [dShift, setDShift] = useState<DailyShift | 'ALL'>(() => readParam('dShift', 'ALL') as DailyShift | 'ALL')
@@ -196,7 +198,14 @@ export default function RefrigeratorPage() {
   const { fetchData } = useOfflineData()
 
   // ── useMemo ───────────────────────────────────────────────────────────
-  const trendMonths = useMemo(() => getLast12Months(), [])
+  const availableYears = useMemo(() => {
+    const cur = new Date().getFullYear()
+    return [cur, cur - 1, cur - 2].map(y => ({ value: String(y), label: String(y) }))
+  }, [])
+
+  const trendMonths = useMemo(() => {
+    return getLast12Months().filter(m => m.startsWith(tYear))
+  }, [tYear])
 
   const trendSpec = useMemo((): TempSpec => {
     const found = findSpec(tMachineNo)
@@ -205,11 +214,15 @@ export default function RefrigeratorPage() {
       machineNo: tMachineNo ?? '',
       model: found?.ModelCoreName ?? '',
       max: found?.MaxVal ?? 0,
-      ucl: found?.UCL ?? 0,
-      cl: found?.CL ?? 0,
-      lcl: found?.LCL ?? 0,
+      ucl: found?.UCL ?? null,
+      cl: found?.CL ?? null,
+      lcl: found?.LCL ?? null,
       min: found?.MinVal ?? 0,
       unit: found?.Unit ?? '°C',
+      iMax: found?.I_Max ?? null,
+      iMin: found?.I_Min ?? null,
+      mrMax: found?.MR_Max ?? null,
+      mrMin: found?.MR_Min ?? null,
     }
   }, [findSpec, tMachineNo])
 
@@ -220,11 +233,15 @@ export default function RefrigeratorPage() {
       machineNo: dMachineNo ?? '',
       model: found?.ModelCoreName ?? '',
       max: found?.MaxVal ?? 0,
-      ucl: found?.UCL ?? 0,
-      cl: found?.CL ?? 0,
-      lcl: found?.LCL ?? 0,
+      ucl: found?.UCL ?? null,
+      cl: found?.CL ?? null,
+      lcl: found?.LCL ?? null,
       min: found?.MinVal ?? 0,
       unit: found?.Unit ?? '°C',
+      iMax: found?.I_Max ?? null,
+      iMin: found?.I_Min ?? null,
+      mrMax: found?.MR_Max ?? null,
+      mrMin: found?.MR_Min ?? null,
     }
   }, [findSpec, dMachineNo])
 
@@ -262,9 +279,7 @@ export default function RefrigeratorPage() {
   useEffect(() => {
     if (!ready) return
     syncUrl({
-      tab,
-      tMonth,
-      tMachineNo,
+      tab, tYear, tMonth, tMachineNo,   // ← เพิ่ม tYear
       dDate,
       dShift: dShift !== 'ALL' ? dShift : undefined,
       dMachineNo,
@@ -484,18 +499,34 @@ export default function RefrigeratorPage() {
     status: getTempStatus(r.temp, trendSpec),
     rawDate: r.date, rawTime: r.time, id: r.id,
   })), [tRecords, trendSpec])
-
+  // แทน tDomain และเพิ่ม tTicks
   const tDomain = useMemo((): [number, number] => {
-    if (!tChartData.length) {
-      const pad = (trendSpec.max - trendSpec.min) * 0.08 || 2
-      return [trendSpec.min - pad, trendSpec.max + pad]
-    }
-    const temps = tChartData.map(d => d.temp)
-    const mn = Math.min(trendSpec.min, ...temps)
-    const mx = Math.max(trendSpec.max, ...temps)
-    const pad = (mx - mn) * 0.08 || 2
-    return [mn - pad, mx + pad]
+    const specMin = trendSpec.min   // LSL = -48
+    const specMax = trendSpec.max   // USL = -38
+    const range = Math.abs(specMax - specMin) || 10
+    const pad = range * 0.15        // 1.5
+
+    const allVals = [
+      specMin, specMax,
+      trendSpec.ucl, trendSpec.lcl, trendSpec.cl,
+      ...tChartData.map(d => d.temp),
+    ].filter((v): v is number => v !== null && v !== undefined)
+
+    const mn = Math.min(...allVals)
+    const mx = Math.max(...allVals)
+
+    return [
+      Math.floor((mn - pad) * 10) / 10,   // snap to 1 decimal
+      Math.ceil((mx + pad) * 10) / 10,
+    ]
   }, [tChartData, trendSpec])
+
+  // เพิ่ม tTicks — บังคับให้เส้น reference ตรงกับ tick บน Y-axis
+  const tTicks = useMemo(() => {
+    const vals = [trendSpec.max, trendSpec.ucl, trendSpec.cl, trendSpec.lcl, trendSpec.min]
+      .filter((v): v is number => v !== null && v !== undefined)
+    return [...new Set(vals)].sort((a, b) => a - b)
+  }, [trendSpec])
 
   const tTickInterval = tChartData.length > 15 ? Math.ceil(tChartData.length / 15) - 1 : 0
   const tCountOk = tRecords.filter(r => getTempStatus(r.temp, trendSpec) === 'ok').length
@@ -508,13 +539,31 @@ export default function RefrigeratorPage() {
   })), [dRecords])
 
   const dDomain = useMemo((): [number, number] => {
-    if (!dChartData.length) return [0, 1]
-    const vals = dChartData.map(d => d.temp)
-    const mn = Math.min(...vals)
-    const mx = Math.max(...vals)
-    const pad = Math.max((mx - mn) * 0.08, 1)
-    return [Math.floor(mn - pad), Math.ceil(mx + pad)]
-  }, [dChartData])
+    const specMin = dailySpec.min
+    const specMax = dailySpec.max
+    const range = Math.abs(specMax - specMin) || 10
+    const pad = range * 0.15
+
+    const allVals = [
+      specMin, specMax,
+      dailySpec.ucl, dailySpec.lcl, dailySpec.cl,
+      ...dChartData.map(d => d.temp),
+    ].filter((v): v is number => v !== null && v !== undefined)
+
+    if (allVals.length === 0) return [0, 1]
+    const mn = Math.min(...allVals)
+    const mx = Math.max(...allVals)
+    return [
+      Math.floor((mn - pad) * 10) / 10,
+      Math.ceil((mx + pad) * 10) / 10,
+    ]
+  }, [dChartData, dailySpec])
+
+  const dTicks = useMemo(() => {
+    const vals = [dailySpec.max, dailySpec.ucl, dailySpec.cl, dailySpec.lcl, dailySpec.min]
+      .filter((v): v is number => v !== null && v !== undefined)
+    return [...new Set(vals)].sort((a, b) => a - b)
+  }, [dailySpec])
 
   const dAvg = useMemo(() => getAvgTemp(dRecords), [dRecords])
   const dOkCnt = dRecords.filter(r => r.judge === 'OK').length
@@ -585,8 +634,19 @@ export default function RefrigeratorPage() {
           <section className={filterStyles.filterSection}>
             <div className={filterStyles.filterGrid} style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
               <div className={filterStyles.filterField}>
+                <label className={filterStyles.filterLabel}>Year</label>
+                <FilterSelect value={tYear} options={availableYears} onChange={v => { setTYear(v); setTMonth('') }} />
+              </div>
+              <div className={filterStyles.filterField}>
                 <label className={filterStyles.filterLabel}>Month</label>
-                <FilterSelect value={tMonth} options={trendMonths.map(m => ({ value: m, label: formatMonthDisplay(m) }))} onChange={v => setTMonth(v)} />
+                <FilterSelect
+                  value={tMonth}
+                  options={trendMonths.map(m => ({
+                    value: m,
+                    label: new Date(m + '-01').toLocaleString('en', { month: 'long' }),
+                  }))}
+                  onChange={v => setTMonth(v)}
+                />
               </div>
               <div className={filterStyles.filterField}>
                 <label className={filterStyles.filterLabel}>Machine No.</label>
@@ -616,17 +676,15 @@ export default function RefrigeratorPage() {
                     <span className={specStyles.specMachine}>{trendSpec.machineNo} · {trendSpec.model}</span>
                   </div>
                   <div className={specStyles.specLimitsTable}>
-                    {[
-                      { label: 'USL', value: trendSpec.max, color: '#be123c' },
-                      { label: 'UCL', value: trendSpec.ucl, color: '#b45309' },
-                      { label: 'CL', value: trendSpec.cl, color: '#059669' },
-                      { label: 'LCL', value: trendSpec.lcl, color: '#b45309' },
-                      { label: 'LSL', value: trendSpec.min, color: '#be123c' },
-                      { label: 'Avg', value: tRecords.length > 0 ? tRecords.reduce((s, r) => s + r.temp, 0) / tRecords.length : null, color: 'var(--accent-600)' },
-                    ].map(c => (
+                    {getTempSpecCells(
+                      trendSpec,
+                      tRecords.length > 0 ? tRecords.reduce((s, r) => s + r.temp, 0) / tRecords.length : null
+                    ).map(c => (
                       <div key={c.label} className={specStyles.specCell}>
                         <span className={specStyles.specCellLabel}>{c.label}</span>
-                        <span className={specStyles.specCellValue} style={{ color: c.color }}>{c.value !== null ? Number(c.value).toFixed(1) : '---'}</span>
+                        <span className={specStyles.specCellValue} style={{ color: c.color }}>
+                          {c.value !== null ? Number(c.value).toFixed(1) : '---'}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -694,7 +752,16 @@ export default function RefrigeratorPage() {
                         </defs>
                         <CartesianGrid stroke={colors.grid} vertical={false} />
                         <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={tTickInterval} height={80} />
-                        <YAxis domain={tDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={52} />
+                        <YAxis
+                          domain={tDomain}
+                          ticks={tTicks}        // ← เพิ่มบรรทัดนี้
+                          interval={0}          // ← เพิ่มบรรทัดนี้ (แสดง tick ทุกตัว)
+                          tick={{ fontSize: 11, fill: colors.axis }}
+                          tickLine={false}
+                          axisLine={false}
+                          tickFormatter={(v: number) => v.toFixed(1)}
+                          width={52}
+                        />
                         <Tooltip content={<TrendTooltip spec={trendSpec} />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                         <ReferenceLine y={trendSpec.max} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                         <ReferenceLine y={trendSpec.min} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
@@ -860,17 +927,15 @@ export default function RefrigeratorPage() {
                   <span className={specStyles.specMachine}>{dailySpec.machineNo} · {dailySpec.model} · {dShift === 'ALL' ? 'All Shifts' : `Shift ${dShift}`}</span>
                 </div>
                 <div className={specStyles.specLimitsTable}>
-                  {[
-                    { label: 'Spec-Max', value: dailySpec.max, color: '#be123c' },
-                    { label: 'UCL', value: dailySpec.ucl, color: '#b45309' },
-                    { label: 'CL', value: dailySpec.cl, color: '#059669' },
-                    { label: 'LCL', value: dailySpec.lcl, color: '#b45309' },
-                    { label: 'Spec-Min', value: dailySpec.min, color: '#be123c' },
-                    { label: 'Avg', value: dRecords.length > 0 ? dAvg : null, color: 'var(--accent-600)' },
-                  ].map(c => (
+                  {getTempSpecCells(
+                    dailySpec,
+                    dRecords.length > 0 ? dAvg : null
+                  ).map(c => (
                     <div key={c.label} className={specStyles.specCell}>
                       <span className={specStyles.specCellLabel}>{c.label}</span>
-                      <span className={specStyles.specCellValue} style={{ color: c.color }}>{c.value !== null ? Number(c.value).toFixed(2) : '---'}</span>
+                      <span className={specStyles.specCellValue} style={{ color: c.color }}>
+                        {c.value !== null ? Number(c.value).toFixed(1) : '---'}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -954,11 +1019,11 @@ export default function RefrigeratorPage() {
                               const shiftColor: Record<string, string> = { A: '#2563eb', B: '#7c3aed', C: '#0891b2' }
                               return (
                                 <tr
-                                key={r.id}
-                                className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ''} ${r.judge === 'NG' ? tableStyles.rowOoc : ''}`}
-                                onClick={() => setConfirmDelDailyId(null)}
-                                onDoubleClick={() => isAdmin && setEditDailyRecord(r)}
-                              >
+                                  key={r.id}
+                                  className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ''} ${r.judge === 'NG' ? tableStyles.rowOoc : ''}`}
+                                  onClick={() => setConfirmDelDailyId(null)}
+                                  onDoubleClick={() => isAdmin && setEditDailyRecord(r)}
+                                >
                                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(r.date)}</td>
                                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(r.time)}</td>
                                   <td className={tableStyles.td}><span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', fontWeight: 700, color: shiftColor[r.shift] }}>{r.shift}</span></td>
@@ -970,26 +1035,26 @@ export default function RefrigeratorPage() {
                                   </td>
                                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{r.mcNo}</td>
                                   {isAdmin && (
-  <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={e => e.stopPropagation()}>
-    <span className={tableStyles.tdActionsInner}>
-      <button className={tableStyles.editBtn} onClick={() => setEditDailyRecord(r)} type="button">Edit</button>
-      <button
-        className={`${tableStyles.deleteBtn} ${confirmDelDailyId === r.id ? tableStyles.deleteBtnConfirm : ''}`}
-        onClick={() => {
-          if (confirmDelDailyId !== r.id) { setConfirmDelDailyId(r.id); return }
-          setDRecords(prev => prev.filter(x => x.id !== r.id))
-          setConfirmDelDailyId(null)
-        }}
-        type="button"
-      >
-        {confirmDelDailyId === r.id ? 'Confirm' : 'Delete'}
-      </button>
-      {confirmDelDailyId === r.id && (
-        <button className={tableStyles.cancelBtn} onClick={() => setConfirmDelDailyId(null)} type="button">Cancel</button>
-      )}
-    </span>
-  </td>
-)}
+                                    <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={e => e.stopPropagation()}>
+                                      <span className={tableStyles.tdActionsInner}>
+                                        <button className={tableStyles.editBtn} onClick={() => setEditDailyRecord(r)} type="button">Edit</button>
+                                        <button
+                                          className={`${tableStyles.deleteBtn} ${confirmDelDailyId === r.id ? tableStyles.deleteBtnConfirm : ''}`}
+                                          onClick={() => {
+                                            if (confirmDelDailyId !== r.id) { setConfirmDelDailyId(r.id); return }
+                                            setDRecords(prev => prev.filter(x => x.id !== r.id))
+                                            setConfirmDelDailyId(null)
+                                          }}
+                                          type="button"
+                                        >
+                                          {confirmDelDailyId === r.id ? 'Confirm' : 'Delete'}
+                                        </button>
+                                        {confirmDelDailyId === r.id && (
+                                          <button className={tableStyles.cancelBtn} onClick={() => setConfirmDelDailyId(null)} type="button">Cancel</button>
+                                        )}
+                                      </span>
+                                    </td>
+                                  )}
                                 </tr>
                               )
                             })}
@@ -1009,7 +1074,16 @@ export default function RefrigeratorPage() {
                           </defs>
                           <CartesianGrid stroke={colors.grid} vertical={false} />
                           <XAxis dataKey="label" stroke={colors.axis} tick={{ fontSize: 9, dy: 8, fill: colors.axis }} tickLine={false} axisLine={{ stroke: colors.axis, strokeOpacity: 0.4 }} interval={dTickInterval} height={40} />
-                          <YAxis domain={dDomain} tick={{ fontSize: 11, fill: colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={56} />
+                          <YAxis
+                            domain={dDomain}
+                            ticks={dTicks}
+                            interval={0}
+                            tick={{ fontSize: 11, fill: colors.axis }}
+                            tickLine={false}
+                            axisLine={false}
+                            tickFormatter={(v: number) => v.toFixed(1)}
+                            width={56}
+                          />
                           <Tooltip content={<DailyTooltip />} cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: '4 2', opacity: 0.5 }} />
                           <ReferenceLine y={dailySpec.max} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
                           <ReferenceLine y={dailySpec.min} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
