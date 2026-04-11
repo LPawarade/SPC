@@ -52,25 +52,28 @@ const SLOW_REQUEST_THRESHOLD_MS = 500
 const allowedOrigins = config.cors?.allowedOrigins ?? []
 
 app.use(cors({
+  origin(requestOrigin, callback) {
+    return callback(null, true)  // อนุญาตทุก origin
+  },
   // WHY: ใช้ function แทน string เพื่อ validate origin แต่ละ request
   // string เดียวรองรับได้แค่ origin เดียว — function รองรับได้หลาย origin
-  // และสามารถ log origin ที่ไม่รู้จักได้เพื่อ debug
-  origin(requestOrigin, callback) {
-    if (!requestOrigin) return callback(null, true)
+  // // และสามารถ log origin ที่ไม่รู้จักได้เพื่อ debug
+  // origin(requestOrigin, callback) {
+  //   if (!requestOrigin) return callback(null, true)
 
-    // อนุญาต localhost ทุก port (dev)
-    const isLocalhost = /^http:\/\/localhost:\d+$/.test(requestOrigin)
+  //   // อนุญาต localhost ทุก port (dev)
+  //   const isLocalhost = /^http:\/\/localhost:\d+$/.test(requestOrigin)
 
-    // อนุญาต same-network IP (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
-    const isPrivateIP = /^http:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01]))\d+\.\d+:\d+$/.test(requestOrigin)
+  //   // อนุญาต same-network IP (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
+  //   const isPrivateIP = /^http:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01]))\d+\.\d+:\d+$/.test(requestOrigin)
 
-    if (allowedOrigins.includes(requestOrigin) || isLocalhost || isPrivateIP) {
-      return callback(null, true)
-    }
+  //   if (allowedOrigins.includes(requestOrigin) || isLocalhost || isPrivateIP) {
+  //     return callback(null, true)
+  //   }
 
-    console.warn(`[CORS] Blocked origin: ${requestOrigin}`)
-    callback(new Error(`Origin ${requestOrigin} not allowed by CORS`))
-  },
+  //   console.warn(`[CORS] Blocked origin: ${requestOrigin}`)
+  //   callback(new Error(`Origin ${requestOrigin} not allowed by CORS`))
+  // },
   // WHY: credentials: true จำเป็นสำหรับให้ Browser ส่ง httpOnly cookie มาด้วย
   // ถ้าไม่ set Browser จะไม่แนบ cookie ไปกับ cross-origin request
   // แม้ว่า client จะ set credentials: 'include' ก็ตาม
@@ -80,25 +83,31 @@ app.use(cors({
 }))
 
 // ─── 2. Helmet ────────────────────────────────────────────────────────────────
-
 app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'", ...allowedOrigins],
-      fontSrc: ["'self'"],
-      objectSrc: ["'none'"],
-      mediaSrc: ["'self'"],
-      frameSrc: ["'none'"],
-    },
-  },
+  contentSecurityPolicy: false,  // ปิด CSP
   crossOriginEmbedderPolicy: false,
   crossOriginOpenerPolicy: false,
   hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
 }))
+
+// app.use(helmet({
+//   contentSecurityPolicy: {
+//     directives: {
+//       defaultSrc: ["'self'"],
+//       scriptSrc: ["'self'"],
+//       styleSrc: ["'self'", "'unsafe-inline'"],
+//       imgSrc: ["'self'", "data:", "https:"],
+//       connectSrc: ["'self'", ...allowedOrigins],
+//       fontSrc: ["'self'"],
+//       objectSrc: ["'none'"],
+//       mediaSrc: ["'self'"],
+//       frameSrc: ["'none'"],
+//     },
+//   },
+//   crossOriginEmbedderPolicy: false,
+//   crossOriginOpenerPolicy: false,
+//   hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
+// }))
 
 // ─── 3. Body + Cookie Parser ──────────────────────────────────────────────────
 
