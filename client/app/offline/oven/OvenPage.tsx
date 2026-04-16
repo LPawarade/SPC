@@ -42,8 +42,13 @@ import {
 } from "@/app/lib/offlineTypes";
 import { useChartColors } from "@/app/lib/inlineHelpers";
 import {
-  fmtDate, fmtTime, formatMonthDisplay, getLast12Months,
-  formatChartLabel, readParam, syncUrl,
+  fmtDate,
+  fmtTime,
+  formatMonthDisplay,
+  getLast12Months,
+  formatChartLabel,
+  readParam,
+  syncUrl,
 } from "@/app/lib/offlineUtils";
 import {
   excelFill,
@@ -436,12 +441,20 @@ export default function OvenPage() {
     loading: specLoading,
     refetchSpec,
     specs,
+    filteredSpecs, // ← เพิ่ม
+    typeOptions, // ← เพิ่ม
+    modelOptions, // ← เพิ่ม
+    selectedTypeId, // ← เพิ่ม
+    setSelectedTypeId, // ← เพิ่ม
+    selectedModel, // ← เพิ่ม
+    setSelectedModel, // ← เพิ่ม
   } = useOfflineSpec("Oven");
+
   const { fetchData } = useOfflineData();
   const availMonths = useMemo(
-  () => getLast12Months().filter(m => m.startsWith(tYear)),
-  [tYear],
-)
+    () => getLast12Months().filter((m) => m.startsWith(tYear)),
+    [tYear],
+  );
 
   const availableYears = useMemo(() => {
     const cur = new Date().getFullYear();
@@ -491,9 +504,10 @@ export default function OvenPage() {
       mrMin: found?.MR_Min ?? null,
     };
   }, [findSpec, dMachineNo]);
+
   const machineOptions = useMemo(
-    () => specs.map((s) => ({ value: s.Machine, label: s.Machine })),
-    [specs],
+    () => filteredSpecs.map((s) => ({ value: s.Machine, label: s.Machine })),
+    [filteredSpecs],
   );
 
   const showTrendSkeleton = tLoading || !tApplied;
@@ -518,51 +532,55 @@ export default function OvenPage() {
     }
     setRole(storedRole);
     setUser(storedUser);
-   if (!readParam('tMonth')) {
-  const months = getLast12Months().filter(m => m.startsWith(String(new Date().getFullYear())))
-  if (months.length > 0) setTMonth(months[0])
-}
+    if (!readParam("tMonth")) {
+      const months = getLast12Months().filter((m) =>
+        m.startsWith(String(new Date().getFullYear())),
+      );
+      if (months.length > 0) setTMonth(months[0]);
+    }
     setReady(true);
   }, [router]);
 
- useEffect(() => {
-  if (!tMachineNo && specs.length > 0) setTMachineNo(specs[0].Machine);
-  if (!dMachineNo && specs.length > 0) setDMachineNo(specs[0].Machine);
-// eslint-disable-next-line react-hooks/exhaustive-deps
-}, [specs]);
+  useEffect(() => {
+    if (!tMachineNo && specs.length > 0) setTMachineNo(specs[0].Machine);
+    if (!dMachineNo && specs.length > 0) setDMachineNo(specs[0].Machine);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [specs]);
 
   // ── URL sync ──────────────────────────────────────────────────────────
   useEffect(() => {
     if (!ready) return;
     syncUrl({
-  tab,
-  tYear,
-  tMonth,
-  tMachineNo,
-  dDate,
-  dShift: dShift !== 'ALL' ? dShift : undefined,
-  dMachineNo,
-});
- }, [tab, tYear, tMonth, tMachineNo, dDate, dShift, dMachineNo, ready]);
+      tab,
+      tYear,
+      tMonth,
+      tMachineNo,
+      dDate,
+      dShift: dShift !== "ALL" ? dShift : undefined,
+      dMachineNo,
+    });
+  }, [tab, tYear, tMonth, tMachineNo, dDate, dShift, dMachineNo, ready]);
 
   useEffect(() => {
     setTApplied(false);
     setTRecords([]);
   }, [tMonth]);
 
-  useEffect(() => { setTMonth('') }, [tYear])
+  useEffect(() => {
+    setTMonth("");
+  }, [tYear]);
 
   useEffect(() => {
     setDApplied(false);
     setDRecords([]);
   }, [dDate, dShift]);
 
-useEffect(() => {
-  if (!ready || !specs.length || !tMachineNo) return;
-  if (tab === "trend" && tApplied) handleTrendApply();
-  if (tab === "daily" && dApplied) handleDailyApply();
-// eslint-disable-next-line react-hooks/exhaustive-deps
-}, [isReal]);
+  useEffect(() => {
+    if (!ready || !specs.length || !tMachineNo) return;
+    if (tab === "trend" && tApplied) handleTrendApply();
+    if (tab === "daily" && dApplied) handleDailyApply();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isReal]);
 
   // ── Apply Trend ───────────────────────────────────────────────────────
   const handleTrendApply = useCallback(async () => {
@@ -686,8 +704,8 @@ useEffect(() => {
     return () => {
       abortRef.current?.abort();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [ready, specs.length, tMachineNo, handleTrendApply, handleDailyApply]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, specs.length, tMachineNo, handleTrendApply, handleDailyApply]);
 
   // ── Settings back ─────────────────────────────────────────────────────
   const handleSettingsBack = useCallback(() => {
@@ -1046,27 +1064,69 @@ useEffect(() => {
         {tab === "trend" && (
           <>
             <section className={filterStyles.filterSection}>
-             <div className={filterStyles.filterGrid} style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
-  <div className={filterStyles.filterField}>
-    <label className={filterStyles.filterLabel}>Year</label>
-    <FilterSelect value={tYear} options={availableYears} onChange={v => { setTYear(v); setTMonth('') }} />
-  </div>
-  <div className={filterStyles.filterField}>
-    <label className={filterStyles.filterLabel}>Month</label>
-    <FilterSelect
-      value={tMonth}
-      options={availMonths.map(m => ({
-        value: m,
-        label: new Date(m + '-01').toLocaleString('en', { month: 'long' }),
-      }))}
-      onChange={v => setTMonth(v)}
-    />
-  </div>
-  <div className={filterStyles.filterField}>
-    <label className={filterStyles.filterLabel}>Machine No.</label>
-    <FilterSelect value={tMachineNo} options={machineOptions} onChange={v => setTMachineNo(v)} />
-  </div>
-</div>
+              <div
+                className={filterStyles.filterGrid}
+                style={{ gridTemplateColumns: "repeat(3, minmax(0,1fr))" }}
+              >
+                <div className={filterStyles.filterField}>
+                  <label className={filterStyles.filterLabel}>Type</label>
+                  <FilterSelect
+                    value={selectedTypeId ? String(selectedTypeId) : ""}
+                    options={typeOptions}
+                    onChange={(v) => {
+                      setSelectedTypeId(v ? Number(v) : null);
+                      setSelectedModel("ALL");
+                      setTMachineNo("");
+                    }}
+                  />
+                </div>
+                <div className={filterStyles.filterField}>
+                  <label className={filterStyles.filterLabel}>Model</label>
+                  <FilterSelect
+                    value={selectedModel}
+                    options={modelOptions}
+                    disabled={!selectedTypeId}
+                    onChange={(v) => {
+                      setSelectedModel(v);
+                      setTMachineNo("");
+                    }}
+                  />
+                </div>
+                <div className={filterStyles.filterField}>
+                  <label className={filterStyles.filterLabel}>Year</label>
+                  <FilterSelect
+                    value={tYear}
+                    options={availableYears}
+                    onChange={(v) => {
+                      setTYear(v);
+                      setTMonth("");
+                    }}
+                  />
+                </div>
+                <div className={filterStyles.filterField}>
+                  <label className={filterStyles.filterLabel}>Month</label>
+                  <FilterSelect
+                    value={tMonth}
+                    options={availMonths.map((m) => ({
+                      value: m,
+                      label: new Date(m + "-01").toLocaleString("en", {
+                        month: "long",
+                      }),
+                    }))}
+                    onChange={(v) => setTMonth(v)}
+                  />
+                </div>
+                <div className={filterStyles.filterField}>
+                  <label className={filterStyles.filterLabel}>
+                    Machine No.
+                  </label>
+                  <FilterSelect
+                    value={tMachineNo}
+                    options={machineOptions}
+                    onChange={(v) => setTMachineNo(v)}
+                  />
+                </div>
+              </div>
               <div className={filterStyles.filterActions}>
                 <button
                   className={topbarStyles.btnSecondary}
@@ -2615,9 +2675,14 @@ useEffect(() => {
                                   />
                                 )}
                                 <Tooltip
-  content={<DailyTooltip />}
-  cursor={{ stroke: colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }}
-/>
+                                  content={<DailyTooltip />}
+                                  cursor={{
+                                    stroke: colors.axis,
+                                    strokeWidth: 1,
+                                    strokeDasharray: "4 2",
+                                    opacity: 0.5,
+                                  }}
+                                />
                                 <Area
                                   type="monotone"
                                   dataKey="temp"

@@ -9,12 +9,6 @@ import { OfflineDataRow, OfflineProcess } from './offlineTypes'
 const BASE_URL = config.apiServer
 
 // ─── WHY: สร้าง ENDPOINTS Object เพื่อรวมศูนย์เส้นทาง API ─────────────────
-// เหตุผล: 
-// 1. ถ้า Backend เปลี่ยน Prefix (เช่น /api/inline → /api/v1/inline) แก้จุดเดียวจบ
-// 2. ทำให้ค้นหาว่า "ฟังก์ชันนี้เรียก API ไหน" ได้ง่ายด้วย IDE (Go to Definition)
-// 3. ลดโอกาสพิมพ์ผิด (Typos) เพราะใช้ Auto-complete ได้
-// 4. เป็นเอกสารในตัว (Self-documenting) ว่าระบบมี Endpoint อะไรบ้าง
-// ─────────────────────────────────────────────────────────────────────────
 export const ENDPOINTS = {
   inline: {
     filters: {
@@ -32,7 +26,6 @@ export const ENDPOINTS = {
     data: (params: Record<string, string | undefined>) => {
       const qs = new URLSearchParams()
       Object.entries(params).forEach(([key, value]) => {
-        // WHY: เช็ค undefined ก่อน append — ป้องกันการส่งค่า "undefined" เป็น String ไปให้ Backend
         if (value !== undefined && value !== '') qs.append(key, String(value))
       })
       return `/api/inline/data?${qs.toString()}`
@@ -45,10 +38,17 @@ export const ENDPOINTS = {
     dataById: (id: number) => `/api/offline/data/${id}`,
     dataRoot: '/api/offline/data',
     specs: (process: string) => `/api/offline/specs?process=${encodeURIComponent(process)}`,
+    // WHY: เพิ่ม filtersTypes / filtersModels สำหรับ offline
+    // route เหล่านี้มีอยู่ใน server/offline.js แล้ว (GET /filters/types, /filters/models)
+    // แต่ยังไม่มีใน ENDPOINTS → frontend ไม่สามารถใช้งานได้
+    filtersTypes: (process: string) =>
+      `/api/offline/filters/types?process=${encodeURIComponent(process)}`,
+    filtersModels: (process: string) =>
+      `/api/offline/filters/models?process=${encodeURIComponent(process)}`,
   },
 } as const
 
-// ─── WHY: apiFetch ยังคงเป็น Core Function เดิม แต่ปรับปรุงเล็กน้อย ───────
+// ─── WHY: apiFetch เป็น Core Function ─────────────────────────────────────
 async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
@@ -56,7 +56,7 @@ async function apiFetch<T>(
 ): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
-    credentials: 'include', // WHY: ส่ง Cookie (รวม httpOnly) ข้าม Origin อัตโนมัติ
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       ...(options.headers ?? {}),
@@ -64,7 +64,6 @@ async function apiFetch<T>(
     signal,
   })
 
-  // WHY: เช็ค Content-Type ก่อน res.json() — ป้องกันการพังจาก HTML Error Page
   const contentType = res.headers.get('Content-Type') ?? ''
   if (!contentType.includes('application/json')) {
     throw new Error(`Unexpected response format (HTTP ${res.status}): expected JSON but got ${contentType || 'unknown'}`)
@@ -72,14 +71,13 @@ async function apiFetch<T>(
 
   const data = await res.json()
   if (!res.ok || !data.success) {
-    // WHY: ใช้ data.message ถ้ามี — ทำให้ Error Message มีความหมายต่อ User
     throw new Error(data.message ?? `Request failed: ${res.status}`)
   }
   return data
 }
 
 // ============================================================
-// FILTER DROPDOWNS — Export Functions สำหรับ Hooks ใช้
+// FILTER DROPDOWNS — Inline
 // ============================================================
 
 export async function fetchTypes(signal?: AbortSignal): Promise<TypeOption[]> {
@@ -139,7 +137,7 @@ export async function fetchShifts(
 }
 
 // ============================================================
-// SPEC
+// SPEC — Inline
 // ============================================================
 
 export async function fetchSpec(specId: number, signal?: AbortSignal): Promise<InlineSpec> {
@@ -148,7 +146,7 @@ export async function fetchSpec(specId: number, signal?: AbortSignal): Promise<I
 }
 
 // ============================================================
-// DATA
+// DATA — Inline
 // ============================================================
 
 export interface FetchDataParams {
@@ -169,7 +167,6 @@ export async function fetchInlineData(
   params: FetchDataParams,
   signal?: AbortSignal,
 ): Promise<FetchDataResult> {
-  // WHY: ใช้ buildQueryString Helper — สม่ำเสมอ, ทดสอบง่าย, อ่านง่าย
   const path = ENDPOINTS.inline.data({
     specId: String(params.specId),
     startDate: params.startDate,
@@ -183,7 +180,7 @@ export async function fetchInlineData(
 }
 
 // ============================================================
-// CRUD (Admin Only)
+// CRUD (Admin Only) — Inline
 // ============================================================
 
 export interface UpsertPayload {
@@ -218,15 +215,98 @@ export async function insertInlineRow(payload: InsertPayload): Promise<RawDataPo
 }
 
 // ============================================================
-// OFFLINE API — เพิ่มฟังก์ชันสำหรับ useOfflineData / useOfflineSpec ใช้
+// OFFLINE — Types / Models (สำหรับ filter dropdowns)
+// ============================================================
+
+export interface OfflineTypeOption {
+  id: number
+  type: string
+}
+
+export interface OfflineModelOption {
+  modelTypeId: number
+  modelCoreId: number
+  fullModelName: string
+}
+
+// WHY: แยก fetchOfflineTypes / fetchOfflineModels ออกเป็นฟังก์ชันอิสระ
+// เพื่อให้ useOfflineSpec เรียกพร้อมกัน (Promise.all) ได้
+// และเพื่อให้ caller สามารถ cancel ด้วย AbortSignal แยกกัน
+export async function fetchOfflineTypes(
+  process: string,
+  signal?: AbortSignal,
+): Promise<OfflineTypeOption[]> {
+  const res = await apiFetch<{ data: Array<{ TypeID: number; Type: string }> }>(
+    ENDPOINTS.offline.filtersTypes(process),
+    { credentials: 'include' },
+    signal,
+  )
+  return res.data.map(r => ({ id: r.TypeID, type: r.Type }))
+}
+
+export async function fetchOfflineModels(
+  process: string,
+  signal?: AbortSignal,
+): Promise<OfflineModelOption[]> {
+  const res = await apiFetch<{
+    data: Array<{ ModelTypeID: number; ModelCoreID: number; FullModelName: string }>
+  }>(
+    ENDPOINTS.offline.filtersModels(process),
+    { credentials: 'include' },
+    signal,
+  )
+  return res.data.map(r => ({
+    modelTypeId: r.ModelTypeID,
+    modelCoreId: r.ModelCoreID,
+    fullModelName: r.FullModelName,
+  }))
+}
+
+// ============================================================
+// OFFLINE — Specs + Types + Models (bundled)
+// ============================================================
+
+export interface OfflineSpecsResult {
+  types: OfflineTypeOption[]
+  models: OfflineModelOption[]
+  specs: any[]
+}
+
+// WHY: fetchOfflineSpecs ดึง 3 datasets พร้อมกัน (Promise.all)
+// แทนที่จะดึงแค่ specs อย่างเดิม
+// เพราะ SP sp_Spec_SPC_Offline คืน Types และ Models มาด้วยเสมอ
+// การดึงแยก 3 ครั้งไม่ได้ทำให้ backend ทำงานหนักขึ้น เพราะ server cache SP result ไว้แล้ว
+export async function fetchOfflineSpecs(
+  process: string,
+  signal?: AbortSignal,
+): Promise<OfflineSpecsResult> {
+  const [specsRes, types, models] = await Promise.all([
+    apiFetch<{ data: any[] }>(
+      ENDPOINTS.offline.specs(process),
+      { credentials: 'include' },
+      signal,
+    ),
+    fetchOfflineTypes(process, signal),
+    fetchOfflineModels(process, signal),
+  ])
+
+  return {
+    types,
+    models,
+    specs: specsRes.data,
+  }
+}
+
+// ============================================================
+// OFFLINE — Data
 // ============================================================
 
 export interface FetchOfflineDataParams {
   process: string
   specId: number
-  monthlyOrDaily?: 'Daily' | 'Monthly'
   startDate?: string
   endDate?: string
+  monthlyOrDaily?: 'Daily' | 'Monthly'
   month?: number
   year?: number
   shift?: string
@@ -238,7 +318,7 @@ export interface FetchOfflineDataParams {
 export async function fetchOfflineData(
   params: FetchOfflineDataParams,
   signal?: AbortSignal,
-): Promise<OfflineDataRow[]> {  // ← แก้ Return Type เป็น OfflineDataRow[]
+): Promise<OfflineDataRow[]> {
   const queryParams: Record<string, string> = {
     process: params.process,
     specId: String(params.specId),
@@ -253,24 +333,10 @@ export async function fetchOfflineData(
   if (params.useReal !== undefined) queryParams.useReal = String(params.useReal)
   if (params.model) queryParams.model = params.model
 
-  // WHY: ระบุ Generic Type ให้ตรงกับ Return Type ที่ต้องการ
-  // apiFetch จะคืน { data: OfflineDataRow[] } แล้วเราคืนแค่ .data
   const res = await apiFetch<{ data: OfflineDataRow[] }>(
     ENDPOINTS.offline.data(queryParams),
     { credentials: 'include' },
-    signal
-  )
-  return res.data  // ← Type ตรงกันแล้ว: OfflineDataRow[]
-}
-
-export async function fetchOfflineSpecs(
-  process: string,
-  signal?: AbortSignal,
-): Promise<any[]> { // TODO: Replace `any` with proper OfflineSpec type when available
-  const res = await apiFetch<{ data: any[] }>(
-    ENDPOINTS.offline.specs(process),
-    { credentials: 'include' },
-    signal
+    signal,
   )
   return res.data
 }
@@ -299,7 +365,6 @@ export async function deleteOfflineRow(id: number): Promise<void> {
   await apiFetch<unknown>(ENDPOINTS.offline.dataById(id), { method: 'DELETE' })
 }
 
-// INSERT เผื่อไว้ในอนาคต (เหมือน insertInlineRow)
 export interface OfflineInsertPayload extends OfflineUpsertPayload {
   specId: number
   dateTime: string

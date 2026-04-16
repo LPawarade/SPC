@@ -1,8 +1,9 @@
-// app/lib/useOfflineData.ts (Refactored)
 'use client'
 
-import { useState, useCallback } from 'react'
+// app/lib/useOfflineData.ts (Refactored)
 // WHY: Import API functions จาก api.ts — ทำให้การจัดการ Auth, Error, Retry อยู่จุดเดียว
+
+import { useState, useCallback } from 'react'
 import type { OfflineProcess, OfflineDataRow } from './offlineTypes'
 import { fetchOfflineData } from './api'
 
@@ -35,12 +36,12 @@ export function useOfflineData() {
     setError(null)
 
     try {
-      // WHY: เรียกใช้ fetchOfflineData จาก api.ts — 
+      // WHY: เรียกใช้ fetchOfflineData จาก api.ts —
       // 1. ไม่ต้องจัดการ fetch, credentials, headers, error parsing ซ้ำ
       // 2. ถ้า Backend เปลี่ยนวิธี Auth หรือ Error Format แก้ที่ api.ts ที่เดียว
       // 3. ทำให้ Hook นี้โฟกัสแค่ "จัดการ State ของ UI" เท่านั้น (Single Responsibility)
       const result = await fetchOfflineData(params, signal)
-      
+
       setData(result)
       return result
 
