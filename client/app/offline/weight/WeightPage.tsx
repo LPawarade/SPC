@@ -229,10 +229,11 @@ export default function WeightPage() {
   const [records, setRecords] = useState<WeightRecord[]>([])
   const abortRef = useRef<AbortController | null>(null)
 
-  // [MIGRATED] readParam แทน readUrlFilters() — ไม่มี hardcode machineNo/model
-  const [month, setMonth] = useState<string>(() => readParam('month'))
+  // WHY: แยก year กับ month แทน single month string เหมือน Refrigerator
+  // เพื่อให้ user เลือก year ก่อนแล้วค่อยเลือก month ในปีนั้น
+  const [tYear, setTYear] = useState<string>(() => readParam('tYear', String(new Date().getFullYear())))
+  const [tMonth, setTMonth] = useState<string>(() => readParam('tMonth'))
   const [parameter, setParameter] = useState<ParameterKey>(() => readParam('parameter', 'adhesive') as ParameterKey)
-  const [model, setModel] = useState<string>(() => readParam('model'))
   const [machineNo, setMachineNo] = useState<string>(() => readParam('machineNo'))
   const [head, setHead] = useState<'ALL' | 'A' | 'B'>(() => readParam('head', 'ALL') as 'ALL' | 'A' | 'B')
 
@@ -241,24 +242,22 @@ export default function WeightPage() {
   const isAdmin = role === 'admin'
 
   // ── custom hooks ──────────────────────────────────────────────────────
+  // WHY: specProcess ต้องตรงกับ DB — Oil หรือ Adh (ไม่ใช่ 'Weight' อีกต่อไป)
   const specProcess = isOil ? 'Oil' : 'Adh'
-  const { findSpec, loading: specLoading, refetchSpec, specs } = useOfflineSpec(specProcess)
+  const {
+    findSpec,
+    loading: specLoading,
+    refetchSpec,
+    specs,
+    filteredSpecs,
+    typeOptions,
+    modelOptions,
+    selectedTypeId,
+    setSelectedTypeId,
+    selectedModel,
+    setSelectedModel,
+  } = useOfflineSpec(specProcess)
   const { fetchData } = useOfflineData()
-
-  // ── DEBUG เพิ่มตรงนี้เลย ──────────────────────────────────────────────────────
-  console.log('=== RENDER ===')
-  console.log('specs length:', specs.length)
-  console.log('specs:', specs)
-  console.log('specs detail:', specs.map(s => ({
-    Machine: s.Machine,
-    ModelCoreName: s.ModelCoreName,
-    ProcessName: s.ProcessName,
-  })))
-  console.log('model state:', model)
-  console.log('machineNo state:', machineNo)
-  console.log('readParam model:', readParam('model'))
-  console.log('readParam machineNo:', readParam('machineNo'))
-  // ─────────────────────────────────────────────────────────────────────────────
 
   // ── useMemo ───────────────────────────────────────────────────────────
   const spec = useMemo((): WeightSpec => {
@@ -270,7 +269,7 @@ export default function WeightPage() {
       : null
 
     return {
-      product: found?.ProcessName ?? 'Weight',
+      product: found?.ProcessName ?? (isOil ? 'Oil Amount' : 'Adhesive Amount'),
       parameter: found?.ProcessName ?? '',
       model: found?.ModelCoreName ?? '',
       mcNo: machineNo ?? '',
@@ -287,34 +286,33 @@ export default function WeightPage() {
     }
   }, [findSpec, machineNo])
 
-  // [MIGRATED] getLast12Months จาก offlineUtils
-  const availableMonths = useMemo(() => getLast12Months(), [])
+  // WHY: availableYears ให้เลือกปี — ใช้ pattern เดียวกับ Refrigerator
+  const availableYears = useMemo(() => {
+    const cur = new Date().getFullYear()
+    return [cur, cur - 1, cur - 2].map(y => ({ value: String(y), label: String(y) }))
+  }, [])
 
+  // WHY: trendMonths กรองเดือนตาม year ที่เลือก
+  const trendMonths = useMemo(() => {
+    return getLast12Months().filter(m => m.startsWith(tYear))
+  }, [tYear])
+
+  // WHY: ใช้ filteredSpecs จาก hook แทนการ filter เอง
+  // เพราะ filteredSpecs คำนึงถึง type + model filter แล้ว
   const machineOptions = useMemo(() =>
-    specs
-      .filter(s => model === 'ALL' || s.ModelCoreName === model)
-      .map(s => ({ value: s.Machine, label: s.Machine })),
-    [specs, model])
-
-  // ✅ เพิ่มตรงนี้
-  const modelOptions = useMemo(() => {
-    const unique = [...new Set(specs.map(s => s.ModelCoreName).filter(Boolean))]
-    return [
-      { value: 'ALL', label: 'All Models' },
-      ...unique.map(m => ({ value: m, label: m })),
-    ]
-  }, [specs])
+    filteredSpecs.map(s => ({ value: s.Machine, label: s.Machine })),
+    [filteredSpecs])
 
   useEffect(() => {
-    if (specs.length === 0) return  // ← รอ specs โหลดเสร็จก่อน
+    if (specs.length === 0) return
 
-    const options = specs.filter(s => model === 'ALL' || s.ModelCoreName === model)
-    if (options.length > 0) {
-      setMachineNo(options[0].Machine)
+    // WHY: เมื่อ filteredSpecs เปลี่ยน (type/model เปลี่ยน) → reset machineNo
+    if (filteredSpecs.length > 0) {
+      setMachineNo(filteredSpecs[0].Machine)
     } else {
       setMachineNo('')
     }
-  }, [model, specs])
+  }, [filteredSpecs])
 
   const draftValueParsed = parseFloat(draft.value)
   const draftValid = Boolean(draft.date) && Boolean(draft.time) && Boolean(draft.shift)
@@ -326,10 +324,10 @@ export default function WeightPage() {
     const storedUser = sessionStorage.getItem('spc_user') ?? ''
     if (!storedRole) { router.replace('/login'); return }
     setRole(storedRole); setUser(storedUser)
-    // [MIGRATED] readParam แทน readUrlFilters()
-    if (!readParam('month') && availableMonths.length > 0) setMonth(availableMonths[0])
+    // WHY: ถ้า URL ไม่มี tMonth → default เป็นเดือนแรกของ trendMonths
+    if (!readParam('tMonth') && trendMonths.length > 0) setTMonth(trendMonths[0])
     setReady(true)
-  }, [router, availableMonths])
+  }, [router, trendMonths])
 
   useEffect(() => {
     if (!machineNo && specs.length > 0) {
@@ -337,29 +335,21 @@ export default function WeightPage() {
     }
   }, [specs])
 
-  // [MIGRATED] syncUrl แทน manual URLSearchParams + replaceState
+  // WHY: syncUrl เก็บ tYear + tMonth แยกกัน (ไม่ใช่ month รวม)
   useEffect(() => {
     if (!ready) return
     syncUrl({
-      month,
+      tYear,
+      tMonth,
       parameter,
-      model,
       machineNo,
       head: head !== 'ALL' ? head : undefined,
     })
-  }, [month, parameter, model, machineNo, head, ready])
+  }, [tYear, tMonth, parameter, machineNo, head, ready])
 
   // ── Apply ─────────────────────────────────────────────────────────────
   const handleApply = useCallback(async () => {
-    if (!month) return
-
-    console.log('machineOptions:', machineOptions)
-    console.log('machineNo:', machineNo)
-    console.log('spec:', spec)
-    console.log('findSpec result:', findSpec(machineNo))
-    console.log('isReal:', isReal)
-    console.log('model:', model)
-    console.log('parameter:', parameter)
+    if (!tMonth) return
 
     abortRef.current?.abort()
     const ctrl = new AbortController()
@@ -367,7 +357,7 @@ export default function WeightPage() {
 
     setLoading(true); setRealError(null)
     try {
-      const [y, m] = month.split('-')
+      const [y, m] = tMonth.split('-')
       const found = findSpec(machineNo)
       if (!found?.SpecOfflineID) throw new Error('ไม่พบ SpecOfflineID สำหรับเครื่องนี้')
 
@@ -378,7 +368,7 @@ export default function WeightPage() {
           month: Number(m),
           year: Number(y),
           head: head !== 'ALL' ? head : undefined,
-          model: model !== 'ALL' ? model : found.ModelCoreName, // ← แก้ตรงนี้
+          model: selectedModel !== 'ALL' ? selectedModel : found.ModelCoreName,
           useReal: isReal,
         },
         ctrl.signal
@@ -392,7 +382,6 @@ export default function WeightPage() {
           const date = datePart.slice(0, 10)
           const time = (timePart ?? '00:00:00').slice(0, 8)
           const val = row.avg as number
-          console.log('first row id:', rows[0]?.id, 'keys:', rows[0] ? Object.keys(rows[0]) : [])
           return {
             id: row.id ?? 0,
             date,
@@ -414,12 +403,12 @@ export default function WeightPage() {
     } finally {
       setLoading(false)
     }
-  }, [month, head, machineNo, isOil, isReal, findSpec, fetchData, spec])
+  }, [tMonth, head, machineNo, isOil, isReal, findSpec, fetchData, spec, selectedModel])
 
   // ── Auto-apply on rehydrate ────────────────────────────────────────────
   useEffect(() => {
     if (!ready) return
-    if (month) handleApply()
+    if (tMonth) handleApply()
     return () => { abortRef.current?.abort() }
   }, [ready, handleApply])
 
@@ -500,10 +489,10 @@ export default function WeightPage() {
   const handleExport = useCallback(async () => {
     if (records.length === 0) return
     setExporting(true)
-    try { await exportWeightExcel(records, spec, cpk, avgI, avgMR, month, '') }
+    try { await exportWeightExcel(records, spec, cpk, avgI, avgMR, tMonth, '') }
     catch (e) { console.error('Export failed:', e) }
     finally { setExporting(false) }
-  }, [records, spec, month])
+  }, [records, spec, tMonth])
 
   // ── Derived ───────────────────────────────────────────────────────────
   // [MIGRATED] formatChartLabel แทน formatLabel
@@ -623,9 +612,9 @@ export default function WeightPage() {
 
       <main className={layoutStyles.main}>
 
-        {/* Filter */}
+        {/* Filter — แยก Type / Model / Year / Month / Machine เหมือน Refrigerator */}
         <section className={filterStyles.filterSection}>
-          <div className={filterStyles.filterGrid} style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
+          <div className={`${filterStyles.filterGrid} ${filterStyles.filterGrid3col}`}>
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Parameter</label>
               <FilterSelect
@@ -638,32 +627,66 @@ export default function WeightPage() {
               />
             </div>
             <div className={filterStyles.filterField}>
+              <label className={filterStyles.filterLabel}>Type</label>
+              <FilterSelect
+                value={selectedTypeId ? String(selectedTypeId) : '— Select —'}
+                options={[...typeOptions]}
+                onChange={v => {
+                  setSelectedTypeId(v ? Number(v) : null)
+                  setSelectedModel('ALL')
+                  setMachineNo('')
+                }}
+              />
+            </div>
+            <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Model</label>
-              {/* ✅ เปลี่ยนจาก hardcode เป็น modelOptions */}
-              <FilterSelect value={model} options={modelOptions} onChange={v => setModel(v)} />
+              <FilterSelect
+                value={selectedModel}
+                options={modelOptions}
+                disabled={!selectedTypeId}
+                onChange={v => {
+                  setSelectedModel(v)
+                  setMachineNo('')
+                }}
+              />
+            </div>
+            <div className={filterStyles.filterField}>
+              <label className={filterStyles.filterLabel}>Year</label>
+              <FilterSelect
+                value={tYear}
+                options={availableYears}
+                onChange={v => {
+                  setTYear(v)
+                  setTMonth('')
+                }}
+              />
+            </div>
+            <div className={filterStyles.filterField}>
+              <label className={filterStyles.filterLabel}>Month</label>
+              <FilterSelect
+                value={tMonth}
+                options={trendMonths.map(m => ({
+                  value: m,
+                  label: new Date(m + '-01').toLocaleString('en', { month: 'long' }),
+                }))}
+                onChange={v => setTMonth(v)}
+              />
             </div>
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Machine No.</label>
               <FilterSelect value={machineNo} options={machineOptions} onChange={v => setMachineNo(v)} />
             </div>
-            <div style={{ gridColumn: '1 / span 2', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'inherit' }}>
+            {isOil ? (
               <div className={filterStyles.filterField}>
-                <label className={filterStyles.filterLabel}>Month</label>
-                {/* [MIGRATED] formatMonthDisplay จาก offlineUtils */}
-                <FilterSelect value={month} options={availableMonths.map(m => ({ value: m, label: formatMonthDisplay(m) }))} onChange={v => setMonth(v)} />
+                <label className={filterStyles.filterLabel}>Head</label>
+                <FilterSelect value={head} options={[{ value: 'ALL', label: 'All' }, { value: 'A', label: 'A' }, { value: 'B', label: 'B' }]} onChange={v => setHead(v as 'ALL' | 'A' | 'B')} />
               </div>
-              {isOil ? (
-                <div className={filterStyles.filterField}>
-                  <label className={filterStyles.filterLabel}>Head</label>
-                  <FilterSelect value={head} options={[{ value: 'ALL', label: 'All' }, { value: 'A', label: 'A' }, { value: 'B', label: 'B' }]} onChange={v => setHead(v as 'ALL' | 'A' | 'B')} />
-                </div>
-              ) : <div />}
-            </div>
+            ) : <div />}
             <div />
           </div>
           <div className={filterStyles.filterActions}>
             <button className={topbarStyles.btnSecondary} onClick={() => { setApplied(false); setRecords([]); setRealError(null) }}>Clear</button>
-            <button className={topbarStyles.btnPrimary} onClick={handleApply} disabled={loading || !month}>
+            <button className={topbarStyles.btnPrimary} onClick={handleApply} disabled={loading || !tMonth}>
               {loading ? <><RefreshCw size={13} style={{ animation: 'spin .8s linear infinite' }} /> Loading...</> : 'Apply Filter'}
             </button>
           </div>
@@ -739,7 +762,7 @@ export default function WeightPage() {
               <div className={chartStyles.chartSectionMeta}>
                 <span className={chartStyles.chartSectionTitle}>I-MR Control Chart</span>
                 {/* [MIGRATED] formatMonthDisplay จาก offlineUtils */}
-                <span className={chartStyles.chartSectionSub}>{chartData.length} records · {spec.parameter} · {formatMonthDisplay(month)}</span>
+                <span className={chartStyles.chartSectionSub}>{chartData.length} records · {spec.parameter} · {formatMonthDisplay(tMonth)}</span>
               </div>
               <button type="button" onClick={handleExport} disabled={exporting || records.length === 0}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 12px', border: '1px solid var(--border-default)', borderRadius: 6, fontFamily: 'var(--font-mono)', fontSize: 10, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', cursor: exporting ? 'wait' : 'pointer', background: exporting ? 'var(--accent-50)' : 'var(--surface-0)', color: exporting ? 'var(--accent-700)' : 'var(--text-500)', opacity: records.length === 0 ? 0.38 : 1 }}>
@@ -1051,8 +1074,7 @@ export default function WeightPage() {
 
         {applied && chartData.length === 0 && !loading && (
           <div className={layoutStyles.emptyState}>
-            {/* [MIGRATED] formatMonthDisplay จาก offlineUtils */}
-            <p>No records found for {formatMonthDisplay(month)}</p>
+            <p>No records found for {formatMonthDisplay(tMonth)}</p>
           </div>
         )}
 
@@ -1066,7 +1088,7 @@ export default function WeightPage() {
 
       {showSettings && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--surface-0)' }}>
-          <SettingOfflinePage process="Weight" onBack={handleSettingsBack} />
+          <SettingOfflinePage process={specProcess as any} onBack={handleSettingsBack} />
         </div>
       )}
     </div>

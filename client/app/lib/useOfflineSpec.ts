@@ -86,7 +86,7 @@ export function useOfflineSpec(process: OfflineProcess) {
   // รวม "All Types" ไว้ด้วยเพื่อให้ user ไม่ filter ตาม type ก็ได้
   const typeOptions = useMemo(
     () => [
-      { value: '', label: 'All Types' },
+      // { value: '', label: 'All Types' },
       ...types.map(t => ({ value: String(t.id), label: t.type })),
     ],
     [types],
@@ -102,7 +102,7 @@ export function useOfflineSpec(process: OfflineProcess) {
       : allModels
     const unique = [...new Map(filtered.map(m => [m.fullModelName, m])).values()]
     return [
-      { value: 'ALL', label: 'All Models' },
+      // { value: 'ALL', label: 'All Models' },
       ...unique.map(m => ({ value: m.fullModelName, label: m.fullModelName })),
     ]
   }, [allModels, selectedTypeId])
@@ -118,15 +118,25 @@ export function useOfflineSpec(process: OfflineProcess) {
   // Model matching: เปรียบเทียบ spec.ModelCoreName กับ selectedModel
   const filteredSpecs = useMemo(() => {
     return specs.filter(s => {
-      const selectedTypeName = selectedTypeId
-        ? types.find(t => t.id === selectedTypeId)?.type
-        : null
-
-      const typeOk = !selectedTypeName || s.Type === selectedTypeName
-      const modelOk = !selectedModel || selectedModel === 'ALL' || s.ModelCoreName === selectedModel
+      // ถ้า ModelCoreName === 'ALL' หมายถึง spec นี้ใช้ได้กับทุก model/type
+      // ให้ผ่านเสมอ ไม่ต้อง filter ตาม type
+      const isUniversalSpec = s.ModelCoreName === 'ALL' || !s.ModelCoreName
+  
+      const typeOk = !selectedTypeId 
+        || isUniversalSpec  // ← spec ที่เป็น ALL ให้แสดงเสมอ
+        || allModels.some(
+            m => m.modelTypeId === selectedTypeId 
+              && m.fullModelName === s.ModelCoreName
+          )
+  
+      const modelOk = !selectedModel 
+        || selectedModel === 'ALL' 
+        || isUniversalSpec  // ← spec ที่เป็น ALL ให้แสดงเสมอ
+        || s.ModelCoreName === selectedModel
+  
       return typeOk && modelOk
     })
-  }, [specs, selectedTypeId, selectedModel, types])
+  }, [specs, selectedTypeId, selectedModel, allModels])
 
   // ── machineOptions ─────────────────────────────────────────────────────
   // WHY: expose machineOptions จาก hook โดยตรง

@@ -1099,18 +1099,12 @@ export default function RefrigeratorPage() {
         {tab === "trend" && (
           <>
             <section className={filterStyles.filterSection}>
-              <div
-                className={filterStyles.filterGrid}
-                style={{ gridTemplateColumns: "repeat(3, minmax(0,1fr))" }}
-              >
+            <div className={`${filterStyles.filterGrid} ${filterStyles.filterGrid3col}`}>
                 <div className={filterStyles.filterField}>
                   <label className={filterStyles.filterLabel}>Type</label>
                   <FilterSelect
-                    value={selectedTypeId ? String(selectedTypeId) : ""}
-                    options={[
-                      { value: "", label: "All Types" },
-                      ...typeOptions,
-                    ]}
+                    value={selectedTypeId ? String(selectedTypeId) : "— Select —"}
+                    options={[...typeOptions]}
                     onChange={(v) => {
                       setSelectedTypeId(v ? Number(v) : null);
                       setSelectedModel("ALL");
@@ -1147,23 +1141,20 @@ export default function RefrigeratorPage() {
                     value={tMonth}
                     options={trendMonths.map((m) => ({
                       value: m,
-                      label: new Date(m + "-01").toLocaleString("en", {
-                        month: "long",
-                      }),
+                      label: new Date(m + "-01").toLocaleString("en", { month: "long" }),
                     }))}
                     onChange={(v) => setTMonth(v)}
                   />
                 </div>
                 <div className={filterStyles.filterField}>
-                  <label className={filterStyles.filterLabel}>
-                    Machine No.
-                  </label>
+                  <label className={filterStyles.filterLabel}>Machine No.</label>
                   <FilterSelect
                     value={tMachineNo}
                     options={trendMachineOptions}
                     onChange={(v) => setTMachineNo(v)}
                   />
                 </div>
+                <div /> {/* ← placeholder เพื่อให้ grid row สมดุล */}
               </div>
               <div className={filterStyles.filterActions}>
                 <button
@@ -1229,7 +1220,7 @@ export default function RefrigeratorPage() {
                         trendSpec,
                         tRecords.length > 0
                           ? tRecords.reduce((s, r) => s + r.temp, 0) /
-                              tRecords.length
+                          tRecords.length
                           : null,
                       ).map((c) => (
                         <div key={c.label} className={specStyles.specCell}>
@@ -1909,10 +1900,10 @@ export default function RefrigeratorPage() {
                                     color:
                                       derivedShift !== "—"
                                         ? ({
-                                            A: "#0284c7",
-                                            B: "#7c3aed",
-                                            C: "#0f766e",
-                                          }[derivedShift] ?? "var(--text-700)")
+                                          A: "#0284c7",
+                                          B: "#7c3aed",
+                                          C: "#0f766e",
+                                        }[derivedShift] ?? "var(--text-700)")
                                         : "var(--text-300)",
                                   }}
                                   title="Auto-derived · A 07:00–15:09 · B 15:10–22:59 · C 23:00–06:59"
@@ -2702,8 +2693,8 @@ export default function RefrigeratorPage() {
                                       cy={p.cy}
                                       judge={
                                         (p.payload?.judge ?? "OK") as
-                                          | "OK"
-                                          | "NG"
+                                        | "OK"
+                                        | "NG"
                                       }
                                       shift={p.payload?.shift ?? "A"}
                                       isAdmin={isAdmin}

@@ -1064,14 +1064,11 @@ export default function OvenPage() {
         {tab === "trend" && (
           <>
             <section className={filterStyles.filterSection}>
-              <div
-                className={filterStyles.filterGrid}
-                style={{ gridTemplateColumns: "repeat(3, minmax(0,1fr))" }}
-              >
+            <div className={`${filterStyles.filterGrid} ${filterStyles.filterGrid3col}`}>
                 <div className={filterStyles.filterField}>
                   <label className={filterStyles.filterLabel}>Type</label>
                   <FilterSelect
-                    value={selectedTypeId ? String(selectedTypeId) : ""}
+                    value={selectedTypeId ? String(selectedTypeId) : "— Select —"}
                     options={typeOptions}
                     onChange={(v) => {
                       setSelectedTypeId(v ? Number(v) : null);
@@ -1126,6 +1123,7 @@ export default function OvenPage() {
                     onChange={(v) => setTMachineNo(v)}
                   />
                 </div>
+                <div /> {/* ← placeholder เพื่อให้ grid row สมดุล */}
               </div>
               <div className={filterStyles.filterActions}>
                 <button

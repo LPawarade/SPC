@@ -150,10 +150,11 @@ router.get('/filters/models', async (req, res) => {
     let rows = recordsets[1] ?? []
     if (typeId) rows = rows.filter(r => r.ModelTypeID === typeId)
 
-    const data = deduplicateByKey(rows, 'FullModelName', r => ({
-      ModelCoreID: r.ModelCoreID,
-      FullModelName: r.FullModelName,
-    }))
+      const data = deduplicateByKey(rows, 'FullModelName', r => ({
+        ModelTypeID: r.ModelTypeID, 
+        ModelCoreID: r.ModelCoreID,
+        FullModelName: r.FullModelName,
+      }))
     res.json({ success: true, data })
   } catch (err) {
     handleServerError(res, err, 'GET /offline/filters/models')

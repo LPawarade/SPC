@@ -3,7 +3,7 @@
 // app/lib/offlineTypes.ts
 
 // ── Process ───────────────────────────────────────────────────────────────
-export type OfflineProcess = 'Oven' | 'Frige' | 'Weight' | 'Adh' | 'Oil'
+export type OfflineProcess = 'Oven' | 'Frige' | 'Adh' | 'Oil'
 
 // ── Filter dropdown options ───────────────────────────────────────────────
 export interface OfflineTypeOption {
