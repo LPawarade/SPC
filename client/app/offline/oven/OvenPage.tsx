@@ -1214,9 +1214,9 @@ export default function OvenPage() {
                       <span className={specStyles.specCardTitle}>
                         Oven Trend Chart
                       </span>
-                      <span className={specStyles.specCardMeta}>
+                      {/* <span className={specStyles.specCardMeta}>
                         {specLoading ? "Loading…" : isReal ? "Real" : "Fake"}
-                      </span>
+                      </span> */}
                     </div>
                     <div className={specStyles.specCardProcess}>
                       <span className={specStyles.specProcessName}>

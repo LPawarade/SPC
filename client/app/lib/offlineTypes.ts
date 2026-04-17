@@ -121,7 +121,13 @@ export interface WeightRecord {
   date: string
   time: string
   shift: WeightShift
-  value: number
+  value: number // mapped to avg
+  head: string | null
+  x1: number | null
+  x2: number | null
+  x3: number | null
+  x4: number | null
+  x5: number | null
   mr: number
   lot: string
   smpl: string

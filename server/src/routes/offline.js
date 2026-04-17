@@ -347,11 +347,11 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
 router.post('/data', requireAdmin, async (req, res) => {
   const { process, specId, dateTime, shift, lotMO, head, x1, x2, x3, x4, x5, avg, value } = req.body
 
-  // WHY: Oven/Frige ส่ง avg, Adh/Oil ส่ง value — รองรับทั้งคู่
   const avgOrValue = avg ?? value
 
-  if (!process || !specId || !dateTime || avgOrValue == null)
-    return res.status(400).json({ success: false, message: 'process, specId, dateTime, and avg (or value) required' })
+  // อย่างน้อยต้องมีค่าใดค่าหนึ่ง
+  if (!process || !specId || !dateTime || (avg == null && value == null && x1 == null))
+    return res.status(400).json({ success: false, message: 'process, specId, dateTime, and at least one value/avg/x1 required' })
 
   if (!DATA_PROCESSES.includes(process))
     return res.status(400).json({
@@ -380,11 +380,12 @@ router.post('/data', requireAdmin, async (req, res) => {
     const row = result.recordset?.[0] ?? null
     res.status(201).json({ success: true, data: row })
   } catch (err) {
-    if (err?.message?.includes('sp_SPC_Offline_Data_F_Insert'))
+    if (err?.message?.includes('Could not find stored procedure') && err?.message?.includes('sp_SPC_Offline_Data_F_Insert')) {
       return res.status(501).json({
         success: false,
         message: 'sp_SPC_Offline_Data_F_Insert not found — SP ยังไม่ได้สร้าง',
       })
+    }
     handleServerError(res, err, 'POST /offline/data')
   }
 })

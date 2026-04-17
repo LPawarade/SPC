@@ -36,13 +36,50 @@ const STATUS_COLOR: Record<ValueStatus, string> = {
 
 export default function WeightEditModal({ record, spec, process: offlineProcess, onClose, onSaved, onDelete }: WeightEditModalProps) {
   const [valStr, setValStr] = useState(String(record.value))
+  const [x1Str, setX1Str] = useState(record.x1 != null ? String(record.x1) : '')
+  const [x2Str, setX2Str] = useState(record.x2 != null ? String(record.x2) : '')
+  const [x3Str, setX3Str] = useState(record.x3 != null ? String(record.x3) : '')
+  const [x4Str, setX4Str] = useState(record.x4 != null ? String(record.x4) : '')
+  const [x5Str, setX5Str] = useState(record.x5 != null ? String(record.x5) : '')
+  const [headStr, setHeadStr] = useState(record.head || 'A')
+  
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
 
-  const parsed = parseFloat(valStr)
-  const isValid = Number.isFinite(parsed)
+  const isOil = offlineProcess === 'Oil'
+  const isX2867 = spec.model.includes('X2867')
+
+  // Calculate parsed value based on process
+  const parsed = (() => {
+    if (isOil) {
+      let sum = 0, count = 0
+      const v1 = parseFloat(x1Str); if (!isNaN(v1)) { sum += v1; count++ }
+      const v2 = parseFloat(x2Str); if (!isNaN(v2)) { sum += v2; count++ }
+      const v3 = parseFloat(x3Str); if (!isNaN(v3)) { sum += v3; count++ }
+      if (!isX2867) {
+        const v4 = parseFloat(x4Str); if (!isNaN(v4)) { sum += v4; count++ }
+        const v5 = parseFloat(x5Str); if (!isNaN(v5)) { sum += v5; count++ }
+      }
+      return count > 0 ? sum / count : NaN
+    }
+    return parseFloat(valStr)
+  })()
+
+  const isValid = (() => {
+    if (!Number.isFinite(parsed)) return false
+    if (isOil) {
+      const v1 = parseFloat(x1Str), v2 = parseFloat(x2Str), v3 = parseFloat(x3Str)
+      if (isNaN(v1) || isNaN(v2) || isNaN(v3)) return false
+      if (!isX2867) {
+        const v4 = parseFloat(x4Str), v5 = parseFloat(x5Str)
+        if (isNaN(v4) || isNaN(v5)) return false
+      }
+    }
+    return true
+  })()
+
   const status = isValid ? getValueStatus(parsed, spec) : null
   const outSpec = isValid && (parsed > spec.drawingMax || parsed < spec.drawingMin)
 
@@ -63,9 +100,25 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
     try {
       await updateOfflineRow(record.id, {
         process: offlineProcess,
-        avg: parsed,    // SP รับ @Avg สำหรับ Weight
+        avg: parsed,
+        head: isOil && isX2867 ? headStr : undefined,
+        x1: isOil ? parseFloat(x1Str) : undefined,
+        x2: isOil ? parseFloat(x2Str) : undefined,
+        x3: isOil ? parseFloat(x3Str) : undefined,
+        x4: isOil && !isX2867 ? parseFloat(x4Str) : undefined,
+        x5: isOil && !isX2867 ? parseFloat(x5Str) : undefined,
       })
-      onSaved({ ...record, value: parsed, judgement: parsed >= spec.drawingMin && parsed <= spec.drawingMax ? 'OK' : 'NG' })
+      onSaved({ 
+        ...record, 
+        value: parsed, 
+        head: isOil && isX2867 ? headStr : null,
+        x1: isOil ? parseFloat(x1Str) : null,
+        x2: isOil ? parseFloat(x2Str) : null,
+        x3: isOil ? parseFloat(x3Str) : null,
+        x4: isOil && !isX2867 ? parseFloat(x4Str) : null,
+        x5: isOil && !isX2867 ? parseFloat(x5Str) : null,
+        judgement: parsed >= spec.drawingMin && parsed <= spec.drawingMax ? 'OK' : 'NG' 
+      })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
     } finally { setSaving(false) }
@@ -125,22 +178,68 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
 
           <div className={styles.sectionLabel}>Value ({spec.unit})</div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
-            <input
-              type="number" step="0.001" placeholder="0.000"
-              className={[styles.valInput, outSpec ? styles.valInputWarn : ''].filter(Boolean).join(' ')}
-              style={{ width: 180, textAlign: 'center', fontSize: '1.25rem', height: 52 }}
-              value={valStr}
-              onChange={e => { setValStr(e.target.value); setError(null) }}
-              disabled={saving}
-              autoFocus
-            />
-            {outSpec && (
-              <span className={styles.valWarnText}>
-                {parsed > spec.drawingMax ? `Above USL (${spec.drawingMax})` : `Below LSL (${spec.drawingMin})`}
-              </span>
-            )}
-          </div>
+          {isOil ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-400)', textAlign: 'center' }}>X1</label>
+                  <input type="number" step="0.001" className={styles.valInput} style={{ width: 80, textAlign: 'center', height: 40 }} value={x1Str} onChange={e => { setX1Str(e.target.value); setError(null) }} disabled={saving} autoFocus />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-400)', textAlign: 'center' }}>X2</label>
+                  <input type="number" step="0.001" className={styles.valInput} style={{ width: 80, textAlign: 'center', height: 40 }} value={x2Str} onChange={e => { setX2Str(e.target.value); setError(null) }} disabled={saving} />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-400)', textAlign: 'center' }}>X3</label>
+                  <input type="number" step="0.001" className={styles.valInput} style={{ width: 80, textAlign: 'center', height: 40 }} value={x3Str} onChange={e => { setX3Str(e.target.value); setError(null) }} disabled={saving} />
+                </div>
+                {!isX2867 && (
+                  <>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-400)', textAlign: 'center' }}>X4</label>
+                      <input type="number" step="0.001" className={styles.valInput} style={{ width: 80, textAlign: 'center', height: 40 }} value={x4Str} onChange={e => { setX4Str(e.target.value); setError(null) }} disabled={saving} />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-400)', textAlign: 'center' }}>X5</label>
+                      <input type="number" step="0.001" className={styles.valInput} style={{ width: 80, textAlign: 'center', height: 40 }} value={x5Str} onChange={e => { setX5Str(e.target.value); setError(null) }} disabled={saving} />
+                    </div>
+                  </>
+                )}
+                {isX2867 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-400)', textAlign: 'center' }}>Head</label>
+                    <select className={styles.valInput} style={{ width: 70, textAlign: 'center', height: 40 }} value={headStr} onChange={e => { setHeadStr(e.target.value); setError(null) }} disabled={saving}>
+                      <option value="A">A</option>
+                      <option value="B">B</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <span style={{ fontSize: 12, color: 'var(--text-400)', fontWeight: 600, marginBottom: 4 }}>Average Preview</span>
+                <span style={{ fontSize: 24, fontWeight: 700, color: Number.isFinite(parsed) ? 'var(--text-700)' : 'var(--text-300)' }}>
+                  {Number.isFinite(parsed) ? parsed.toFixed(3) : '---'}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
+              <input
+                type="number" step="0.001" placeholder="0.000"
+                className={[styles.valInput, outSpec ? styles.valInputWarn : ''].filter(Boolean).join(' ')}
+                style={{ width: 180, textAlign: 'center', fontSize: '1.25rem', height: 52 }}
+                value={valStr}
+                onChange={e => { setValStr(e.target.value); setError(null) }}
+                disabled={saving}
+                autoFocus
+              />
+              {outSpec && (
+                <span className={styles.valWarnText}>
+                  {parsed > spec.drawingMax ? `Above USL (${spec.drawingMax})` : `Below LSL (${spec.drawingMin})`}
+                </span>
+              )}
+            </div>
+          )}
 
           <div className={styles.sectionLabel}>Live Preview</div>
           <div className={styles.previewStats}>
