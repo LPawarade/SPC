@@ -10,6 +10,7 @@ import type { ChartDataPoint, InlineSpec } from '@/app/lib/inlineTypes'
 import { getXBarStatus, getRStatus } from '@/app/lib/inlineHelpers'  // ← เพิ่ม import
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from './styles/EditModal.module.css'
+import { preventScrollChange } from '../utils/inputHelpers'
 
 export interface EditModalProps {
   point: ChartDataPoint
@@ -162,6 +163,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                     onChange={e =>
                       setVals(p => { const n = [...p]; n[i] = e.target.value; return n })
                     }
+                    onWheel={preventScrollChange}
                     disabled={saving}
                     aria-label={`X${i + 1} measurement`}
                   />

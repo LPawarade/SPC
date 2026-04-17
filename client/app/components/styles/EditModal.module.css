@@ -344,3 +344,15 @@
   .specStrip  { grid-template-columns: repeat(3,1fr); }
   .specStrip > .specStripCell:nth-child(n+4) { border-top: 1px solid var(--border-subtle); }
 }
+
+/* ── Disable scroll-wheel on number inputs ── */
+.valInput[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.valInput[type='number']::-webkit-inner-spin-button,
+.valInput[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}

@@ -8,6 +8,7 @@ import type { RefrigDailyRecord, RefrigDailySpec } from '@/app/lib/offlineTypes'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles       from '@/app/components/styles/EditModal.module.css'
 import { deleteOfflineRow, updateOfflineRow } from '@/app/lib/api'
+import { preventPageUpDown, preventScrollChange } from '@/app/utils/inputHelpers'
 
 export interface DailyEditModalProps {
   record:   RefrigDailyRecord
@@ -158,6 +159,8 @@ export default function DailyEditModal({
               style={{ width: 180, textAlign: 'center', fontSize: '1.25rem', height: 52 }}
               value={tempVal}
               onChange={e => { setTempVal(e.target.value); setError(null) }}
+              onWheel={preventScrollChange}
+              onKeyDown={preventPageUpDown}
               disabled={saving}
               autoFocus
             />

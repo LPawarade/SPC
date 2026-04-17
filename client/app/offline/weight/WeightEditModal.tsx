@@ -8,6 +8,7 @@ import type { WeightRecord, WeightSpec } from '@/app/lib/offlineTypes'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from '@/app/components/styles/EditModal.module.css'
 import { deleteOfflineRow, updateOfflineRow } from '@/app/lib/api'
+import { preventPageUpDown, preventScrollChange } from '@/app/utils/inputHelpers'
 
 export interface WeightEditModalProps {
   record: WeightRecord
@@ -183,7 +184,7 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-400)', textAlign: 'center' }}>X1</label>
-                  <input type="number" step="0.001" className={styles.valInput} style={{ width: 80, textAlign: 'center', height: 40 }} value={x1Str} onChange={e => { setX1Str(e.target.value); setError(null) }} disabled={saving} autoFocus />
+                  <input type="number" step="0.001" className={styles.valInput} style={{ width: 80, textAlign: 'center', height: 40 }} value={x1Str} onChange={e => { setX1Str(e.target.value); setError(null) }} onWheel={preventScrollChange} onKeyDown={preventPageUpDown} disabled={saving} autoFocus />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-400)', textAlign: 'center' }}>X2</label>
@@ -230,6 +231,8 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
                 style={{ width: 180, textAlign: 'center', fontSize: '1.25rem', height: 52 }}
                 value={valStr}
                 onChange={e => { setValStr(e.target.value); setError(null) }}
+                onWheel={preventScrollChange}
+                onKeyDown={preventPageUpDown}
                 disabled={saving}
                 autoFocus
               />

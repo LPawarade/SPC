@@ -10,6 +10,7 @@ import { getTempStatus } from '@/app/lib/offlineTypes'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from '@/app/components/styles/EditModal.module.css'
 import { deleteOfflineRow, updateOfflineRow } from '../lib/api'
+import { preventPageUpDown, preventScrollChange } from '../utils/inputHelpers'
 
 export interface TempEditModalProps {
   record: TempRecord
@@ -143,6 +144,8 @@ export default function TempEditModal({
               style={{ width: 180, textAlign: 'center', fontSize: '1.25rem', height: 52 }}
               value={tempVal}
               onChange={e => { setTempVal(e.target.value); setError(null) }}
+              onWheel={preventScrollChange} 
+              onKeyDown={preventPageUpDown}
               disabled={saving}
               autoFocus
             />
