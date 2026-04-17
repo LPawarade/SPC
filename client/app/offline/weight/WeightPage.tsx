@@ -236,12 +236,18 @@ export default function WeightPage() {
   const [records, setRecords] = useState<WeightRecord[]>([])
   const abortRef = useRef<AbortController | null>(null)
 
-  // WHY: We use an explicit 'applied' URL flag to track if the user ever clicked the apply button.
-  // This solves the bug where default tMonth/tYear placed into the URL by syncUrl would trigger
-  // auto-apply prematurely if they just happen to be in the URL (e.g. user arrived via link).
-  const [initialUrlHadApplied] = useState(() => readParam('applied') === 'true')
   // WHY: Guard to prevent filteredSpecs effect from overwriting URL-restored machineNo on first mount.
   const hasMountedFiltersRef = useRef(false)
+
+  // WHY: We use an explicit 'applied' URL flag to track if the user ever clicked the apply button.
+  // We MUST read this during the client-side render phase (not useState initializer) because
+  // useState initializer runs on the server during SSR (where window is undefined) and React 
+  // preserves that false value during client hydration.
+  const initialUrlHadAppliedRef = useRef<boolean>(false)
+  if (typeof window !== 'undefined' && !hasMountedFiltersRef.current) {
+    // This runs exactly once on the client before any useEffects (including syncUrl) fire.
+    initialUrlHadAppliedRef.current = readParam('applied') === 'true'
+  }
 
   // WHY: แยก year กับ month แทน single month string เหมือน Refrigerator
   // เพื่อให้ user เลือก year ก่อนแล้วค่อยเลือก month ในปีนั้น
@@ -472,11 +478,11 @@ export default function WeightPage() {
   const hasAutoApplied = useRef(false)
   useEffect(() => {
     if (!ready || specs.length === 0 || !machineNo) return
-    if (!hasAutoApplied.current && initialUrlHadApplied) {
+    if (!hasAutoApplied.current && initialUrlHadAppliedRef.current) {
       hasAutoApplied.current = true
       handleApply()
     }
-  }, [ready, specs, machineNo, handleApply, initialUrlHadApplied])
+  }, [ready, specs, machineNo, handleApply])
 
   // ── handleSettingsBack ─────────────────────────────────────────────────
   const handleSettingsBack = useCallback(() => {

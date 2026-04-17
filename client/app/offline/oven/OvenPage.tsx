@@ -427,10 +427,14 @@ export default function OvenPage() {
   // Using explicit tApplied/dApplied flags instead of just looking for tMonth because
   // the page might get initialized with default month/year just from being opened,
   // but we shouldn't *auto-fetch* unless the user explicitly hit apply.
-  const [initialUrlHadTApplied] = useState(() => readParam("tApplied") === "true");
-  const [initialUrlHadDApplied] = useState(() => readParam("dApplied") === "true");
-  // WHY: Guard to prevent reset effects and filteredSpecs from firing on mount.
   const hasMountedRef = useRef(false);
+  const initialUrlHadTAppliedRef = useRef<boolean>(false);
+  const initialUrlHadDAppliedRef = useRef<boolean>(false);
+
+  if (typeof window !== "undefined" && !hasMountedRef.current) {
+    initialUrlHadTAppliedRef.current = readParam("tApplied") === "true";
+    initialUrlHadDAppliedRef.current = readParam("dApplied") === "true";
+  }
 
   const [tab, setTab] = useState<TabMode>(
     () => readParam("tab", "trend") as TabMode,
@@ -732,15 +736,15 @@ export default function OvenPage() {
   useEffect(() => {
     if (!ready || specs.length === 0 || !tMachineNo || !dMachineNo) return;
     if (!hasAutoApplied.current) {
-      if (initialUrlHadTApplied && tab === "trend") {
+      if (initialUrlHadTAppliedRef.current && tab === "trend") {
         hasAutoApplied.current = true;
         handleTrendApply();
-      } else if (initialUrlHadDApplied && tab === "daily") {
+      } else if (initialUrlHadDAppliedRef.current && tab === "daily") {
         hasAutoApplied.current = true;
         handleDailyApply();
       }
     }
-  }, [ready, specs, tMachineNo, dMachineNo, handleTrendApply, handleDailyApply, tab, initialUrlHadTApplied, initialUrlHadDApplied]);
+  }, [ready, specs, tMachineNo, dMachineNo, handleTrendApply, handleDailyApply, tab]);
 
   // ── Settings back ─────────────────────────────────────────────────────
   const handleSettingsBack = useCallback(() => {
