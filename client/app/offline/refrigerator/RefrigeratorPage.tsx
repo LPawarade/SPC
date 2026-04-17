@@ -569,6 +569,15 @@ export default function RefrigeratorPage() {
   // ── Auto-apply ref ────────────────────────────────────────────────────
   const hasAutoApplied = useRef(false);
 
+  // WHY: Capture initial URL state before syncUrl writes defaults.
+  // Using explicit tApplied/dApplied flags instead of just looking for tMonth because
+  // the page might get initialized with default month/year just from being opened,
+  // but we shouldn't *auto-fetch* unless the user explicitly hit apply.
+  const [initialUrlHadTApplied] = useState(() => readParam("tApplied") === "true");
+  const [initialUrlHadDApplied] = useState(() => readParam("dApplied") === "true");
+  // WHY: Guard to prevent reset effects from firing on mount.
+  const hasMountedRef = useRef(false);
+
   // ── Auth ──────────────────────────────────────────────────────────────
   useEffect(() => {
     const storedRole = sessionStorage.getItem("spc_role") ?? "";
@@ -591,28 +600,42 @@ export default function RefrigeratorPage() {
   }, [specs]);
 
   // STEP 3: ใช้ syncUrl แทน manual replaceState
+  // WHY: รวม tApplied และ dApplied ด้วย เพื่อให้รู้ชัดเจนว่าเคยกดหรือยัง 
+  // (แก้ปัญหากด refresh แล้วโหลดอัตโนมัติทั้งที่ยังไม่เคยกด Apply)
   useEffect(() => {
     if (!ready) return;
     syncUrl({
       tab,
       tYear,
       tMonth,
-      tMachineNo, // ← เพิ่ม tYear
+      tMachineNo,
       dDate,
       dShift: dShift !== "ALL" ? dShift : undefined,
       dMachineNo,
+      tApplied: tApplied ? "true" : undefined,
+      dApplied: dApplied ? "true" : undefined,
     });
-  }, [tab, tMonth, tMachineNo, dDate, dShift, dMachineNo, ready]);
+  }, [tab, tYear, tMonth, tMachineNo, dDate, dShift, dMachineNo, tApplied, dApplied, ready]);
 
   // ── Reset เมื่อ filter เปลี่ยน ─────────────────────────────────────────
+  // WHY: Guard with hasMountedRef to prevent clearing URL-restored state on mount.
+  // Without this guard, the tMonth effect fires on first render with the URL-restored value
+  // and clears tApplied/tRecords before auto-apply can re-fetch data.
   useEffect(() => {
+    if (!hasMountedRef.current) return;
     setTApplied(false);
     setTRecords([]);
   }, [tMonth]);
   useEffect(() => {
+    if (!hasMountedRef.current) return;
     setDApplied(false);
     setDRecords([]);
   }, [dDate, dShift]);
+
+  // Mark as mounted after first render cycle
+  useEffect(() => {
+    hasMountedRef.current = true;
+  }, []);
 
   useEffect(() => {
     if (!ready || !specs.length || !tMachineNo) return;
@@ -741,10 +764,19 @@ export default function RefrigeratorPage() {
     }
   }, [dDate, dShift, dMachineNo, isReal, findSpec, fetchData]);
 
-  // WHY: ลบ auto-apply on rehydrate ออก
-  // เพื่อให้ user ต้องกด "Apply Filter" ก่อนข้อมูลจะแสดง เหมือนกับ Inline page
-  // ก่อนหน้านี้ page จะ auto-fetch ทันทีที่ URL มี month → ทำให้ข้อมูลโหลดเร็วเกินไป
-  // ไม่สอดคล้องกับ inline behavior
+  // Auto-apply on mount if URL explicitly had tApplied or dApplied flags to true before
+  useEffect(() => {
+    if (!ready || specs.length === 0 || !tMachineNo || !dMachineNo) return;
+    if (!hasAutoApplied.current) {
+      if (initialUrlHadTApplied && tab === "trend") {
+        hasAutoApplied.current = true;
+        handleTrendApply();
+      } else if (initialUrlHadDApplied && tab === "daily") {
+        hasAutoApplied.current = true;
+        handleDailyApply();
+      }
+    }
+  }, [ready, specs, tMachineNo, dMachineNo, handleTrendApply, handleDailyApply, tab, initialUrlHadTApplied, initialUrlHadDApplied]);
 
   // ── handleSettingsBack ─────────────────────────────────────────────────
   const handleSettingsBack = useCallback(() => {

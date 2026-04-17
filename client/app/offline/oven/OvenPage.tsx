@@ -423,6 +423,15 @@ export default function OvenPage() {
   const abortRef = useRef<AbortController | null>(null);
   const hasAutoApplied = useRef(false);
 
+  // WHY: Capture initial URL state before syncUrl writes defaults.
+  // Using explicit tApplied/dApplied flags instead of just looking for tMonth because
+  // the page might get initialized with default month/year just from being opened,
+  // but we shouldn't *auto-fetch* unless the user explicitly hit apply.
+  const [initialUrlHadTApplied] = useState(() => readParam("tApplied") === "true");
+  const [initialUrlHadDApplied] = useState(() => readParam("dApplied") === "true");
+  // WHY: Guard to prevent reset effects and filteredSpecs from firing on mount.
+  const hasMountedRef = useRef(false);
+
   const [tab, setTab] = useState<TabMode>(
     () => readParam("tab", "trend") as TabMode,
   );
@@ -572,22 +581,33 @@ export default function OvenPage() {
       dDate,
       dShift: dShift !== "ALL" ? dShift : undefined,
       dMachineNo,
+      tApplied: tApplied ? "true" : undefined,
+      dApplied: dApplied ? "true" : undefined,
     });
-  }, [tab, tYear, tMonth, tMachineNo, dDate, dShift, dMachineNo, ready]);
+  }, [tab, tYear, tMonth, tMachineNo, dDate, dShift, dMachineNo, tApplied, dApplied, ready]);
 
+  // WHY: Reset trend data when tMonth changes (user interaction only, not mount)
   useEffect(() => {
+    if (!hasMountedRef.current) return;
     setTApplied(false);
     setTRecords([]);
   }, [tMonth]);
 
-  useEffect(() => {
-    setTMonth("");
-  }, [tYear]);
+  // WHY: Removed standalone useEffect(() => { setTMonth("") }, [tYear])
+  // This was firing on mount and clearing tMonth restored from URL → trend chart lost on refresh.
+  // The Year dropdown onChange already calls setTMonth("") for user interactions.
 
+  // WHY: Reset daily data when dDate/dShift changes (user interaction only, not mount)
   useEffect(() => {
+    if (!hasMountedRef.current) return;
     setDApplied(false);
     setDRecords([]);
   }, [dDate, dShift]);
+
+  // Mark as mounted after first render cycle
+  useEffect(() => {
+    hasMountedRef.current = true;
+  }, []);
 
   useEffect(() => {
     if (!ready || !specs.length || !tMachineNo) return;
@@ -708,10 +728,19 @@ export default function OvenPage() {
     }
   }, [dDate, dShift, dMachineNo, isReal, findSpec, fetchData]);
 
-  // WHY: ลบ auto-apply on rehydrate ออก
-  // เพื่อให้ user ต้องกด "Apply Filter" ก่อนข้อมูลจะแสดง เหมือนกับ Inline page
-  // ก่อนหน้านี้ page จะ auto-fetch ทันทีที่ URL มี month → ทำให้ข้อมูลโหลดเร็วเกินไป
-  // ไม่สอดคล้องกับ inline behavior
+  // Auto-apply on mount if URL explicitly had tApplied or dApplied flags to true before
+  useEffect(() => {
+    if (!ready || specs.length === 0 || !tMachineNo || !dMachineNo) return;
+    if (!hasAutoApplied.current) {
+      if (initialUrlHadTApplied && tab === "trend") {
+        hasAutoApplied.current = true;
+        handleTrendApply();
+      } else if (initialUrlHadDApplied && tab === "daily") {
+        hasAutoApplied.current = true;
+        handleDailyApply();
+      }
+    }
+  }, [ready, specs, tMachineNo, dMachineNo, handleTrendApply, handleDailyApply, tab, initialUrlHadTApplied, initialUrlHadDApplied]);
 
   // ── Settings back ─────────────────────────────────────────────────────
   const handleSettingsBack = useCallback(() => {

@@ -236,6 +236,13 @@ export default function WeightPage() {
   const [records, setRecords] = useState<WeightRecord[]>([])
   const abortRef = useRef<AbortController | null>(null)
 
+  // WHY: We use an explicit 'applied' URL flag to track if the user ever clicked the apply button.
+  // This solves the bug where default tMonth/tYear placed into the URL by syncUrl would trigger
+  // auto-apply prematurely if they just happen to be in the URL (e.g. user arrived via link).
+  const [initialUrlHadApplied] = useState(() => readParam('applied') === 'true')
+  // WHY: Guard to prevent filteredSpecs effect from overwriting URL-restored machineNo on first mount.
+  const hasMountedFiltersRef = useRef(false)
+
   // WHY: แยก year กับ month แทน single month string เหมือน Refrigerator
   // เพื่อให้ user เลือก year ก่อนแล้วค่อยเลือก month ในปีนั้น
   const [tYear, setTYear] = useState<string>(() => readParam('tYear', String(new Date().getFullYear())))
@@ -313,6 +320,18 @@ export default function WeightPage() {
   useEffect(() => {
     if (specs.length === 0) return
 
+    // WHY: On first mount, skip overwriting machineNo if it was restored from URL.
+    // Without this guard, filteredSpecs effect fires before auto-apply and resets machineNo,
+    // causing handleApply to use a different machine and lose the URL-persisted data.
+    if (!hasMountedFiltersRef.current) {
+      hasMountedFiltersRef.current = true
+      // Only set machineNo if it wasn't already set from URL
+      if (!machineNo && filteredSpecs.length > 0) {
+        setMachineNo(filteredSpecs[0].Machine)
+      }
+      return
+    }
+
     // WHY: เมื่อ filteredSpecs เปลี่ยน (type/model เปลี่ยน) → reset machineNo
     if (filteredSpecs.length > 0) {
       setMachineNo(filteredSpecs[0].Machine)
@@ -381,8 +400,9 @@ export default function WeightPage() {
       parameter,
       machineNo,
       head: head !== 'ALL' ? head : undefined,
+      applied: applied ? 'true' : undefined,
     })
-  }, [tYear, tMonth, parameter, machineNo, head, ready])
+  }, [tYear, tMonth, parameter, machineNo, head, applied, ready])
 
   // ── Apply ─────────────────────────────────────────────────────────────
   const handleApply = useCallback(async () => {
@@ -448,10 +468,15 @@ export default function WeightPage() {
     }
   }, [tMonth, head, machineNo, isOil, isReal, findSpec, fetchData, spec, selectedModel])
 
-  // WHY: ลบ auto-apply on rehydrate ออก
-  // เพื่อให้ user ต้องกด "Apply Filter" ก่อนข้อมูลจะแสดง เหมือนกับ Inline page
-  // ก่อนหน้านี้ page จะ auto-fetch ทันทีที่ URL มี month → ทำให้ข้อมูลโหลดเร็วเกินไป
-  // ไม่สอดคล้องกับ inline behavior
+  // Auto-apply on mount if URL explicitly had applied=true before
+  const hasAutoApplied = useRef(false)
+  useEffect(() => {
+    if (!ready || specs.length === 0 || !machineNo) return
+    if (!hasAutoApplied.current && initialUrlHadApplied) {
+      hasAutoApplied.current = true
+      handleApply()
+    }
+  }, [ready, specs, machineNo, handleApply, initialUrlHadApplied])
 
   // ── handleSettingsBack ─────────────────────────────────────────────────
   const handleSettingsBack = useCallback(() => {
