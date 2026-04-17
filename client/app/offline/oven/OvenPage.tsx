@@ -39,6 +39,7 @@ import {
   getAvgTemp,
   OfflineProcess,
   getTempSpecCells,
+  deriveShift,
 } from "@/app/lib/offlineTypes";
 import { useChartColors } from "@/app/lib/inlineHelpers";
 import {
@@ -245,7 +246,7 @@ function OvenTooltip({
             fontSize: 20,
             fontWeight: 800,
             fontVariantNumeric: "tabular-nums",
-            color: isOoc ? "#dc2626" : isWarn ? "#d97706" : "var(--accent-600)",
+            color: isOoc ? "#dc2626" : isWarn ? "#d97706" : "#059669",
           }}
         >
           {d.temp.toFixed(2)}
@@ -367,7 +368,7 @@ function DailyTooltip({
           style={{
             fontSize: 22,
             fontWeight: 800,
-            color: isNG ? "#dc2626" : "var(--accent-600)",
+            color: isNG ? "#dc2626" : "#059669",
             fontVariantNumeric: "tabular-nums",
           }}
         >
@@ -413,6 +414,11 @@ export default function OvenPage() {
   const [dApplied, setDApplied] = useState(false);
   const [dLoading, setDLoading] = useState(false);
   const [dRecords, setDRecords] = useState<RefrigDailyRecord[]>([]);
+
+  const [showDailyInsert, setShowDailyInsert] = useState(false);
+  const [dailyDraft, setDailyDraft] = useState({ date: "", time: "", temp: "" });
+  const [dailyInserting, setDailyInserting] = useState(false);
+  const [dailyInsertError, setDailyInsertError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const hasAutoApplied = useRef(false);
@@ -521,6 +527,14 @@ export default function OvenPage() {
   const draftStatus = Number.isFinite(draftTempParsed)
     ? getTempStatus(draftTempParsed, trendSpec)
     : null;
+  const derivedShift = useMemo(() => deriveShift(draft.time), [draft.time]);
+
+  const dailyDraftTempParsed = parseFloat(dailyDraft.temp);
+  const dailyDraftValid =
+    Boolean(dailyDraft.date) &&
+    Boolean(dailyDraft.time) &&
+    Number.isFinite(dailyDraftTempParsed);
+  const derivedDailyShift = useMemo(() => deriveShift(dailyDraft.time), [dailyDraft.time]);
 
   // ── Auth ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -694,18 +708,10 @@ export default function OvenPage() {
     }
   }, [dDate, dShift, dMachineNo, isReal, findSpec, fetchData]);
 
-  // ── Auto-apply ────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (!ready || !specs.length || !tMachineNo) return;
-    if (hasAutoApplied.current) return;
-    hasAutoApplied.current = true;
-    if (tMonth) handleTrendApply();
-    if (dDate) handleDailyApply();
-    return () => {
-      abortRef.current?.abort();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, specs.length, tMachineNo, handleTrendApply, handleDailyApply]);
+  // WHY: ลบ auto-apply on rehydrate ออก
+  // เพื่อให้ user ต้องกด "Apply Filter" ก่อนข้อมูลจะแสดง เหมือนกับ Inline page
+  // ก่อนหน้านี้ page จะ auto-fetch ทันทีที่ URL มี month → ทำให้ข้อมูลโหลดเร็วเกินไป
+  // ไม่สอดคล้องกับ inline behavior
 
   // ── Settings back ─────────────────────────────────────────────────────
   const handleSettingsBack = useCallback(() => {
@@ -771,6 +777,7 @@ export default function OvenPage() {
         dateTime: `${draft.date}T${draft.time}:00`,
         lotMO: draft.lotMO.trim().toUpperCase(),
         avg: draftTempParsed,
+        shift: derivedShift || 'A',
       });
 
       setDraft(EMPTY_DRAFT);
@@ -798,6 +805,41 @@ export default function OvenPage() {
     },
     [isAdmin, isReal, tRecords],
   );
+
+  const handleDailyInsert = useCallback(async () => {
+    if (!dailyDraftValid) return;
+    setDailyInserting(true);
+    setDailyInsertError(null);
+    try {
+      const found = findSpec(dMachineNo);
+      if (!found?.SpecOfflineID)
+        throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
+
+      await insertOfflineRow({
+        process: "Oven",
+        specId: found.SpecOfflineID,
+        dateTime: `${dailyDraft.date}T${dailyDraft.time}:00`,
+        shift: derivedDailyShift || "A",
+        avg: dailyDraftTempParsed,
+      });
+
+      setDailyDraft({ date: "", time: "", temp: "" });
+      setShowDailyInsert(false);
+      await handleDailyApply();
+    } catch (e) {
+      setDailyInsertError(e instanceof Error ? e.message : "Insert failed");
+    } finally {
+      setDailyInserting(false);
+    }
+  }, [
+    dailyDraftValid,
+    dailyDraft,
+    dailyDraftTempParsed,
+    derivedDailyShift,
+    findSpec,
+    dMachineNo,
+    handleDailyApply,
+  ]);
 
   const handleExport = useCallback(async () => {
     if (!tRecords.length) return;
@@ -1894,6 +1936,29 @@ export default function OvenPage() {
                               </div>
                               <div
                                 className={tableStyles.insertField}
+                                style={{ width: 56, flex: "none" }}
+                              >
+                                <label className={tableStyles.insertLabel}>
+                                  Shift
+                                </label>
+                                <div
+                                  className={tableStyles.insertShiftDerived}
+                                  title="Auto-derived from time"
+                                  style={{
+                                    color: derivedShift
+                                      ? derivedShift === "A"
+                                        ? "#2563eb"
+                                        : derivedShift === "B"
+                                          ? "#7c3aed"
+                                          : "#0891b2"
+                                      : "var(--text-300)",
+                                  }}
+                                >
+                                  {derivedShift || "—"}
+                                </div>
+                              </div>
+                              <div
+                                className={tableStyles.insertField}
                                 style={{ width: 140, flex: "none" }}
                               >
                                 <label className={tableStyles.insertLabel}>
@@ -1986,6 +2051,17 @@ export default function OvenPage() {
                                   </button>
                                 </div>
                               </div>
+                            </div>
+                            <div className={tableStyles.shiftLegend}>
+                              <span style={{ color: "#2563eb" }}>
+                                ● A 07:00-15:09
+                              </span>
+                              <span style={{ color: "#7c3aed" }}>
+                                ● B 15:10-22:59
+                              </span>
+                              <span style={{ color: "#0891b2" }}>
+                                ● C 23:00-06:59
+                              </span>
                             </div>
                           </div>
                         )}
@@ -2365,6 +2441,23 @@ export default function OvenPage() {
                                   {dNgCnt} NG
                                 </span>
                               )}
+                              {isAdmin && (
+                                <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
+                                  <span className={tableStyles.hintCount}>
+                                    {dRecords.length} rows
+                                  </span>
+                                  <button
+                                    className={`${tableStyles.insertBtn} ${showDailyInsert ? tableStyles.insertBtnActive : ""}`}
+                                    onClick={() => {
+                                      setShowDailyInsert((p) => !p);
+                                      setDailyInsertError(null);
+                                    }}
+                                    type="button"
+                                  >
+                                    {showDailyInsert ? "Cancel" : "Insert Row"}
+                                  </button>
+                                </div>
+                              )}
                             </div>
                             <div className={tableStyles.scroll}>
                               <table
@@ -2548,6 +2641,50 @@ export default function OvenPage() {
                                 </tbody>
                               </table>
                             </div>
+                            {isAdmin && showDailyInsert && (
+                              <div className={tableStyles.insertPanel}>
+                                <div className={tableStyles.insertPanelHeader}>
+                                  <span className={tableStyles.insertPanelTitle}>
+                                    + New Daily Record
+                                  </span>
+                                  {dailyInsertError && (
+                                    <span className={tableStyles.insertPanelError}>
+                                      {dailyInsertError}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className={tableStyles.insertPanelFields}>
+                                  <div className={tableStyles.insertField} style={{ width: 148, flex: "none" }}>
+                                    <label className={tableStyles.insertLabel}>Date</label>
+                                    <DateInput value={dailyDraft.date} onChange={(v) => setDailyDraft((p) => ({ ...p, date: v }))} />
+                                  </div>
+                                  <div className={tableStyles.insertField} style={{ width: 112, flex: "none" }}>
+                                    <label className={tableStyles.insertLabel}>Time</label>
+                                    <TimeInput value={dailyDraft.time} onChange={(v) => setDailyDraft((p) => ({ ...p, time: v }))} />
+                                  </div>
+                                  <div className={tableStyles.insertField} style={{ width: 56, flex: "none" }}>
+                                    <label className={tableStyles.insertLabel}>Shift</label>
+                                    <div className={tableStyles.insertShiftDerived} title="Auto-derived from time" style={{ color: derivedDailyShift ? (derivedDailyShift === "A" ? "#2563eb" : derivedDailyShift === "B" ? "#7c3aed" : "#0891b2") : "var(--text-300)" }}>{derivedDailyShift || "—"}</div>
+                                  </div>
+                                  <div className={tableStyles.insertField} style={{ width: 120, flex: "none" }}>
+                                    <label className={tableStyles.insertLabel}>Temp ({dailySpec.unit})</label>
+                                    <input type="number" step="0.01" placeholder="0.00" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={dailyDraft.temp} onChange={(e) => setDailyDraft((p) => ({ ...p, temp: e.target.value }))} />
+                                  </div>
+                                  <div className={tableStyles.insertField} style={{ flex: "1 1 auto", minWidth: 120, justifyContent: "flex-end" }}>
+                                    <label className={tableStyles.insertLabel}>&nbsp;</label>
+                                    <div style={{ display: "flex", gap: 6 }}>
+                                      <button className={tableStyles.clearInsertBtn} onClick={() => { setDailyDraft({ date: "", time: "", temp: "" }); setDailyInsertError(null); }} disabled={dailyInserting} type="button">Clear</button>
+                                      <button className={tableStyles.saveInsertBtn} onClick={handleDailyInsert} disabled={dailyInserting || !dailyDraftValid} type="button">{dailyInserting ? "Saving..." : "Save"}</button>
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className={tableStyles.shiftLegend}>
+                                  <span style={{ color: "#2563eb" }}>● A 07:00-15:09</span>
+                                  <span style={{ color: "#7c3aed" }}>● B 15:10-22:59</span>
+                                  <span style={{ color: "#0891b2" }}>● C 23:00-06:59</span>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <div className={chartStyles.chartWrap}>

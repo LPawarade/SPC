@@ -23,9 +23,7 @@ type ValueStatus = 'ok' | 'warn' | 'ooc'
 function getValueStatus(val: number, spec: WeightSpec): ValueStatus {
   if (val > spec.drawingMax || val < spec.drawingMin) return 'ooc'
   if (spec.ucl != null && spec.lcl != null) {
-    if (val > spec.ucl || val < spec.lcl) return 'ooc'
-    const warn = (spec.ucl - spec.lcl) / 6
-    if (val > spec.ucl - warn || val < spec.lcl + warn) return 'warn'
+    if (val > spec.ucl || val < spec.lcl) return 'warn'
   }
   return 'ok'
 }

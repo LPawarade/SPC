@@ -20,6 +20,7 @@ import WeightEditModal from './WeightEditModal'
 import { SkeletonSpecSection, SkeletonChartSection } from '@/app/components/SkeletonDashboard'
 import {
   computeWeightCpk,
+  deriveShift,
   type WeightRecord, type WeightShift, type WeightJudgement, type WeightSpec,
 } from '@/app/lib/offlineTypes'
 import { useChartColors } from '@/app/lib/inlineHelpers'
@@ -68,12 +69,15 @@ const SHIFT_COLOR: Record<WeightShift, string> = { A: '#0284c7', B: '#7c3aed', C
 const STATUS_COLOR: Record<SPCStatus, string> = { ok: '#059669', warn: '#d97706', ooc: '#dc2626' }
 
 // ── Status helpers (process-specific — ยังอยู่ใน page) ───────────────────
+// WHY: Logic ต้องตรงกับ Inline getXBarStatus:
+//   ooc  = เกิน Spec limits (drawingMax / drawingMin)
+//   warn = เกิน Control limits (UCL / LCL) แต่ยังอยู่ใน Spec
+//   ok   = อยู่ภายใน Control limits
+// ของเดิม: val > ucl return 'ooc' ซึ่งผิด → ทำให้จุดในโซนเหลืองกลับแสดงเป็นสีแดง
 function getIStatus(val: number, s: WeightSpec): SPCStatus {
   if (val > s.drawingMax || val < s.drawingMin) return 'ooc'
   if (s.ucl != null && s.lcl != null) {
-    if (val > s.ucl || val < s.lcl) return 'ooc'
-    const warn = (s.ucl - s.lcl) / 6
-    if (val > s.ucl - warn || val < s.lcl + warn) return 'warn'
+    if (val > s.ucl || val < s.lcl) return 'warn'
   }
   return 'ok'
 }
@@ -102,7 +106,7 @@ async function exportWeightExcel(
   ]
 
   // [MIGRATED] writeReportHeader แทน manual merge+style
-  writeReportHeader(ws, 'I-MR CONTROL CHART -- WEIGHT AMOUNT', 'I')
+  writeReportHeader(ws, `I-MR CONTROL CHART -- ${spec.parameter.toUpperCase()}`, 'I')
 
   // [MIGRATED] writeMetaRows แทน manual forEach (col A/B rows 2-9)
   writeMetaRows(ws, [
@@ -156,7 +160,8 @@ async function exportWeightExcel(
   })
 
   // [MIGRATED] downloadWorkbook แทน manual blob + anchor click
-  await downloadWorkbook(wb, `WeightAmount_${month}_${shift || 'ALL'}.xlsx`)
+  const fileNamePrefix = spec.parameter.replace(/\s+/g, '')
+  await downloadWorkbook(wb, `${fileNamePrefix}_${month}_${shift || 'ALL'}.xlsx`)
 }
 
 // ── Tooltips (process-specific — ยังอยู่ใน page) ─────────────────────────
@@ -171,7 +176,7 @@ function ITooltip({ active, payload, spec }: { active?: boolean; payload?: Array
       <div style={{ fontSize: 10, color: 'var(--text-400)', marginBottom: 8 }}>Shift <span style={{ color: SHIFT_COLOR[d.shift], fontWeight: 700 }}>{d.shift}</span>&nbsp;·&nbsp;{d.lot}&nbsp;·&nbsp;{d.smpl}</div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px solid var(--border-default)', paddingTop: 6, marginBottom: 6 }}>
         <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>Value</span>
-        <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: isOoc ? '#dc2626' : isWarn ? '#d97706' : 'var(--accent-600)' }}>{d.value.toFixed(3)}</span>
+        <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: isOoc ? '#dc2626' : isWarn ? '#d97706' : '#059669' }}>{d.value.toFixed(3)}</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 10 }}>
         {([{ label: 'I-Max', val: spec.ucl, color: '#b45309' }, { label: 'CL', val: spec.cl, color: '#16a34a' }, { label: 'I-Min', val: spec.lcl, color: '#b45309' }] as const).map(r => (
@@ -315,8 +320,8 @@ export default function WeightPage() {
   }, [filteredSpecs])
 
   const draftValueParsed = parseFloat(draft.value)
-  const draftValid = Boolean(draft.date) && Boolean(draft.time) && Boolean(draft.shift)
-  && Number.isFinite(draftValueParsed) && Boolean(draft.lot.trim())
+  const derivedShift = useMemo(() => deriveShift(draft.time), [draft.time]);
+  const draftValid = Boolean(draft.date) && Boolean(draft.time) && Boolean(derivedShift) && Number.isFinite(draftValueParsed) && Boolean(draft.lot.trim())
 
   // ── Auth ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -405,12 +410,10 @@ export default function WeightPage() {
     }
   }, [tMonth, head, machineNo, isOil, isReal, findSpec, fetchData, spec, selectedModel])
 
-  // ── Auto-apply on rehydrate ────────────────────────────────────────────
-  useEffect(() => {
-    if (!ready) return
-    if (tMonth) handleApply()
-    return () => { abortRef.current?.abort() }
-  }, [ready, handleApply])
+  // WHY: ลบ auto-apply on rehydrate ออก
+  // เพื่อให้ user ต้องกด "Apply Filter" ก่อนข้อมูลจะแสดง เหมือนกับ Inline page
+  // ก่อนหน้านี้ page จะ auto-fetch ทันทีที่ URL มี month → ทำให้ข้อมูลโหลดเร็วเกินไป
+  // ไม่สอดคล้องกับ inline behavior
 
   // ── handleSettingsBack ─────────────────────────────────────────────────
   const handleSettingsBack = useCallback(() => {
@@ -465,7 +468,7 @@ export default function WeightPage() {
           process: isOil ? 'Oil' : 'Adh',
           specId: found.SpecOfflineID,
           dateTime: `${draft.date}T${draft.time}:00`,
-          shift: draft.shift || undefined,
+          shift: derivedShift || 'A',
           lotMO: draft.lot.trim().toUpperCase(),
           avg: draftValueParsed,
         })
@@ -946,17 +949,21 @@ export default function WeightPage() {
   </div>
   <div className={tableStyles.insertField} style={{ width: 64, flex: 'none' }}>
     <label className={tableStyles.insertLabel}>Shift</label>
-    <select
-      className={tableStyles.insertInput}
-      value={draft.shift}
-      onChange={e => setDraft(p => ({ ...p, shift: e.target.value as WeightShift | '' }))}
-      style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, color: draft.shift ? SHIFT_COLOR[draft.shift as WeightShift] : 'var(--text-400)' }}
+    <div
+      className={tableStyles.insertShiftDerived}
+      title="Auto-derived from time"
+      style={{
+        color: derivedShift
+          ? derivedShift === "A"
+            ? "#2563eb"
+            : derivedShift === "B"
+              ? "#7c3aed"
+              : "#0891b2"
+          : "var(--text-300)",
+      }}
     >
-      <option value="">---</option>
-      <option value="A">A</option>
-      <option value="B">B</option>
-      <option value="C">C</option>
-    </select>
+      {derivedShift || "—"}
+    </div>
   </div>
   <div className={tableStyles.insertField} style={{ width: 130, flex: 'none' }}>
     <label className={tableStyles.insertLabel}>Lot</label>

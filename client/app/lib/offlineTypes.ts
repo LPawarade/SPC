@@ -158,8 +158,30 @@ export interface OfflineDataRow {
   avg: number | null
 }
 
-// ── Refrigerator Daily ────────────────────────────────────────────────────
+// ── Refrigerator Daily / Shift ──────────────────────────────────────────────────
 export type DailyShift = 'A' | 'B' | 'C'
+
+interface ShiftRange { label: DailyShift; startH: number; startM: number; endH: number; endM: number }
+const SHIFT_SCHEDULE: ShiftRange[] = [
+  { label: 'A', startH: 7, startM: 0, endH: 15, endM: 9 },
+  { label: 'B', startH: 15, startM: 10, endH: 22, endM: 59 },
+  { label: 'C', startH: 23, startM: 0, endH: 6, endM: 59 },
+]
+
+export function deriveShift(timeStr: string): DailyShift | null {
+  if (!timeStr) return null
+  const [hStr, mStr] = timeStr.split(':')
+  const h = parseInt(hStr, 10); const m = parseInt(mStr, 10)
+  if (isNaN(h) || isNaN(m)) return null
+  const t = h * 60 + m
+  for (const s of SHIFT_SCHEDULE) {
+    const start = s.startH * 60 + s.startM
+    const end = s.endH * 60 + s.endM
+    if (start <= end) { if (t >= start && t <= end) return s.label }
+    else { if (t >= start || t <= end) return s.label }
+  }
+  return null
+}
 
 export interface RefrigDailyRecord {
   id: number
