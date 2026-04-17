@@ -8,8 +8,6 @@ const { masterPool, qcPool, sql } = require('../db')
 
 const { attachAuth, requireAdmin, getUserId } = require('../lib/session')
 const {
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_SIZE,
   handleServerError,
   logAudit,
   serializeRow,
@@ -573,12 +571,6 @@ router.get('/data', async (req, res) => {
   if (useReal && !['admin', 'supervisor'].includes(req.auth?.role))
     return res.status(403).json({ success: false, message: 'Permission denied for real data.' })
 
-  const page = sanitizeNumber(req.query.page, 1, 99999) || 1
-  const limit = Math.min(
-    sanitizeNumber(req.query.limit, 1, MAX_PAGE_SIZE) || DEFAULT_PAGE_SIZE,
-    MAX_PAGE_SIZE,
-  )
-
   try {
     logAudit(
       req, 'GET_OFFLINE_DATA',
@@ -586,7 +578,7 @@ router.get('/data', async (req, res) => {
       `mode: ${monthlyOrDaily ?? 'n/a'}, ` +
       `date: ${startDate ?? `${month}/${year}`}~${endDate ?? ''}, ` +
       `shift: ${shift ?? 'all'}, head: ${head ?? 'all'}, ` +
-      `page: ${page}, limit: ${limit}, useReal: ${useReal}`
+      `useReal: ${useReal}`
     )
 
     let result
@@ -641,24 +633,16 @@ router.get('/data', async (req, res) => {
         .execute('dbo.sp_SPC_Offline_Data_F_Get')
     }
 
-    // ⚠️ NODE-SIDE PAGINATION — TODO: เพิ่ม @Offset และ @Limit ใน SP
-    const total = result.recordset.length
-    const offset = (page - 1) * limit
-    const pageData = result.recordset
-      .slice(offset, offset + limit)
-      .map(r => normalizeDataRow(serializeRow(r)))
+    // WHY: ไม่ใช้ pagination — ข้อมูล offline ถูก scope โดย month/date/shift อยู่แล้ว
+    // volume ต่อ query ไม่มากพอที่จะต้อง paginate (ไม่เกิน ~500 records/เดือน)
+    // การ paginate ทำให้ record ใหม่ที่เพิ่ง insert ถูกตัดออกจาก result → Chart ไม่อัพเดท
+    const data = result.recordset.map(r => normalizeDataRow(serializeRow(r)))
 
     res.json({
       success: true,
-      data: pageData,
+      data,
       isReal: useReal,
-      count: pageData.length,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit),
-      },
+      count: data.length,
     })
   } catch (err) {
     handleServerError(res, err, 'GET /offline/data')

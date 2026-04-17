@@ -62,6 +62,7 @@ async function apiFetch<T>(
       ...(options.headers ?? {}),
     },
     signal,
+    cache: 'no-store', // WHY: ป้องกัน Next.js/Browser cached ข้อมูลเดิมหลังจากทำการ insert
   })
 
   const contentType = res.headers.get('Content-Type') ?? ''
