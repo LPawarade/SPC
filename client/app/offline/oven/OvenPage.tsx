@@ -581,6 +581,8 @@ export default function OvenPage() {
       tab,
       tYear,
       tMonth,
+      typeId: selectedTypeId ?? undefined,
+      model: selectedModel !== 'ALL' ? selectedModel : undefined,
       tMachineNo,
       dDate,
       dShift: dShift !== "ALL" ? dShift : undefined,
@@ -588,7 +590,7 @@ export default function OvenPage() {
       tApplied: tApplied ? "true" : undefined,
       dApplied: dApplied ? "true" : undefined,
     });
-  }, [tab, tYear, tMonth, tMachineNo, dDate, dShift, dMachineNo, tApplied, dApplied, ready]);
+  }, [tab, tYear, tMonth, selectedTypeId, selectedModel, tMachineNo, dDate, dShift, dMachineNo, tApplied, dApplied, ready]);
 
   // WHY: Reset trend data when tMonth changes (user interaction only, not mount)
   useEffect(() => {

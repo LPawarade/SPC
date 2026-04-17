@@ -6,13 +6,14 @@
 // SP sp_Spec_SPC_Offline คืน recordsets[0]=Types, [1]=Models อยู่แล้ว
 // เพียงแต่ useOfflineSpec เดิมไม่ได้ expose ออกมา
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import type { OfflineProcess, OfflineSpec } from './offlineTypes'
 import {
   fetchOfflineSpecs,
   type OfflineTypeOption,
   type OfflineModelOption,
 } from './api'
+import { readParam } from './offlineUtils'
 
 export function useOfflineSpec(process: OfflineProcess) {
   // ── Spec data ──────────────────────────────────────────────────────────
@@ -31,8 +32,11 @@ export function useOfflineSpec(process: OfflineProcess) {
   // WHY: เก็บ filter state ใน hook แทนใน page
   // เพราะ filteredSpecs และ machineOptions ต้องการทั้ง selectedTypeId และ selectedModel
   // ถ้าเก็บใน page แล้วส่งลง hook → circular dependency
-  const [selectedTypeId, setSelectedTypeId] = useState<number | null>(null)
-  const [selectedModel, setSelectedModel] = useState<string>('ALL')
+  const [selectedTypeId, setSelectedTypeId] = useState<number | null>(() => {
+    const p = readParam('typeId')
+    return p ? Number(p) : null
+  })
+  const [selectedModel, setSelectedModel] = useState<string>(() => readParam('model', 'ALL'))
 
   // ── Fetch ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -61,7 +65,12 @@ export function useOfflineSpec(process: OfflineProcess) {
   // ── Reset model เมื่อ type เปลี่ยน ────────────────────────────────────
   // WHY: ถ้า type เปลี่ยน model options ก็เปลี่ยน
   // → reset selectedModel เป็น 'ALL' เพื่อไม่ให้ค่าเก่าค้างอยู่
+  const mountedRef = useRef(false)
   useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true
+      return
+    }
     setSelectedModel('ALL')
   }, [selectedTypeId])
 

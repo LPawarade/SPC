@@ -611,6 +611,8 @@ export default function RefrigeratorPage() {
       tab,
       tYear,
       tMonth,
+      typeId: selectedTypeId ?? undefined,
+      model: selectedModel !== 'ALL' ? selectedModel : undefined,
       tMachineNo,
       dDate,
       dShift: dShift !== "ALL" ? dShift : undefined,
@@ -618,7 +620,7 @@ export default function RefrigeratorPage() {
       tApplied: tApplied ? "true" : undefined,
       dApplied: dApplied ? "true" : undefined,
     });
-  }, [tab, tYear, tMonth, tMachineNo, dDate, dShift, dMachineNo, tApplied, dApplied, ready]);
+  }, [tab, tYear, tMonth, selectedTypeId, selectedModel, tMachineNo, dDate, dShift, dMachineNo, tApplied, dApplied, ready]);
 
   // ── Reset เมื่อ filter เปลี่ยน ─────────────────────────────────────────
   // WHY: Guard with hasMountedRef to prevent clearing URL-restored state on mount.

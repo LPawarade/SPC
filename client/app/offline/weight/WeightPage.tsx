@@ -238,16 +238,22 @@ export default function WeightPage() {
 
   // WHY: Guard to prevent filteredSpecs effect from overwriting URL-restored machineNo on first mount.
   const hasMountedFiltersRef = useRef(false)
+  const hasMountedRef = useRef(false)
 
   // WHY: We use an explicit 'applied' URL flag to track if the user ever clicked the apply button.
   // We MUST read this during the client-side render phase (not useState initializer) because
   // useState initializer runs on the server during SSR (where window is undefined) and React 
   // preserves that false value during client hydration.
   const initialUrlHadAppliedRef = useRef<boolean>(false)
-  if (typeof window !== 'undefined' && !hasMountedFiltersRef.current) {
+  if (typeof window !== 'undefined' && !hasMountedRef.current) {
     // This runs exactly once on the client before any useEffects (including syncUrl) fire.
     initialUrlHadAppliedRef.current = readParam('applied') === 'true'
   }
+
+  // Mark as mounted after first render cycle
+  useEffect(() => {
+    hasMountedRef.current = true
+  }, [])
 
   // WHY: แยก year กับ month แทน single month string เหมือน Refrigerator
   // เพื่อให้ user เลือก year ก่อนแล้วค่อยเลือก month ในปีนั้น
@@ -403,12 +409,14 @@ export default function WeightPage() {
     syncUrl({
       tYear,
       tMonth,
+      typeId: selectedTypeId ?? undefined,
+      model: selectedModel !== 'ALL' ? selectedModel : undefined,
       parameter,
       machineNo,
       head: head !== 'ALL' ? head : undefined,
       applied: applied ? 'true' : undefined,
     })
-  }, [tYear, tMonth, parameter, machineNo, head, applied, ready])
+  }, [tYear, tMonth, selectedTypeId, selectedModel, parameter, machineNo, head, applied, ready])
 
   // ── Apply ─────────────────────────────────────────────────────────────
   const handleApply = useCallback(async () => {
