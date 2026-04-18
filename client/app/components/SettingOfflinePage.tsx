@@ -143,51 +143,55 @@ function hasControlLimits(process: OfflineProcess): boolean {
 //  VALIDATION
 // ============================================================
 
-function validateForm(form: Omit<EditForm, 'Reason'>, process: OfflineProcess): ValidationResult[] {
-  const n = (k: keyof Omit<EditForm, 'Reason'>) => parseFloat(form[k])
-  const [min, max] = [n('MinVal'), n('MaxVal')]
-  const [lcl, cl, ucl] = [n('LCL'), n('CL'), n('UCL')]
-  const [iMin, iMax] = [n('I_Min'), n('I_Max')]
-  const [mrMin, mrMax] = [n('MR_Min'), n('MR_Max')]
+// function validateForm(form: Omit<EditForm, 'Reason'>, process: OfflineProcess): ValidationResult[] {
+//   const n = (k: keyof Omit<EditForm, 'Reason'>) => parseFloat(form[k])
+//   const [min, max] = [n('MinVal'), n('MaxVal')]
+//   const [lcl, cl, ucl] = [n('LCL'), n('CL'), n('UCL')]
+//   const [iMin, iMax] = [n('I_Min'), n('I_Max')]
+//   const [mrMin, mrMax] = [n('MR_Min'), n('MR_Max')]
 
-  const showControlLimits = hasControlLimits(process)
+//   const showControlLimits = hasControlLimits(process)
 
-  return [
-    // Min/Max — required
-    isNaN(min) || isNaN(max)
-      ? { rule: 'Min < Max', status: 'error', detail: 'Min and Max are required' }
-      : min < max
-        ? { rule: 'Min < Max', status: 'ok', detail: `${min} < ${max}` }
-        : { rule: 'Min < Max', status: 'error', detail: 'Min must be less than Max' },
+//   return [
+//     // Min/Max — required
+//     isNaN(min) || isNaN(max)
+//       ? { rule: 'Min < Max', status: 'error', detail: 'Min and Max are required' }
+//       : min < max
+//         ? { rule: 'Min < Max', status: 'ok', detail: `${min} < ${max}` }
+//         : { rule: 'Min < Max', status: 'error', detail: 'Min must be less than Max' },
 
-    // UCL/CL/LCL — only validate if process has them
-    !showControlLimits || isNaN(lcl) || isNaN(cl) || isNaN(ucl)
-      ? { rule: 'LCL < CL < UCL', status: 'ok', detail: 'Not applicable (null)' }
-      : lcl < cl && cl < ucl
-        ? { rule: 'LCL < CL < UCL', status: 'ok', detail: `${lcl} < ${cl} < ${ucl}` }
-        : { rule: 'LCL < CL < UCL', status: 'error', detail: 'Control limits must be ordered: LCL < CL < UCL' },
+//     // UCL/CL/LCL — only validate if process has them
+//     !showControlLimits || isNaN(lcl) || isNaN(cl) || isNaN(ucl)
+//       ? { rule: 'LCL < CL < UCL', status: 'ok', detail: 'Not applicable (null)' }
+//       : lcl < cl && cl < ucl
+//         ? { rule: 'LCL < CL < UCL', status: 'ok', detail: `${lcl} < ${cl} < ${ucl}` }
+//         : { rule: 'LCL < CL < UCL', status: 'error', detail: 'Control limits must be ordered: LCL < CL < UCL' },
 
-    // I-Min/I-Max — nullable
-    isNaN(iMin) || isNaN(iMax)
-      ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: 'Not applicable (null)' }
-      : iMin <= iMax
-        ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: `${iMin} ≤ ${iMax}` }
-        : { rule: 'I-Min ≤ I-Max', status: 'error', detail: 'I-Min must not exceed I-Max' },
+//     // I-Min/I-Max — nullable
+//     isNaN(iMin) || isNaN(iMax)
+//       ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: 'Not applicable (null)' }
+//       : iMin <= iMax
+//         ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: `${iMin} ≤ ${iMax}` }
+//         : { rule: 'I-Min ≤ I-Max', status: 'error', detail: 'I-Min must not exceed I-Max' },
 
-    // MR-Max — nullable
-    isNaN(mrMax)
-      ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: 'Not applicable (null)' }
-      : mrMax >= 0
-        ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: `MR-Max = ${mrMax}` }
-        : { rule: 'MR-Max ≥ 0', status: 'warn', detail: 'MR-Max is negative' },
+//     // MR-Max — nullable
+//     isNaN(mrMax)
+//       ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: 'Not applicable (null)' }
+//       : mrMax >= 0
+//         ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: `MR-Max = ${mrMax}` }
+//         : { rule: 'MR-Max ≥ 0', status: 'warn', detail: 'MR-Max is negative' },
 
-    // MR-Min — nullable
-    isNaN(mrMin)
-      ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: 'Not applicable (null)' }
-      : mrMin >= 0
-        ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: `MR-Min = ${mrMin}` }
-        : { rule: 'MR-Min ≥ 0', status: 'warn', detail: 'MR-Min is typically 0 or positive' },
-  ]
+//     // MR-Min — nullable
+//     isNaN(mrMin)
+//       ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: 'Not applicable (null)' }
+//       : mrMin >= 0
+//         ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: `MR-Min = ${mrMin}` }
+//         : { rule: 'MR-Min ≥ 0', status: 'warn', detail: 'MR-Min is typically 0 or positive' },
+//   ]
+// }
+
+function validateForm(_form: Omit<EditForm, 'Reason'>, _process: OfflineProcess): ValidationResult[] {
+  return []
 }
 
 // ============================================================
