@@ -13,7 +13,7 @@ import { preventPageUpDown, preventScrollChange } from '@/app/utils/inputHelpers
 export interface WeightEditModalProps {
   record: WeightRecord
   spec: WeightSpec
-  process: 'Adh' | 'Oil'   
+  process: 'Adh' | 'Oil'
   onClose: () => void
   onSaved: (updated: WeightRecord) => void
   onDelete: (id: number) => void
@@ -43,7 +43,7 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
   const [x4Str, setX4Str] = useState(record.x4 != null ? String(record.x4) : '')
   const [x5Str, setX5Str] = useState(record.x5 != null ? String(record.x5) : '')
   const [headStr, setHeadStr] = useState(record.head || 'A')
-  
+
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -109,22 +109,22 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
         x4: isOil && !isX2867 ? parseFloat(x4Str) : undefined,
         x5: isOil && !isX2867 ? parseFloat(x5Str) : undefined,
       })
-      onSaved({ 
-        ...record, 
-        value: parsed, 
+      onSaved({
+        ...record,
+        value: parsed,
         head: isOil && isX2867 ? headStr : null,
         x1: isOil ? parseFloat(x1Str) : null,
         x2: isOil ? parseFloat(x2Str) : null,
         x3: isOil ? parseFloat(x3Str) : null,
         x4: isOil && !isX2867 ? parseFloat(x4Str) : null,
         x5: isOil && !isX2867 ? parseFloat(x5Str) : null,
-        judgement: parsed >= spec.drawingMin && parsed <= spec.drawingMax ? 'OK' : 'NG' 
+        judgement: parsed >= spec.drawingMin && parsed <= spec.drawingMax ? 'OK' : 'NG'
       })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
     } finally { setSaving(false) }
   }
-  
+
   const handleDelete = async () => {
     if (!confirmDel) { setConfirmDel(true); return }
     setDeleting(true); setError(null)
@@ -238,9 +238,16 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
               />
               {outSpec && (
                 <span className={styles.valWarnText}>
-                  {parsed > spec.drawingMax ? `Above USL (${spec.drawingMax})` : `Below LSL (${spec.drawingMin})`}
+                  {parsed > spec.drawingMax
+                    ? `▲ +${(parsed - spec.drawingMax).toFixed(3)}`
+                    : `▼ -${Math.abs(parsed - spec.drawingMin).toFixed(3)}`}
                 </span>
               )}
+              {/* {outSpec && (
+                <span className={styles.valWarnText}>
+                  {parsed > spec.drawingMax ? `Above USL (${spec.drawingMax})` : `Below LSL (${spec.drawingMin})`}
+                </span>
+              )} */}
             </div>
           )}
 

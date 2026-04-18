@@ -169,9 +169,16 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                   />
                   {outSpec && !invalid && (
                     <span className={styles.valWarnText}>
-                      {num > spec.MaxVal ? '▲ USL' : '▼ LSL'}
+                      {num > spec.MaxVal
+                        ? `▲ +${(num - spec.MaxVal).toFixed(2)}`
+                        : `▼ -${Math.abs(num - spec.MinVal).toFixed(2)}`}
                     </span>
                   )}
+                  {/* {outSpec && !invalid && (
+                    <span className={styles.valWarnText}>
+                      {num > spec.MaxVal ? '▲ USL' : '▼ LSL'}
+                    </span>
+                  )} */}
                   {invalid && (
                     <span className={styles.valErrorText}>Invalid</span>
                   )}

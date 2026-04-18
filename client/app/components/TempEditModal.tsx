@@ -66,7 +66,7 @@ export default function TempEditModal({
       setError(e instanceof Error ? e.message : 'Save failed')
     } finally { setSaving(false) }
   }
-  
+
   const handleDelete = async () => {
     if (!confirmDel) { setConfirmDel(true); return }
     setDeleting(true); setError(null)
@@ -110,21 +110,30 @@ export default function TempEditModal({
         <div className={styles.modalBody}>
 
           {/* Spec reference strip */}
-          <div className={styles.specStrip}>
+          <div className={styles.specStrip} style={{ display: 'flex', width: '100%' }}>
             {[
               { label: 'USL', value: spec.max, cls: styles.specStripUsl },
               { label: 'UCL', value: spec.ucl, cls: styles.specStripUcl },
               { label: 'CL', value: spec.cl, cls: styles.specStripNom },
               { label: 'LCL', value: spec.lcl, cls: styles.specStripLcl },
               { label: 'LSL', value: spec.min, cls: styles.specStripLsl },
-            ].map(cell => (
-              <div key={cell.label} className={styles.specStripCell}>
-                <span className={styles.specStripLabel}>{cell.label}</span>
-                <span className={`${styles.specStripValue} ${cell.cls}`}>
-                  {cell.value !== null ? cell.value.toFixed(1) : '---'}
-                </span>
-              </div>
-            ))}
+              ...(spec.ucl == null ? [
+                { label: 'I-Max', value: spec.iMax, cls: styles.specStripUcl },
+                { label: 'I-Min', value: spec.iMin, cls: styles.specStripLcl },
+              ] : []),
+            ]
+              .filter(cell => cell.value !== null && cell.value !== undefined)
+              .map(cell => (
+                <div key={cell.label} className={styles.specStripCell} style={{ flex: 1 }}>
+                  <span className={styles.specStripLabel}>{cell.label}</span>
+                  <span
+                    className={`${styles.specStripValue} ${cell.cls}`}
+                    style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {cell.value!.toFixed(1)}
+                  </span>
+                </div>
+              ))}
           </div>
 
           {/* Section label */}
@@ -144,16 +153,23 @@ export default function TempEditModal({
               style={{ width: 180, textAlign: 'center', fontSize: '1.25rem', height: 52 }}
               value={tempVal}
               onChange={e => { setTempVal(e.target.value); setError(null) }}
-              onWheel={preventScrollChange} 
+              onWheel={preventScrollChange}
               onKeyDown={preventPageUpDown}
               disabled={saving}
               autoFocus
             />
             {outSpec && !invalid && (
               <span className={styles.valWarnText}>
-                {parsed > spec.max ? `Above USL (${spec.max})` : `Below LSL (${spec.min})`}
+                {parsed > spec.max
+                  ? `▲ +${(parsed - spec.max).toFixed(2)}`
+                  : `▼ -${Math.abs(parsed - spec.min).toFixed(2)}`}
               </span>
             )}
+            {/* {outSpec && !invalid && (
+              <span className={styles.valWarnText}>
+                {parsed > spec.max ? `Above USL (${spec.max})` : `Below LSL (${spec.min})`}
+              </span>
+            )} */}
             {invalid && <span className={styles.valErrorText}>Invalid number</span>}
           </div>
 
