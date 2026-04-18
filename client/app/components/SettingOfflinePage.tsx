@@ -101,28 +101,27 @@ async function fetchOfflineSpecs(process: OfflineProcess, signal?: AbortSignal):
   return apiFetch<OfflineSpecRow[]>(`${config.apiServer}/api/offline/specs?${qs}`, signal)
 }
 
-async function fetchOfflineMachines(process: OfflineProcess, signal?: AbortSignal) {
-  const qs = new URLSearchParams({ process })
-  return apiFetch<Array<{ SpecOfflineID: number; ProcessName: string; Machine: string }>>(
-    `${config.apiServer}/api/offline/filters/machines?${qs}`,
-    signal,
-  )
-}
-
 async function updateOfflineSpec(specId: number, form: EditForm, process: OfflineProcess): Promise<void> {
+  // WHY: parseFloat("") = NaN → ต้องแปลงเป็น null ก่อนส่ง
+  // SP รับ decimal nullable — null ok, NaN not ok
+  const toNum = (v: string) => {
+    const n = parseFloat(v)
+    return isNaN(n) ? null : n
+  }
+
   const res = await fetch(`${config.apiServer}/api/offline/spec/${specId}`, {
     method: 'PUT',
     headers: authHeaders(),
     body: JSON.stringify({
-      MaxVal: parseFloat(form.MaxVal),
-      MinVal: parseFloat(form.MinVal),
-      UCL: parseFloat(form.UCL),
-      CL: parseFloat(form.CL),
-      LCL: parseFloat(form.LCL),
-      I_Max: parseFloat(form.I_Max),
-      I_Min: parseFloat(form.I_Min),
-      MR_Max: parseFloat(form.MR_Max),
-      MR_Min: parseFloat(form.MR_Min),
+      MaxVal: toNum(form.MaxVal),
+      MinVal: toNum(form.MinVal),
+      UCL: toNum(form.UCL),
+      CL: toNum(form.CL),
+      LCL: toNum(form.LCL),
+      I_Max: toNum(form.I_Max),
+      I_Min: toNum(form.I_Min),
+      MR_Max: toNum(form.MR_Max),
+      MR_Min: toNum(form.MR_Min),
       Unit: form.Unit,
       Frequency: form.Frequency,
       Reason: form.Reason.trim(),
@@ -145,28 +144,40 @@ function validateForm(form: Omit<EditForm, 'Reason'>): ValidationResult[] {
   const [mrMin, mrMax] = [n('MR_Min'), n('MR_Max')]
 
   return [
-    min < max
-      ? { rule: 'Min < Max', status: 'ok', detail: `${min} < ${max}` }
-      : { rule: 'Min < Max', status: 'error', detail: 'Min must be less than Max' },
+    // Min/Max — ต้องมีค่าเสมอ
+    isNaN(min) || isNaN(max)
+      ? { rule: 'Min < Max', status: 'error', detail: 'Min and Max are required' }
+      : min < max
+        ? { rule: 'Min < Max', status: 'ok', detail: `${min} < ${max}` }
+        : { rule: 'Min < Max', status: 'error', detail: 'Min must be less than Max' },
 
-    // ✅ ถ้าค่าเป็น null/NaN → ข้ามการตรวจ
+    // UCL/CL/LCL — nullable (Oven ไม่มี)
     isNaN(lcl) || isNaN(cl) || isNaN(ucl)
       ? { rule: 'LCL < CL < UCL', status: 'ok', detail: 'Not applicable (null)' }
       : lcl < cl && cl < ucl
         ? { rule: 'LCL < CL < UCL', status: 'ok', detail: `${lcl} < ${cl} < ${ucl}` }
         : { rule: 'LCL < CL < UCL', status: 'error', detail: 'Control limits must be ordered: LCL < CL < UCL' },
 
-    iMin <= iMax
-      ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: `${iMin} ≤ ${iMax}` }
-      : { rule: 'I-Min ≤ I-Max', status: 'error', detail: 'I-Min must not exceed I-Max' },
+    // I-Min/I-Max — nullable
+    isNaN(iMin) || isNaN(iMax)
+      ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: 'Not applicable (null)' }
+      : iMin <= iMax
+        ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: `${iMin} ≤ ${iMax}` }
+        : { rule: 'I-Min ≤ I-Max', status: 'error', detail: 'I-Min must not exceed I-Max' },
 
-    mrMax >= 0
-      ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: `MR-Max = ${mrMax}` }
-      : { rule: 'MR-Max ≥ 0', status: 'warn', detail: 'MR-Max is negative' },
+    // MR-Max — nullable
+    isNaN(mrMax)
+      ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: 'Not applicable (null)' }
+      : mrMax >= 0
+        ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: `MR-Max = ${mrMax}` }
+        : { rule: 'MR-Max ≥ 0', status: 'warn', detail: 'MR-Max is negative' },
 
-    mrMin >= 0
-      ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: `MR-Min = ${mrMin}` }
-      : { rule: 'MR-Min ≥ 0', status: 'warn', detail: 'MR-Min is typically 0 or positive' },
+    // MR-Min — nullable
+    isNaN(mrMin)
+      ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: 'Not applicable (null)' }
+      : mrMin >= 0
+        ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: `MR-Min = ${mrMin}` }
+        : { rule: 'MR-Min ≥ 0', status: 'warn', detail: 'MR-Min is typically 0 or positive' },
   ]
 }
 
@@ -201,10 +212,10 @@ function NumCell({ value, color }: { value: number; color?: string }) {
 
 // Process pill selector
 const PROCESS_OPTIONS: { value: OfflineProcess; label: string; color: string }[] = [
-  { value: 'Oven',   label: 'Oven',             color: '#b45309' },
-  { value: 'Frige',  label: 'Refrigerator',     color: '#0891b2' },
-  { value: 'Oil',    label: 'Oil Amount',        color: '#c2410c' },
-  { value: 'Adh',    label: 'Adhesive Amount',   color: '#0f766e' },
+  { value: 'Oven', label: 'Oven', color: '#b45309' },
+  { value: 'Frige', label: 'Refrigerator', color: '#0891b2' },
+  { value: 'Oil', label: 'Oil Amount', color: '#c2410c' },
+  { value: 'Adh', label: 'Adhesive Amount', color: '#0f766e' },
 ]
 
 
@@ -700,35 +711,18 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
     const ctrl = new AbortController()
     setLoading(true); setSpecError(null); setSpecs([])
 
-    Promise.all([
-      fetchOfflineSpecs(process, ctrl.signal),
-      fetchOfflineMachines(process, ctrl.signal),
-    ]).then(([specRows, machines]) => {
-      console.log('=== MACHINES ===', machines.slice(0, 3))
-      console.log('=== SPECS ===', specRows.slice(0, 3))
-
-      const map = new Map<string, number>()
-      for (const m of machines) {
-        map.set(`${m.ProcessName}|${m.Machine}`, m.SpecOfflineID)
-      }
-
-      const mapped = specRows.map(row => ({   // ← เก็บใส่ mapped ก่อน
-        ...row,
-        SpecOfflineID: map.get(`${row.ProcessName}|${row.Machine}`),
-      }))
-
-      const withId = mapped.filter(r => r.SpecOfflineID !== undefined).length
-      const withoutId = mapped.filter(r => r.SpecOfflineID === undefined).length
-      console.log(`=== ID MAPPING: ${withId} got ID, ${withoutId} missing ===`)
-      console.log('Sample mapped:', mapped[0])
-
-      setSpecs(mapped)   // ← setSpecs ครั้งเดียวตอนท้าย
-    }).catch(e => {
-      if ((e as Error).name !== 'AbortError') setSpecError((e as Error).message)
-    }).finally(() => setLoading(false))
+    fetchOfflineSpecs(process, ctrl.signal)
+      .then(specRows => {
+        setSpecs(specRows)
+      })
+      .catch(e => {
+        if ((e as Error).name !== 'AbortError') setSpecError((e as Error).message)
+      })
+      .finally(() => setLoading(false))
 
     return () => ctrl.abort()
   }, [process])
+
 
   const handleSaved = useCallback((updated: ResolvedSpecRow) => {
     setSpecs(prev => prev.map(s =>

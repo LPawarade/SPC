@@ -148,11 +148,11 @@ router.get('/filters/models', async (req, res) => {
     let rows = recordsets[1] ?? []
     if (typeId) rows = rows.filter(r => r.ModelTypeID === typeId)
 
-      const data = deduplicateByKey(rows, 'FullModelName', r => ({
-        ModelTypeID: r.ModelTypeID, 
-        ModelCoreID: r.ModelCoreID,
-        FullModelName: r.FullModelName,
-      }))
+    const data = deduplicateByKey(rows, 'FullModelName', r => ({
+      ModelTypeID: r.ModelTypeID,
+      ModelCoreID: r.ModelCoreID,
+      FullModelName: r.FullModelName,
+    }))
     res.json({ success: true, data })
   } catch (err) {
     handleServerError(res, err, 'GET /offline/filters/models')
@@ -301,7 +301,7 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
     logAudit(req, 'PUT_OFFLINE_SPEC_CONFIG', `specId: ${specId}, process: ${body.process}, reason: ${body.Reason}`)
 
     const result = await masterPool.request()
-      .input('SpecOfflineID', sql.Int, specId)
+      .input('SpecInlineID', sql.Int, specId)
       .input('NewMax', sql.Decimal(6, 3), body.MaxVal ?? null)
       .input('NewMin', sql.Decimal(6, 3), body.MinVal ?? null)
       .input('NewUCL', sql.Decimal(6, 3), body.UCL ?? null)
@@ -310,9 +310,9 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
       .input('NewI_Max', sql.Decimal(6, 3), body.I_Max ?? null)
       .input('NewI_Min', sql.Decimal(6, 3), body.I_Min ?? null)
       .input('NewMR_Max', sql.Decimal(6, 3), body.MR_Max ?? null)
-      .input('NewMR_Min', sql.Decimal(6, 3), body.MR_Min ?? null)
+      .input('NewMR_Min', sql.NVarChar(6), body.MR_Min != null ? String(body.MR_Min) : null)  // ← nvarchar ใน SP!
       .input('NewUnit', sql.NVarChar(10), body.Unit ?? null)
-      .input('NewFrequency', sql.NVarChar(50), body.Frequency ?? null)
+      .input('NewFrequency', sql.NVarChar(100), body.Frequency ?? null)
       .input('Reason', sql.NVarChar(sql.MAX), body.Reason ?? null)
       .input('UpdateDate', sql.DateTime2(0), new Date())
       .input('UpdateBy', sql.Int, userId)
