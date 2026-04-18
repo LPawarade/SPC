@@ -52,11 +52,11 @@
 }
 
 /* ── แถวที่ 2 — ซ่อน border ขวาของ item ที่ 4 (Machine) ── */
-.filterField:nth-child(4) {
+/* .filterField:nth-child(4) {
   border-right: none;
   padding-right: 0;
   margin-right: 0;
-}
+} */
 
 .filterLabel {
   font-family: var(--font-sans);

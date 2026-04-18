@@ -14,17 +14,20 @@ export interface WeightEditModalProps {
   record: WeightRecord
   spec: WeightSpec
   process: 'Adh' | 'Oil'
+  isX2867: boolean
   onClose: () => void
   onSaved: (updated: WeightRecord) => void
   onDelete: (id: number) => void
 }
 
+
 type ValueStatus = 'ok' | 'warn' | 'ooc'
 
 function getValueStatus(val: number, spec: WeightSpec): ValueStatus {
-  if (val > spec.drawingMax || val < spec.drawingMin) return 'ooc'
+  // ✅ >= และ <= เหมือนกัน
+  if (val >= spec.drawingMax || val <= spec.drawingMin) return 'ooc'
   if (spec.ucl != null && spec.lcl != null) {
-    if (val > spec.ucl || val < spec.lcl) return 'warn'
+    if (val >= spec.ucl || val <= spec.lcl) return 'warn'
   }
   return 'ok'
 }
@@ -35,7 +38,19 @@ const STATUS_COLOR: Record<ValueStatus, string> = {
   ooc: '#dc2626',
 }
 
-export default function WeightEditModal({ record, spec, process: offlineProcess, onClose, onSaved, onDelete }: WeightEditModalProps) {
+export default function WeightEditModal({
+  record, spec, process: offlineProcess,
+  isX2867: isX2867Prop,
+  onClose, onSaved, onDelete
+}: WeightEditModalProps) {
+  const isOil = offlineProcess === 'Oil'
+
+  // ✅ derive ก่อนทุกอย่าง — ใช้ record เป็น source of truth
+  const isX2867 = isOil && (
+    isX2867Prop ||
+    (record.x4 === null && record.x5 === null)
+  )
+
   const [valStr, setValStr] = useState(String(record.value))
   const [x1Str, setX1Str] = useState(record.x1 != null ? String(record.x1) : '')
   const [x2Str, setX2Str] = useState(record.x2 != null ? String(record.x2) : '')
@@ -48,9 +63,6 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
-
-  const isOil = offlineProcess === 'Oil'
-  const isX2867 = spec.model.includes('X2867')
 
   // Calculate parsed value based on process
   const parsed = (() => {
@@ -67,7 +79,6 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
     }
     return parseFloat(valStr)
   })()
-
   const isValid = (() => {
     if (!Number.isFinite(parsed)) return false
     if (isOil) {
@@ -75,6 +86,7 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
       if (isNaN(v1) || isNaN(v2) || isNaN(v3)) return false
       if (!isX2867) {
         const v4 = parseFloat(x4Str), v5 = parseFloat(x5Str)
+        // ✅ ถ้า isX2867 ไม่ต้อง check x4/x5
         if (isNaN(v4) || isNaN(v5)) return false
       }
     }
@@ -149,7 +161,7 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
               <span className={styles.modalMetaDot} />
               <span>{record.time}</span>
               <span className={styles.modalMetaDot} />
-              <span style={{ color: record.shift === 'A' ? '#0284c7' : record.shift === 'B' ? '#7c3aed' : '#0f766e', fontWeight: 700 }}>
+              <span style={{ color: record.shift === 'A' ? '#2563eb' : record.shift === 'B' ? '#ea580c' : '#7c3aed', fontWeight: 700 }}>
                 Shift {record.shift}
               </span>
               <span className={styles.modalMetaDot} />
@@ -206,15 +218,7 @@ export default function WeightEditModal({ record, spec, process: offlineProcess,
                     </div>
                   </>
                 )}
-                {isX2867 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-400)', textAlign: 'center' }}>Head</label>
-                    <select className={styles.valInput} style={{ width: 70, textAlign: 'center', height: 40 }} value={headStr} onChange={e => { setHeadStr(e.target.value); setError(null) }} disabled={saving}>
-                      <option value="A">A</option>
-                      <option value="B">B</option>
-                    </select>
-                  </div>
-                )}
+                {/* ✅ ลบ Head select ออก */}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, color: 'var(--text-400)', fontWeight: 600, marginBottom: 4 }}>Average Preview</span>

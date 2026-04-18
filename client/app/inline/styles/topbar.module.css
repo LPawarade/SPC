@@ -36,6 +36,7 @@
 }
 
 .pageBreadcrumb {
+
   font-family: var(--font-sans);
   font-size: 0.8125rem;
   color: var(--accent-600);
@@ -233,4 +234,16 @@
 
 @media (max-width: 900px) {
   .topBar { padding: 0 var(--sp-4); height: 50px; }
+}
+
+.breadcrumbLink {
+  color: inherit;
+  text-decoration: none;
+  transition: opacity 0.2s ease;
+}
+.breadcrumbLink:hover {
+  opacity: 0.7;
+}
+.breadcrumbCurrent {
+  color: var(--text-400);
 }

@@ -350,7 +350,9 @@ export default function SPCDataTable({
 
   const activeRowId = focusedIdx !== null ? `${tableId}-row-${focusedIdx}` : undefined
 
-  const shiftColor: Record<string, string> = { A: '#0284c7', B: '#7c3aed', C: '#0f766e' }
+  const shiftColor: Record<string, string> = { A: '#2563eb',
+    B: '#ea580c',
+    C: '#7c3aed', }
 
   return (
     <div className={styles.wrap}>
@@ -550,7 +552,7 @@ export default function SPCDataTable({
                           title={isConfirm ? 'Click again to confirm' : 'Delete row'}
                           type="button"
                         >
-                          {isDeleting ? '…' : isConfirm ? '⚠ Confirm' : 'Delete'}
+                          {isDeleting ? '…' : isConfirm ? 'Confirm' : 'Delete'}
                         </button>
                         {/* แสดง Cancel เฉพาะตอนรอ confirm */}
                         {isConfirm && (

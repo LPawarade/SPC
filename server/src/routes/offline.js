@@ -325,7 +325,7 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
     logAudit(req, 'PUT_OFFLINE_SPEC_CONFIG', `specId: ${specId}, process: ${body.process}, reason: ${body.Reason}`)
 
     const result = await masterPool.request()
-      .input('SpecInlineID', sql.Int, specId)
+      .input('SpecOfflineID', sql.Int, specId)
       .input('NewMax', sql.Decimal(6, 3), body.MaxVal ?? null)
       .input('NewMin', sql.Decimal(6, 3), body.MinVal ?? null)
       .input('NewUCL', sql.Decimal(6, 3), body.UCL ?? null)
@@ -617,8 +617,16 @@ router.get('/data', async (req, res) => {
           .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
           .input('SpecOfflineID', sql.Int, specId)
           .execute('dbo.sp_SPC_Offline_Data_R_Oven_Get')
+    
       } else if (process === 'Oil') {
-        return res.status(501).json({ success: false, message: 'Real data for Oil is not yet implemented.' })
+        // ✅ ลบ return 501 ออก — implement จริงแล้ว
+        result = await qcPool.request()
+          .input('SpecOfflineID', sql.Int, specId)
+          .input('Month', sql.Int, month)
+          .input('Year', sql.Int, year)
+          .input('Head', sql.NVarChar(50), head ?? null)
+          .execute('dbo.sp_SPC_Offline_Data_R_Oil_Get')
+    
       } else if (process === 'Frige') {
         result = await qcPool.request()
           .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
@@ -627,15 +635,16 @@ router.get('/data', async (req, res) => {
           .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
           .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
           .execute('dbo.sp_SPC_Offline_Data_R_Freezer_Get')
+    
       } else if (process === 'Adh') {
         if (!model) return res.status(400).json({ success: false, message: 'model required for Adh real data' })
-
+    
         result = await qcPool.request()
           .input('Model', sql.NVarChar(100), model)
           .input('Month', sql.Int, month)
           .input('Year', sql.Int, year)
           .execute('dbo.sp_SPC_Offline_Data_R_ADH_Get')
-
+    
         result.recordset = result.recordset.filter(r =>
           new RegExp(`^${model}[LR]?$`).test(r.Model ?? '') &&
           r.Value != null &&
@@ -643,6 +652,7 @@ router.get('/data', async (req, res) => {
           r.Lot !== 'NP'
         )
       }
+    
     } else {
       // Fake Data
       result = await qcPool.request()

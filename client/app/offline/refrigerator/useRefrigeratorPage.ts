@@ -1,0 +1,718 @@
+// refrigerator/useRefrigeratorPage.ts — Business logic hook
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useTheme } from "@/app/context/ThemeContext";
+import {
+  getTempStatus,
+  type TempRecord,
+  type TempSpec,
+  type TempJudgement,
+  type DailyShift,
+  type RefrigDailyRecord,
+  getAvgTemp,
+  OfflineProcess,
+  getTempSpecCells,
+} from "@/app/lib/offlineTypes";
+import { useChartColors } from "@/app/lib/inlineHelpers";
+import {
+  fmtTime,
+  formatChartLabel,
+  readParam,
+  syncUrl,
+  getLast12Months,
+} from "@/app/lib/offlineUtils";
+import { useOfflineSpec } from "@/app/lib/useOfflineSpec";
+import { useOfflineData } from "@/app/lib/useOfflineData";
+import { insertOfflineRow } from "@/app/lib/api";
+import config from "@/config";
+import { exportTrendExcel } from "./exportExcel";
+import { deriveShift, EMPTY_DRAFT, type TabMode, type InsertDraft, type TrendChartPoint } from "./types";
+
+export function useRefrigeratorPage() {
+  const router = useRouter();
+  const { theme } = useTheme();
+  const colors = useChartColors(theme);
+
+  // ── useState ──────────────────────────────────────────────────────────
+  const [role, setRole] = useState("");
+  const [user, setUser] = useState("");
+  const [ready, setReady] = useState(false);
+  const [isReal, setIsReal] = useState(false);
+  const [realError, setRealError] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [editRecord, setEditRecord] = useState<TempRecord | null>(null);
+  const [showInsert, setShowInsert] = useState(false);
+  const [draft, setDraft] = useState<InsertDraft>(EMPTY_DRAFT);
+  const [inserting, setInserting] = useState(false);
+  const [insertError, setInsertError] = useState<string | null>(null);
+  const [confirmDelId, setConfirmDelId] = useState<number | null>(null);
+  const [confirmDelDailyId, setConfirmDelDailyId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [showDailyTable, setShowDailyTable] = useState(false);
+  const [editDailyRecord, setEditDailyRecord] = useState<RefrigDailyRecord | null>(null);
+  const [tApplied, setTApplied] = useState(false);
+  const [tLoading, setTLoading] = useState(false);
+  const [tRecords, setTRecords] = useState<TempRecord[]>([]);
+
+  const [showDailyInsert, setShowDailyInsert] = useState(false);
+  const [dailyDraft, setDailyDraft] = useState({ date: "", time: "", temp: "" });
+  const [dailyInserting, setDailyInserting] = useState(false);
+  const [dailyInsertError, setDailyInsertError] = useState<string | null>(null);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const [showTTable, setShowTTable] = useState(false);
+  const [dApplied, setDApplied] = useState(false);
+  const [dLoading, setDLoading] = useState(false);
+  const [dRecords, setDRecords] = useState<RefrigDailyRecord[]>([]);
+
+  const [tab, setTab] = useState<TabMode>(
+    () => readParam("tab", "trend") as TabMode,
+  );
+  const [tMonth, setTMonth] = useState<string>(() => readParam("tMonth"));
+  const [tYear, setTYear] = useState<string>(() =>
+    readParam("tYear", String(new Date().getFullYear())),
+  );
+  const [tMachineNo, setTMachineNo] = useState<string>(() =>
+    readParam("tMachineNo"),
+  );
+  const [dDate, setDDate] = useState<string>(() => readParam("dDate"));
+  const [dShift, setDShift] = useState<DailyShift | "ALL">(
+    () => readParam("dShift", "ALL") as DailyShift | "ALL",
+  );
+  const [dMachineNo, setDMachineNo] = useState<string>(() =>
+    readParam("dMachineNo"),
+  );
+
+  // ── custom hooks ──────────────────────────────────────────────────────
+  const isAdmin = role === "admin";
+  const {
+    findSpec,
+    loading: specLoading,
+    refetchSpec,
+    specs,
+    filteredSpecs,
+    typeOptions,
+    modelOptions,
+    selectedTypeId,
+    setSelectedTypeId,
+    selectedModel,
+    setSelectedModel,
+  } = useOfflineSpec("Frige");
+  const { fetchData } = useOfflineData();
+
+  // ── useMemo ───────────────────────────────────────────────────────────
+  const availableYears = useMemo(() => {
+    const cur = new Date().getFullYear();
+    return [cur, cur - 1, cur - 2].map((y) => ({
+      value: String(y),
+      label: String(y),
+    }));
+  }, []);
+
+  const trendMonths = useMemo(() => {
+    return getLast12Months().filter((m) => m.startsWith(tYear));
+  }, [tYear]);
+
+  const trendSpec = useMemo((): TempSpec => {
+    const found = findSpec(tMachineNo);
+    return {
+      process: (found?.ProcessName ?? "Frige") as OfflineProcess,
+      machineNo: tMachineNo ?? "",
+      model: found?.ModelCoreName ?? "",
+      max: found?.MaxVal ?? 0,
+      ucl: found?.UCL ?? null,
+      cl: found?.CL ?? null,
+      lcl: found?.LCL ?? null,
+      min: found?.MinVal ?? 0,
+      unit: found?.Unit ?? "°C",
+      iMax: found?.I_Max ?? null,
+      iMin: found?.I_Min ?? null,
+      mrMax: found?.MR_Max ?? null,
+      mrMin: found?.MR_Min ?? null,
+    };
+  }, [findSpec, tMachineNo]);
+
+  const dailySpec = useMemo((): TempSpec => {
+    const found = findSpec(dMachineNo);
+    return {
+      process: (found?.ProcessName ?? "Frige") as OfflineProcess,
+      machineNo: dMachineNo ?? "",
+      model: found?.ModelCoreName ?? "",
+      max: found?.MaxVal ?? 0,
+      ucl: found?.UCL ?? null,
+      cl: found?.CL ?? null,
+      lcl: found?.LCL ?? null,
+      min: found?.MinVal ?? 0,
+      unit: found?.Unit ?? "°C",
+      iMax: found?.I_Max ?? null,
+      iMin: found?.I_Min ?? null,
+      mrMax: found?.MR_Max ?? null,
+      mrMin: found?.MR_Min ?? null,
+    };
+  }, [findSpec, dMachineNo]);
+
+  const trendMachineOptions = useMemo(
+    () => filteredSpecs.map((s) => ({ value: s.Machine, label: s.Machine })),
+    [filteredSpecs],
+  );
+
+  const showTrendSkeleton = tLoading || !tApplied;
+  const showDailySkeleton = dLoading || !dApplied;
+
+  const draftTempParsed = parseFloat(draft.temp);
+  const derivedShiftVal = useMemo(() => deriveShift(draft.time), [draft.time]);
+  const draftValid =
+    Boolean(draft.date) &&
+    Boolean(draft.time) &&
+    Number.isFinite(draftTempParsed) &&
+    derivedShiftVal !== "—";
+  const draftStatus = Number.isFinite(draftTempParsed)
+    ? getTempStatus(draftTempParsed, trendSpec)
+    : null;
+
+  const dailyDraftTempParsed = parseFloat(dailyDraft.temp);
+  const dailyDraftValid =
+    Boolean(dailyDraft.date) &&
+    Boolean(dailyDraft.time) &&
+    Number.isFinite(dailyDraftTempParsed);
+  const derivedDailyShift = useMemo(() => deriveShift(dailyDraft.time), [dailyDraft.time]);
+
+  // ── Auto-apply ref ────────────────────────────────────────────────────
+  const hasAutoApplied = useRef(false);
+  const hasMountedRef = useRef(false);
+  const initialUrlHadTAppliedRef = useRef<boolean>(false);
+  const initialUrlHadDAppliedRef = useRef<boolean>(false);
+
+  if (typeof window !== "undefined" && !hasMountedRef.current) {
+    initialUrlHadTAppliedRef.current = readParam("tApplied") === "true";
+    initialUrlHadDAppliedRef.current = readParam("dApplied") === "true";
+  }
+
+  // ── Auth ──────────────────────────────────────────────────────────────
+  useEffect(() => {
+    const storedRole = sessionStorage.getItem("spc_role") ?? "";
+    const storedUser = sessionStorage.getItem("spc_user") ?? "";
+    if (!storedRole) {
+      router.replace("/login");
+      return;
+    }
+    setRole(storedRole);
+    setUser(storedUser);
+    if (!readParam("tMonth") && trendMonths.length > 0)
+      setTMonth(trendMonths[0]);
+    setReady(true);
+  }, [router, trendMonths]);
+
+  // ── Set machineNo เมื่อ specs โหลดเสร็จ ──────────────────────────────
+  useEffect(() => {
+    if (!tMachineNo && specs.length > 0) setTMachineNo(specs[0].Machine);
+    if (!dMachineNo && specs.length > 0) setDMachineNo(specs[0].Machine);
+  }, [specs]);
+
+  // ── URL sync ──────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!ready) return;
+    syncUrl({
+      tab,
+      tYear,
+      tMonth,
+      typeId: selectedTypeId ?? undefined,
+      model: selectedModel !== 'ALL' ? selectedModel : undefined,
+      tMachineNo,
+      dDate,
+      dShift: dShift !== "ALL" ? dShift : undefined,
+      dMachineNo,
+      tApplied: tApplied ? "true" : undefined,
+      dApplied: dApplied ? "true" : undefined,
+    });
+  }, [tab, tYear, tMonth, selectedTypeId, selectedModel, tMachineNo, dDate, dShift, dMachineNo, tApplied, dApplied, ready]);
+
+  // ── Reset เมื่อ filter เปลี่ยน ─────────────────────────────────────────
+  useEffect(() => {
+    if (!hasMountedRef.current) return;
+    setTApplied(false);
+    setTRecords([]);
+  }, [tMonth]);
+  useEffect(() => {
+    if (!hasMountedRef.current) return;
+    setDApplied(false);
+    setDRecords([]);
+  }, [dDate, dShift]);
+
+  // Mark as mounted after first render cycle
+  useEffect(() => {
+    hasMountedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!ready || !specs.length || !tMachineNo) return;
+    if (tab === "trend" && tApplied) handleTrendApply();
+    if (tab === "daily" && dApplied) handleDailyApply();
+  }, [isReal]);
+
+  // ── Apply ─────────────────────────────────────────────────────────────
+  const handleTrendApply = useCallback(async () => {
+    if (!tMonth) return;
+  
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+  
+    setTLoading(true);
+    setRealError(null);
+    try {
+      const [y, m] = tMonth.split("-");
+      const found = findSpec(tMachineNo);
+      if (!found?.SpecOfflineID)
+        throw new Error("Not Found SpecOfflineID For This Machine");
+  
+      // ── Build spec snapshot ตอนนี้เลย แทนที่จะใช้ trendSpec จาก closure ──
+      const specSnapshot: TempSpec = {
+        process: (found.ProcessName ?? "Frige") as OfflineProcess,
+        machineNo: tMachineNo ?? "",
+        model: found.ModelCoreName ?? "",
+        max: found.MaxVal ?? 0,
+        ucl: found.UCL ?? null,
+        cl: found.CL ?? null,
+        lcl: found.LCL ?? null,
+        min: found.MinVal ?? 0,
+        unit: found.Unit ?? "°C",
+        iMax: found.I_Max ?? null,
+        iMin: found.I_Min ?? null,
+        mrMax: found.MR_Max ?? null,
+        mrMin: found.MR_Min ?? null,
+      };
+  
+      const rows = await fetchData(
+        {
+          process: "Frige",
+          specId: found.SpecOfflineID,
+          monthlyOrDaily: "Monthly",
+          month: Number(m),
+          year: Number(y),
+          useReal: isReal,
+        },
+        ctrl.signal,
+      );
+  
+      const mapped: TempRecord[] = rows
+        .filter((row) => row.avg !== null && row.avg !== undefined)
+        .map((row, index) => {
+          const raw = String(row.dateTime);
+          const [datePart, timePart] = raw.includes("T")
+            ? raw.split("T")
+            : raw.split(" ");
+          const temp = Number(row.avg);
+          return {
+            id: row.id ?? index + 1,
+            date: datePart.slice(0, 10),
+            time: (timePart ?? "00:00:00").slice(0, 8),
+            temp,
+            // ✅ ใช้ specSnapshot แทน trendSpec (stale closure)
+            judgement: (temp >= specSnapshot.min && temp <= specSnapshot.max
+              ? "OK"
+              : "NG") as TempJudgement,
+          };
+        })
+        .sort(
+          (a, b) =>
+            a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
+        );
+  
+      setTRecords(mapped);
+      setTApplied(true);
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") {
+        setRealError(e instanceof Error ? e.message : "Failed");
+      }
+    } finally {
+      setTLoading(false);
+    }
+  }, [tMonth, tMachineNo, isReal, findSpec, fetchData]); // ✅ ไม่ต้องใส่ trendSpec
+
+// useRefrigeratorPage.ts — handleDailyApply
+const handleDailyApply = useCallback(async () => {
+  if (!dDate || !dMachineNo) return;
+
+  abortRef.current?.abort();
+  const ctrl = new AbortController();
+  abortRef.current = ctrl;
+
+  setDLoading(true);
+  setRealError(null);
+  try {
+    const found = findSpec(dMachineNo);
+    if (!found?.SpecOfflineID)
+      throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
+
+    // ── Build specSnapshot เหมือน handleTrendApply ──────────────────
+    const specSnapshot: TempSpec = {
+      process: (found.ProcessName ?? "Frige") as OfflineProcess,
+      machineNo: dMachineNo ?? "",
+      model: found.ModelCoreName ?? "",
+      max: found.MaxVal ?? 0,
+      ucl: found.UCL ?? null,
+      cl: found.CL ?? null,
+      lcl: found.LCL ?? null,
+      min: found.MinVal ?? 0,
+      unit: found.Unit ?? "°C",
+      iMax: found.I_Max ?? null,
+      iMin: found.I_Min ?? null,
+      mrMax: found.MR_Max ?? null,
+      mrMin: found.MR_Min ?? null,
+    };
+
+    const rows = await fetchData(
+      {
+        process: "Frige",
+        specId: found.SpecOfflineID,
+        monthlyOrDaily: "Daily",
+        startDate: dDate,
+        endDate: dDate,
+        shift: dShift !== "ALL" ? dShift : undefined,
+        useReal: isReal,
+      },
+      ctrl.signal,
+    );
+
+    const mapped: RefrigDailyRecord[] = rows
+      .filter((row) => row.avg !== null)
+      .map((row, index) => {
+        const raw = String(row.dateTime);
+        const [datePart, timePart] = raw.includes("T")
+          ? raw.split("T")
+          : raw.split(" ");
+        const temp = Number(row.avg);
+
+        // ✅ ใช้ getTempStatus + specSnapshot แทน >= <= ธรรมดา
+        // เพื่อให้ judge ตรงกับ boundary condition เดียวกับ Trend tab
+        const status = getTempStatus(temp, specSnapshot);
+
+        return {
+          id: row.id ?? index + 1,
+          date: datePart.slice(0, 10),
+          time: (timePart ?? "00:00:00").slice(0, 8),
+          shift: (row.shift ?? "A") as DailyShift,
+          temp,
+          judge: (status === "ooc" ? "NG" : "OK") as "OK" | "NG", // ✅
+          mcNo: dMachineNo,
+        };
+      })
+      .sort((a, b) => a.time.localeCompare(b.time));
+
+    setDRecords(mapped);
+    setDApplied(true);
+  } catch (e) {
+    if ((e as Error).name !== "AbortError") {
+      setRealError(e instanceof Error ? e.message : "Failed");
+    }
+  } finally {
+    setDLoading(false);
+  }
+}, [dDate, dShift, dMachineNo, isReal, findSpec, fetchData]);
+
+  // Auto-apply on mount
+  useEffect(() => {
+    if (!ready || specs.length === 0 || !tMachineNo || !dMachineNo) return;
+    if (!hasAutoApplied.current) {
+      if (initialUrlHadTAppliedRef.current && tab === "trend") {
+        hasAutoApplied.current = true;
+        handleTrendApply();
+      } else if (initialUrlHadDAppliedRef.current && tab === "daily") {
+        hasAutoApplied.current = true;
+        handleDailyApply();
+      }
+    }
+  }, [ready, specs, tMachineNo, dMachineNo, handleTrendApply, handleDailyApply, tab]);
+
+  // ── handleSettingsBack ─────────────────────────────────────────────────
+  const handleSettingsBack = useCallback(() => {
+    setShowSettings(false);
+    refetchSpec();
+  }, [refetchSpec]);
+
+  // ── Logout ────────────────────────────────────────────────────────────
+  const handleLogout = useCallback(async () => {
+    try {
+      await fetch(`${config.apiServer}/api/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+    } catch {
+      /* ignore */
+    } finally {
+      sessionStorage.clear();
+      router.replace("/login");
+    }
+  }, [router]);
+
+  // ── Trend CRUD ────────────────────────────────────────────────────────
+  const handleSaved = useCallback((updated: TempRecord) => {
+    setTRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    setEditRecord(null);
+  }, []);
+
+  const handleDeleteRow = useCallback(
+    async (id: number) => {
+      if (confirmDelId !== id) {
+        setConfirmDelId(id);
+        return;
+      }
+      setDeletingId(id);
+      setConfirmDelId(null);
+      try {
+        await new Promise((r) => setTimeout(r, 300));
+        setTRecords((prev) => prev.filter((r) => r.id !== id));
+      } catch (e) {
+        console.error("Delete failed:", e);
+      } finally {
+        setDeletingId(null);
+      }
+    },
+    [confirmDelId],
+  );
+
+  const handleInsert = useCallback(async () => {
+    if (!draftValid) return;
+    setInserting(true);
+    setInsertError(null);
+    try {
+      const found = findSpec(tMachineNo);
+      if (!found?.SpecOfflineID)
+        throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
+
+      await insertOfflineRow({
+        process: "Frige",
+        specId: found.SpecOfflineID,
+        dateTime: `${draft.date}T${draft.time}:00`,
+        shift: derivedShiftVal,
+        avg: draftTempParsed,
+      });
+
+      setDraft(EMPTY_DRAFT);
+      setShowInsert(false);
+      await handleTrendApply();
+    } catch (e) {
+      setInsertError(e instanceof Error ? e.message : "Insert failed");
+    } finally {
+      setInserting(false);
+    }
+  }, [
+    draftValid,
+    draft,
+    draftTempParsed,
+    derivedShiftVal,
+    findSpec,
+    tMachineNo,
+    handleTrendApply,
+  ]);
+
+  const handleDotClick = useCallback(
+    (id: number) => {
+      if (!isAdmin || isReal) return;
+      const rec = tRecords.find((r) => r.id === id);
+      if (rec) setEditRecord(rec);
+    },
+    [isAdmin, isReal, tRecords],
+  );
+
+  const handleDailyInsert = useCallback(async () => {
+    if (!dailyDraftValid) return;
+    setDailyInserting(true);
+    setDailyInsertError(null);
+    try {
+      const found = findSpec(dMachineNo);
+      if (!found?.SpecOfflineID)
+        throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
+
+      await insertOfflineRow({
+        process: "Frige",
+        specId: found.SpecOfflineID,
+        dateTime: `${dailyDraft.date}T${dailyDraft.time}:00`,
+        shift: derivedDailyShift || "A",
+        avg: dailyDraftTempParsed,
+      });
+
+      setDailyDraft({ date: "", time: "", temp: "" });
+      setShowDailyInsert(false);
+      await handleDailyApply();
+    } catch (e) {
+      setDailyInsertError(e instanceof Error ? e.message : "Insert failed");
+    } finally {
+      setDailyInserting(false);
+    }
+  }, [
+    dailyDraftValid,
+    dailyDraft,
+    dailyDraftTempParsed,
+    derivedDailyShift,
+    findSpec,
+    dMachineNo,
+    handleDailyApply,
+  ]);
+
+  const handleExport = useCallback(async () => {
+    if (!tRecords.length) return;
+    setExporting(true);
+    try {
+      await exportTrendExcel(tRecords, trendSpec, tMonth);
+    } catch (e) {
+      console.error("Export failed:", e);
+    } finally {
+      setExporting(false);
+    }
+  }, [tRecords, trendSpec, tMonth]);
+
+  // ── Derived ───────────────────────────────────────────────────────────
+  const tChartData = useMemo(
+    (): TrendChartPoint[] =>
+      tRecords.map((r) => ({
+        label: formatChartLabel(r.date, r.time),
+        temp: r.temp,
+        status: getTempStatus(r.temp, trendSpec),
+        rawDate: r.date,
+        rawTime: r.time,
+        id: r.id,
+      })),
+    [tRecords, trendSpec],
+  );
+
+  const tDomain = useMemo((): [number, number] => {
+    const specMin = trendSpec.min;
+    const specMax = trendSpec.max;
+    const range = Math.abs(specMax - specMin) || 10;
+    const pad = range * 0.15;
+    const allVals = [
+      specMin, specMax, trendSpec.ucl, trendSpec.lcl, trendSpec.cl,
+      ...tChartData.map((d) => d.temp),
+    ].filter((v): v is number => v !== null && v !== undefined);
+    const mn = Math.min(...allVals);
+    const mx = Math.max(...allVals);
+    return [
+      Math.floor((mn - pad) * 10) / 10,
+      Math.ceil((mx + pad) * 10) / 10,
+    ];
+  }, [tChartData, trendSpec]);
+
+  const tTicks = useMemo(() => {
+    const vals = [
+      trendSpec.max, trendSpec.ucl, trendSpec.cl, trendSpec.lcl, trendSpec.min,
+    ].filter((v): v is number => v !== null && v !== undefined);
+    return [...new Set(vals)].sort((a, b) => a - b);
+  }, [trendSpec]);
+
+  const tTickInterval =
+    tChartData.length > 15 ? Math.ceil(tChartData.length / 15) - 1 : 0;
+  const tCountOk = tRecords.filter(
+    (r) => getTempStatus(r.temp, trendSpec) === "ok",
+  ).length;
+  const tCountWarn = tRecords.filter(
+    (r) => getTempStatus(r.temp, trendSpec) === "warn",
+  ).length;
+  const tCountOoc = tRecords.filter(
+    (r) => getTempStatus(r.temp, trendSpec) === "ooc",
+  ).length;
+
+  const dChartData = useMemo(
+    () =>
+      dRecords.map((r) => ({
+        label: fmtTime(r.time),
+        temp: r.temp,
+        time: r.time,
+        shift: r.shift,
+        judge: r.judge,
+        id: r.id,
+        status: getTempStatus(r.temp, dailySpec), // ✅ เพิ่ม
+      })),
+    [dRecords, dailySpec],
+  );
+  const dDomain = useMemo((): [number, number] => {
+    const specMin = dailySpec.min;
+    const specMax = dailySpec.max;
+    const range = Math.abs(specMax - specMin) || 10;
+    const pad = range * 0.15;
+    const allVals = [
+      specMin, specMax, dailySpec.ucl, dailySpec.lcl, dailySpec.cl,
+      ...dChartData.map((d) => d.temp),
+    ].filter((v): v is number => v !== null && v !== undefined);
+    if (allVals.length === 0) return [0, 1];
+    const mn = Math.min(...allVals);
+    const mx = Math.max(...allVals);
+    return [Math.floor((mn - pad) * 10) / 10, Math.ceil((mx + pad) * 10) / 10];
+  }, [dChartData, dailySpec]);
+
+  const dTicks = useMemo(() => {
+    const vals = [
+      dailySpec.max, dailySpec.ucl, dailySpec.cl, dailySpec.lcl, dailySpec.min,
+    ].filter((v): v is number => v !== null && v !== undefined);
+    return [...new Set(vals)].sort((a, b) => a - b);
+  }, [dailySpec]);
+
+  const dAvg = useMemo(() => getAvgTemp(dRecords), [dRecords]);
+  const dOkCnt = dRecords.filter((r) => r.judge === "OK").length;
+  const dNgCnt = dRecords.filter((r) => r.judge === "NG").length;
+  const dTickInterval =
+    dChartData.length > 30 ? Math.ceil(dChartData.length / 24) - 1 : 0;
+  const initials = user ? user.slice(0, 2).toUpperCase() : "??";
+
+  return {
+    // Auth & Navigation
+    ready, role, user, isAdmin, initials, router, handleLogout,
+    // Theme
+    theme, colors,
+    // Settings
+    showSettings, setShowSettings, handleSettingsBack,
+    isReal, setIsReal,
+    // Tab
+    tab, setTab,
+    // Spec hook
+    specLoading, typeOptions, modelOptions,
+    selectedTypeId, setSelectedTypeId,
+    selectedModel, setSelectedModel,
+    specs, filteredSpecs,
+    // Trend filter
+    tYear, setTYear, tMonth, setTMonth,
+    tMachineNo, setTMachineNo,
+    availableYears, trendMonths, trendMachineOptions,
+    // Trend data
+    tApplied, setTApplied, tLoading, tRecords, setTRecords,
+    handleTrendApply, trendSpec, showTrendSkeleton,
+    // Trend chart
+    tChartData, tDomain, tTicks, tTickInterval,
+    tCountOk, tCountWarn, tCountOoc,
+    // Trend CRUD
+    editRecord, setEditRecord, handleSaved,
+    showInsert, setShowInsert,
+    draft, setDraft, inserting, insertError, setInsertError,
+    draftValid, draftStatus, draftTempParsed,
+    derivedShift: derivedShiftVal,
+    handleInsert, handleDotClick,
+    confirmDelId, setConfirmDelId, deletingId, handleDeleteRow,
+    showTTable, setShowTTable,
+    exporting, handleExport,
+    // Daily filter
+    dDate, setDDate, dShift, setDShift, dMachineNo, setDMachineNo,
+    // Daily data
+    dApplied, setDApplied, dLoading, dRecords, setDRecords,
+    handleDailyApply, dailySpec, showDailySkeleton,
+    // Daily chart
+    dChartData, dDomain, dTicks, dTickInterval,
+    dAvg, dOkCnt, dNgCnt,
+    // Daily table
+    showDailyTable, setShowDailyTable,
+    confirmDelDailyId, setConfirmDelDailyId,
+    editDailyRecord, setEditDailyRecord,
+    // Daily insert
+    showDailyInsert, setShowDailyInsert,
+    dailyDraft, setDailyDraft,
+    dailyInserting, dailyInsertError, setDailyInsertError,
+    dailyDraftValid, derivedDailyShift, dailyDraftTempParsed,
+    handleDailyInsert,
+    // Error
+    realError, setRealError,
+    // Shared helpers re-exported for sub-components
+    getTempSpecCells,
+  };
+}

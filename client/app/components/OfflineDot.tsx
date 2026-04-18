@@ -113,8 +113,8 @@ export function OfflineDot({ cx, cy, status, isAdmin, onClick }: OfflineDotProps
 
 const SHIFT_FILL: Record<string, string> = {
   A: '#2563eb',
-  B: '#7c3aed',
-  C: '#0891b2',
+    B: '#ea580c',
+    C: '#7c3aed',
 }
 
 export interface DailyDotProps {
@@ -133,7 +133,7 @@ export function DailyDot({ cx, cy, judge, shift, isAdmin, onClick }: DailyDotPro
   // WHY: NG override shift color เป็น red เพื่อให้เห็นปัญหาชัดเจน
   // ถ้าใช้ shift color ตลอด NG dot จะถูก shift color บัง ดูยาก
   const fill = isNG ? '#dc2626' : (SHIFT_FILL[shift] ?? '#059669')
-  const r = isNG ? 5 : 3
+  const r = isNG ? 6.5 : 5
 
   return (
     <g
@@ -151,6 +151,13 @@ export function DailyDot({ cx, cy, judge, shift, isAdmin, onClick }: DailyDotPro
           strokeOpacity={0.35}
         />
       )}
+      {/* WHY: outer glow circle ทำให้ dot ของ Daily โดดเด่นทัดเทียมกับกราฟ Trend */}
+      <circle
+        cx={cx} cy={cy}
+        r={r + 3}
+        fill={fill}
+        fillOpacity={isNG ? 0.2 : 0.15}
+      />
       <circle
         cx={cx} cy={cy}
         r={r}

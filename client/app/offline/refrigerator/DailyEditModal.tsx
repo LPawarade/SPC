@@ -35,7 +35,9 @@ function getJudge(temp: number, spec: RefrigDailySpec): 'OK' | 'NG' {
 }
 
 const STATUS_COLOR = { ok: '#059669', warn: '#d97706', ooc: '#dc2626' }
-const SHIFT_COLOR: Record<string, string> = { A: '#2563eb', B: '#7c3aed', C: '#0891b2' }
+const SHIFT_COLOR: Record<string, string> = { A: '#2563eb',
+    B: '#ea580c',
+    C: '#7c3aed', }
 
 // ══════════════════════════════════════════════════════════════════════════
 export default function DailyEditModal({
@@ -234,13 +236,13 @@ export default function DailyEditModal({
 
         {/* ── Footer ───────────────────────────────────────────────────── */}
         <div className={styles.modalFooter}>
-          <button
+          {/* <button
             className={`${topbarStyles.btnDanger} ${confirmDel ? topbarStyles.btnDangerConfirm : ''}`}
             onClick={handleDelete}
             disabled={saving || deleting}
           >
             {deleting ? 'Deleting...' : confirmDel ? 'Confirm Delete' : 'Delete'}
-          </button>
+          </button> */}
           {confirmDel && (
             <button
               className={topbarStyles.btnSecondary}

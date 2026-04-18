@@ -16,6 +16,7 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { Settings, Database, RefreshCw } from 'lucide-react'
 import {
   LineChart, Line, Area, YAxis, XAxis,
@@ -383,8 +384,8 @@ export default function InlinePage() {
 
       <header className={topbarStyles.topBar}>
         <div className={topbarStyles.brand}>
-          <span className={topbarStyles.brandName}>SPC System</span>
-          <span className={topbarStyles.pageBreadcrumb}>/ In-line</span>
+          <Link href="/menu" className={topbarStyles.brandName} style={{ textDecoration: 'none' }}>SPC System</Link>
+          <span className={topbarStyles.pageBreadcrumb}>/ <span className={topbarStyles.breadcrumbCurrent}>In-line</span></span>
         </div>
         <div className={topbarStyles.topRight}>
           <ThemeToggle />

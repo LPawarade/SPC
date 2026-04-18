@@ -87,12 +87,19 @@ export interface TempRecord {
 //          หรือใกล้ขอบ UCL/LCL ±1/6 ของช่วง (ถ้ามี)
 //   ok   = อยู่ใน control limits
 export function getTempStatus(temp: number, spec: TempSpec): TempStatus {
-  if (temp > spec.max || temp < spec.min) return 'ooc'
-  if (spec.ucl === null || spec.lcl === null) return 'ok'
-  if (temp > spec.ucl || temp < spec.lcl) return 'warn'
+  // OOC — เกินขอบ spec
+  if (temp >= spec.max || temp <= spec.min) return 'ooc'
+
+  // Warn — ใช้ UCL/LCL ถ้ามี, fallback ไป I-Max/I-Min ถ้าไม่มี (เช่น Oven)
+  const warnUpper = spec.ucl !== null ? spec.ucl : spec.iMax
+  const warnLower = spec.lcl !== null ? spec.lcl : spec.iMin
+
+  if (warnUpper !== null && warnLower !== null) {
+    if (temp >= warnUpper || temp <= warnLower) return 'warn'
+  }
+
   return 'ok'
 }
-
 // ── Weight ────────────────────────────────────────────────────────────────
 export type WeightShift = 'A' | 'B' | 'C'
 export type WeightJudgement = 'OK' | 'NG'

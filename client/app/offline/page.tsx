@@ -1,11 +1,11 @@
 'use client'
 
+import Link from 'next/link'
 import { Suspense, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import ThemeToggle from '@/app/components/ThemeToggle'
 import styles from './offline.module.css'
 import config from '@/config'
-
 type OfflineMenu = 'refrigerator' | 'oven' | 'weight'
 
 interface MenuItem {
@@ -125,15 +125,19 @@ function OfflineContent() {
     <div className={styles.root}>
       <div className={styles.bgGrid} />
       <header className={styles.topBar}>
-        <div className={styles.brand}>
-          <button className={styles.backBtn} onClick={() => router.push('/menu')} type="button">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-          </button>
-          <span className={styles.brandName}>SPC System</span>
-          <span className={styles.breadcrumb}>/ Offline</span>
-        </div>
+      <div className={styles.brand}>
+  <button className={styles.backBtn} onClick={() => router.push('/menu')} type="button" aria-label="Back to menu">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="15 18 9 12 15 6" />
+    </svg>
+  </button>
+  {/* ✅ เก็บแค่นี้ */}
+  <Link href="/menu" className={styles.brandName} style={{ textDecoration: 'none' }}>SPC System</Link>
+  <span className={styles.breadcrumb}>
+  /{' '}
+  <span className={styles.breadcrumbCurrent}>Offline</span>
+</span>
+</div>
         <div className={styles.topRight}>
           <div className={styles.userBadge}>
             <div className={styles.avatar}>{initials}</div>
