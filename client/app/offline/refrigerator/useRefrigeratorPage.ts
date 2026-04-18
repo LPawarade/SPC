@@ -76,7 +76,7 @@ export function useRefrigeratorPage() {
   );
   const [dDate, setDDate] = useState<string>(() => readParam("dDate"));
   const [dShift, setDShift] = useState<DailyShift | "ALL">(
-    () => readParam("dShift", "ALL") as DailyShift | "ALL",
+    () => readParam("dShift", "") as DailyShift | "ALL",
   );
   const [dMachineNo, setDMachineNo] = useState<string>(() =>
     readParam("dMachineNo"),
@@ -212,7 +212,7 @@ export function useRefrigeratorPage() {
       model: selectedModel !== 'ALL' ? selectedModel : undefined,
       tMachineNo,
       dDate,
-      dShift: dShift !== "ALL" ? dShift : undefined,
+      dShift: dShift && dShift !== "ALL" ? dShift : undefined,
       dMachineNo,
       tApplied: tApplied ? "true" : undefined,
       dApplied: dApplied ? "true" : undefined,
@@ -361,7 +361,7 @@ const handleDailyApply = useCallback(async () => {
         monthlyOrDaily: "Daily",
         startDate: dDate,
         endDate: dDate,
-        shift: dShift !== "ALL" ? dShift : undefined,
+        shift: dShift && dShift !== "ALL" ? dShift : undefined,
         useReal: isReal,
       },
       ctrl.signal,

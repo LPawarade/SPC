@@ -188,9 +188,9 @@ export function MRTooltip({
           {d.mr.toFixed(3)}
         </span>
       </div>
-      <div style={{ color: "var(--text-300)", fontSize: 10, marginTop: 6 }}>
+      {/* <div style={{ color: "var(--text-300)", fontSize: 10, marginTop: 6 }}>
         MR-Max: {spec.mrUcl.toFixed(3)}&nbsp;&nbsp;MR-CL: {spec.mrCl.toFixed(3)}
-      </div>
+      </div> */}
     </div>
   );
 }

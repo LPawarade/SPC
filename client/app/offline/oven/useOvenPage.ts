@@ -87,7 +87,7 @@ export function useOvenPage() {
   );
   const [dDate, setDDate] = useState<string>(() => readParam("dDate"));
   const [dShift, setDShift] = useState<DailyShift | "ALL">(
-    () => readParam("dShift", "ALL") as DailyShift | "ALL",
+    () => readParam("dShift", "") as DailyShift | "ALL",
   );
   const [dMachineNo, setDMachineNo] = useState<string>(() =>
     readParam("dMachineNo"),
@@ -220,7 +220,7 @@ export function useOvenPage() {
       typeId: selectedTypeId ?? undefined,
       model: selectedModel !== 'ALL' ? selectedModel : undefined,
       tMachineNo, dDate,
-      dShift: dShift !== "ALL" ? dShift : undefined,
+      dShift: dShift && dShift !== "ALL" ? dShift : undefined,
       dMachineNo,
       tApplied: tApplied ? "true" : undefined,
       dApplied: dApplied ? "true" : undefined,
@@ -334,7 +334,7 @@ export function useOvenPage() {
     };
 
     const rows = await fetchData(
-      { process: "Oven", specId: found.SpecOfflineID, monthlyOrDaily: "Daily", startDate: dDate, endDate: dDate, shift: dShift !== "ALL" ? dShift : undefined, useReal: isReal },
+      { process: "Oven", specId: found.SpecOfflineID, monthlyOrDaily: "Daily", startDate: dDate, endDate: dDate, shift: dShift && dShift !== "ALL" ? dShift : undefined, useReal: isReal },
       ctrl.signal,
     );
     const mapped: RefrigDailyRecord[] = rows

@@ -41,9 +41,9 @@ export default function DailyTab({ s }: { s: S }) {
             <label className={filterStyles.filterLabel}>Shift</label>
             <FilterSelect value={s.dShift} options={[
               { value: "ALL", label: "All Shifts" },
-              { value: "A", label: "Shift A  (07:00 – 14:59)" },
-              { value: "B", label: "Shift B  (15:00 – 22:59)" },
-              { value: "C", label: "Shift C  (23:00 – 06:59)" },
+              { value: "A", label: "A" },
+              { value: "B", label: "B" },
+              { value: "C", label: "C" },
             ]} onChange={(v) => s.setDShift(v as DailyShift | "ALL")} />
           </div>
         </div>
@@ -67,7 +67,7 @@ export default function DailyTab({ s }: { s: S }) {
                 <div className={specStyles.specCardProcess}>
                   <span className={specStyles.specProcessName}>{s.dailySpec.process}</span>
                   <span className={specStyles.specMachine}>
-                    {s.dailySpec.machineNo} · {s.dailySpec.model} · {s.dShift === "ALL" ? "All Shifts" : `Shift ${s.dShift}`}
+                    {s.dailySpec.machineNo} · {s.dailySpec.model} · {!s.dShift || s.dShift === "ALL" ? "All Shifts" : `Shift ${s.dShift}`}
                   </span>
                 </div>
                 <div className={specStyles.specLimitsTable}>
