@@ -449,9 +449,9 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
   const hasError = validation.some(r => r.status === 'error') || !form.Reason.trim()
 
   const handleSave = async () => {
-    console.log('=== FORM ===', form)
-    console.log('=== VALIDATION ===', validation)
-    console.log('=== hasError ===', hasError)
+    // console.log('=== FORM ===', form)
+    // console.log('=== VALIDATION ===', validation)
+    // console.log('=== hasError ===', hasError)
     if (hasError) return
     setSaving(true); setError(null)
 
@@ -531,13 +531,20 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
           <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--text-300)', marginBottom: 8 }}>
             Current Values
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(11, 1fr)', gap: 1, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border-subtle)', marginBottom: 20 }}>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: process !== 'Adh' && process !== 'Oil'
+              ? 'repeat(11, 1fr)'
+              : 'repeat(8, 1fr)', gap: 1, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border-subtle)', marginBottom: 20
+          }}>
             {[
               { label: 'MAX', value: row.MaxVal, color: '#be123c' },
               { label: 'MIN', value: row.MinVal, color: '#be123c' },
-              { label: 'UCL', value: row.UCL, color: '#b45309' },
-              { label: 'CL', value: row.CL, color: 'var(--accent-700)' },
-              { label: 'LCL', value: row.LCL, color: '#b45309' },
+              ...(process !== 'Adh' && process !== 'Oil' ? [
+                { label: 'UCL', value: row.UCL, color: '#b45309' },
+                { label: 'CL', value: row.CL, color: 'var(--accent-700)' },
+                { label: 'LCL', value: row.LCL, color: '#b45309' },
+              ] : []),
               { label: 'I-Max', value: row.I_Max, color: '#7c3aed' },
               { label: 'I-Min', value: row.I_Min, color: '#7c3aed' },
               { label: 'MR-Max', value: row.MR_Max, color: '#059669' },
@@ -569,13 +576,17 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
             <ModalNumInput label="MIN" value={form.MinVal} onChange={set('MinVal')} accent="#be123c" disabled={saving} />
           </div>
 
-          {/* Group 2: Control Limits */}
-          <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#b45309', marginBottom: 8 }}>Control Limits</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 14 }}>
-            <ModalNumInput label="UCL" value={form.UCL} onChange={set('UCL')} accent="#b45309" disabled={saving} />
-            <ModalNumInput label="CL" value={form.CL} onChange={set('CL')} accent="#1a56db" disabled={saving} />
-            <ModalNumInput label="LCL" value={form.LCL} onChange={set('LCL')} accent="#b45309" disabled={saving} />
-          </div>
+          {/* Group 2: Control Limits — ซ่อนสำหรับ Adh/Oil ที่ไม่มี UCL/CL/LCL */}
+          {process !== 'Adh' && process !== 'Oil' && (
+            <>
+              <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#b45309', marginBottom: 8 }}>Control Limits</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 14 }}>
+                <ModalNumInput label="UCL" value={form.UCL} onChange={set('UCL')} accent="#b45309" disabled={saving} />
+                <ModalNumInput label="CL" value={form.CL} onChange={set('CL')} accent="#1a56db" disabled={saving} />
+                <ModalNumInput label="LCL" value={form.LCL} onChange={set('LCL')} accent="#b45309" disabled={saving} />
+              </div>
+            </>
+          )}
 
           {/* Group 3: I / MR limits */}
           <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#7c3aed', marginBottom: 8 }}>I-Chart &amp; MR Limits</div>
@@ -713,6 +724,9 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
 
     fetchOfflineSpecs(process, ctrl.signal)
       .then(specRows => {
+        // DEBUG
+        // console.log('[fetchOfflineSpecs] count:', specRows.length)
+        // console.log('[fetchOfflineSpecs] first row:', specRows[0])
         setSpecs(specRows)
       })
       .catch(e => {
@@ -825,7 +839,10 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
             <div ref={scrollRef} style={{ overflowX: 'auto', overflowY: 'auto', flex: 1, maxHeight: 'calc(100vh - 200px)' }}>
               <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: 'max-content', minWidth: '100%' }} role="grid" aria-rowcount={specs.length}>
                 <colgroup>
-                  {['type', 'model', 'process', 'machine', 'max', 'min', 'ucl', 'cl', 'lcl', 'imax', 'imin', 'mrmax', 'mrmin', 'unit', 'frequency', 'action'].map(k => (
+                  {['type', 'model', 'process', 'machine', 'max', 'min',
+                    ...(process !== 'Adh' && process !== 'Oil' ? ['ucl', 'cl', 'lcl'] : []),
+                    'imax', 'imin', 'mrmax', 'mrmin', 'unit', 'frequency', 'action'
+                  ].map(k => (
                     <col key={k} style={{ width: widths[k] }} />
                   ))}
                 </colgroup>
@@ -837,9 +854,13 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
                     <TH colKey="machine" align="left">Machine</TH>
                     <TH colKey="max">MAX</TH>
                     <TH colKey="min">MIN</TH>
-                    <TH colKey="ucl">UCL</TH>
-                    <TH colKey="cl">CL</TH>
-                    <TH colKey="lcl">LCL</TH>
+                    {process !== 'Adh' && process !== 'Oil' && (
+                      <>
+                        <TH colKey="ucl">UCL</TH>
+                        <TH colKey="cl">CL</TH>
+                        <TH colKey="lcl">LCL</TH>
+                      </>
+                    )}
                     <TH colKey="imax">I-Max</TH>
                     <TH colKey="imin">I-Min</TH>
                     <TH colKey="mrmax">MR-Max</TH>
@@ -890,9 +911,13 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
                         </td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MaxVal} color="#be123c" /></td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MinVal} color="#be123c" /></td>
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.UCL} color="#b45309" /></td>
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.CL} color="var(--accent-700)" /></td>
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.LCL} color="#b45309" /></td>
+                        {process !== 'Adh' && process !== 'Oil' && (
+                          <>
+                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.UCL} color="#b45309" /></td>
+                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.CL} color="var(--accent-700)" /></td>
+                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.LCL} color="#b45309" /></td>
+                          </>
+                        )}
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_Max} color="#7c3aed" /></td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_Min} color="#7c3aed" /></td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_Max} color="#059669" /></td>

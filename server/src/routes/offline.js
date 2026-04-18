@@ -69,15 +69,36 @@ async function getOfflineRecordsets(process) {
     .input('Process', sql.NVarChar(100), process)
     .execute('dbo.sp_Spec_SPC_Offline')
 
-  //console.log('recordsets count:', result.recordsets.length)
-  result.recordsets.forEach((rs, i) => {
-    // console.log(`recordsets[${i}] length:`, rs.length, 'first row keys:', rs[0] ? Object.keys(rs[0]) : [])
-  })
+  const raw = result.recordsets
+  let normalized
 
-  // ✅ เพิ่ม return และลบ normalizeRecordsets ออก เพราะ SP คืน 5 recordsets ครบแล้ว
-  const normalized = result.recordsets  // ← ไม่ต้อง normalize แล้ว SP คืนครบ
+  if (raw.length === 5) {
+    // Frige / Oven → [Types, Models, Machines, Spec, Specs]
+    normalized = raw
+  } else if (raw.length === 3) {
+    // Weight → [Machines, Spec, Specs]
+    normalized = [
+      [],          // [0] Types
+      [],          // [1] Models
+      raw[0] ?? [], // [2] Machines
+      raw[1] ?? [], // [3] Spec
+      raw[2] ?? [], // [4] Specs
+    ]
+  } else if (raw.length === 2) {
+    // Adh / Oil → [Spec, Specs]  (SP รู้จัก Adh/Oil โดยตรง ไม่มี Machines)
+    normalized = [
+      [],          // [0] Types
+      [],          // [1] Models
+      [],          // [2] Machines
+      raw[0] ?? [], // [3] Spec
+      raw[1] ?? [], // [4] Specs
+    ]
+  } else {
+    normalized = raw
+  }
+
   specCache.set(CACHE_KEY, normalized)
-  return normalized  // ← ลืม return นี้!
+  return normalized
 }
 
 // ─── VALIDATION SCHEMAS ───────────────────────────────────────────────────────
@@ -192,7 +213,6 @@ router.get('/spec', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
   const specId = sanitizeNumber(req.query.specId, 1, 99999)
 
-  // WHY: เปลี่ยนเป็น ALL_SPEC_PROCESSES รองรับ Adh/Oil
   if (!ALL_SPEC_PROCESSES.includes(process))
     return res.status(400).json({
       success: false,
@@ -203,6 +223,7 @@ router.get('/spec', async (req, res) => {
 
   try {
     logAudit(req, 'GET_OFFLINE_SPEC', `process: ${process}, specId: ${specId}`)
+    // WHY: ส่ง process ตรงๆ — ไม่ต้องแปลง Adh/Oil → Weight
     const recordsets = await getOfflineRecordsets(process)
     const raw = (recordsets[3] ?? []).find(r => r.ID === specId)
     if (!raw)
@@ -214,8 +235,6 @@ router.get('/spec', async (req, res) => {
         SpecOfflineID: raw.ID,
         ProcessName: raw.ProcessName,
         MaxVal: raw.Max,
-        // WHY: Oven ไม่มี UCL/CL/LCL ใน DB → คืน null แทน 0
-        // ป้องกัน frontend แสดง 0.000 และป้องกัน getTempStatus coerce null → 0
         UCL: raw.UCL ?? null,
         CL: raw.CL ?? null,
         LCL: raw.LCL ?? null,
@@ -237,7 +256,6 @@ router.get('/spec', async (req, res) => {
 router.get('/specs', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
 
-  // WHY: เปลี่ยนเป็น ALL_SPEC_PROCESSES รองรับ Adh/Oil
   if (!ALL_SPEC_PROCESSES.includes(process))
     return res.status(400).json({
       success: false,
@@ -246,11 +264,17 @@ router.get('/specs', async (req, res) => {
 
   try {
     logAudit(req, 'GET_OFFLINE_SPECS', `process: ${process}`)
+    // WHY: ส่ง process ตรงๆ — SP รู้จัก Adh/Oil/Weight/Oven/Frige ทั้งหมด
     const recordsets = await getOfflineRecordsets(process)
+
+    // console.log(`[specs] process=${process} recordsets.length=${recordsets.length}`)
+    // console.log(`[specs] recordsets[4] length=${recordsets[4]?.length ?? 'undefined'}`)
+    // console.log(`[specs] first row keys:`, recordsets[4]?.[0] ? Object.keys(recordsets[4][0]) : 'empty')
+
     const data = (recordsets[4] ?? []).map(r => ({
       SpecOfflineID: r.ID,
       Type: r.Type,
-      ModelCoreName: r.ModelCoreName ?? r.ModelName ?? r.Model ?? null, // ← เพิ่ม fallback
+      ModelCoreName: r.ModelCoreName ?? r.ModelName ?? r.Model ?? null,
       ProcessName: r.ProcessName,
       Machine: r.Machine,
       MaxVal: r.Max,
