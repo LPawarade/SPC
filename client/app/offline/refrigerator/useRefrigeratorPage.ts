@@ -70,9 +70,7 @@ export function useRefrigeratorPage() {
     () => readParam("tab", "trend") as TabMode,
   );
   const [tMonth, setTMonth] = useState<string>(() => readParam("tMonth"));
-  const [tYear, setTYear] = useState<string>(() =>
-    readParam("tYear", String(new Date().getFullYear())),
-  );
+  const [tYear, setTYear] = useState<string>(() => readParam("tYear", ""));
   const [tMachineNo, setTMachineNo] = useState<string>(() =>
     readParam("tMachineNo"),
   );
@@ -199,16 +197,9 @@ export function useRefrigeratorPage() {
     }
     setRole(storedRole);
     setUser(storedUser);
-    if (!readParam("tMonth") && trendMonths.length > 0)
-      setTMonth(trendMonths[0]);
     setReady(true);
   }, [router, trendMonths]);
 
-  // ── Set machineNo เมื่อ specs โหลดเสร็จ ──────────────────────────────
-  useEffect(() => {
-    if (!tMachineNo && specs.length > 0) setTMachineNo(specs[0].Machine);
-    if (!dMachineNo && specs.length > 0) setDMachineNo(specs[0].Machine);
-  }, [specs]);
 
   // ── URL sync ──────────────────────────────────────────────────────────
   useEffect(() => {

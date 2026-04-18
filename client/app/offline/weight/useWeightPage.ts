@@ -57,9 +57,9 @@ export function useWeightPage() {
     hasMountedRef.current = true;
   }, []);
 
-  const [tYear, setTYear] = useState<string>(() => readParam("tYear", String(new Date().getFullYear())));
+  const [tYear, setTYear] = useState<string>(() => readParam("tYear", ""));
   const [tMonth, setTMonth] = useState<string>(() => readParam("tMonth"));
-  const [parameter, setParameter] = useState<ParameterKey>(() => readParam("parameter", "adhesive") as ParameterKey);
+  const [parameter, setParameter] = useState<ParameterKey>(() => readParam("parameter", "") as ParameterKey);
   const [machineNo, setMachineNo] = useState<string>(() => readParam("machineNo"));
   const [head, setHead] = useState<"ALL" | "A" | "B">(() => readParam("head", "ALL") as "ALL" | "A" | "B");
 
@@ -105,17 +105,6 @@ export function useWeightPage() {
 
   const machineOptions = useMemo(() => filteredSpecs.map((s) => ({ value: s.Machine, label: s.Machine })), [filteredSpecs]);
 
-  useEffect(() => {
-    if (specs.length === 0) return;
-    if (!hasMountedFiltersRef.current) {
-      hasMountedFiltersRef.current = true;
-      if (!machineNo && filteredSpecs.length > 0) setMachineNo(filteredSpecs[0].Machine);
-      return;
-    }
-    if (filteredSpecs.length > 0) setMachineNo(filteredSpecs[0].Machine);
-    else setMachineNo("");
-  }, [filteredSpecs]);
-
   const isX2867 = selectedModel.includes("X2867");
 
   const draftValueParsed = useMemo(() => {
@@ -155,13 +144,8 @@ export function useWeightPage() {
     const storedUser = sessionStorage.getItem("spc_user") ?? "";
     if (!storedRole) { router.replace("/login"); return; }
     setRole(storedRole); setUser(storedUser);
-    if (!readParam("tMonth") && trendMonths.length > 0) setTMonth(trendMonths[0]);
     setReady(true);
   }, [router, trendMonths]);
-
-  useEffect(() => {
-    if (!machineNo && specs.length > 0) setMachineNo(specs[0].Machine);
-  }, [specs]);
 
   useEffect(() => {
     if (!ready) return;

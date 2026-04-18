@@ -80,9 +80,7 @@ export function useOvenPage() {
   const [tab, setTab] = useState<TabMode>(
     () => readParam("tab", "trend") as TabMode,
   );
-  const [tYear, setTYear] = useState<string>(() =>
-    readParam("tYear", String(new Date().getFullYear())),
-  );
+  const [tYear, setTYear] = useState<string>(() => readParam("tYear", ""));
   const [tMonth, setTMonth] = useState<string>(() => readParam("tMonth"));
   const [tMachineNo, setTMachineNo] = useState<string>(() =>
     readParam("tMachineNo"),
@@ -211,19 +209,8 @@ export function useOvenPage() {
     if (!storedRole) { router.replace("/login"); return; }
     setRole(storedRole);
     setUser(storedUser);
-    if (!readParam("tMonth")) {
-      const months = getLast12Months().filter((m) =>
-        m.startsWith(String(new Date().getFullYear())),
-      );
-      if (months.length > 0) setTMonth(months[0]);
-    }
     setReady(true);
   }, [router]);
-
-  useEffect(() => {
-    if (!tMachineNo && specs.length > 0) setTMachineNo(specs[0].Machine);
-    if (!dMachineNo && specs.length > 0) setDMachineNo(specs[0].Machine);
-  }, [specs]);
 
   // ── URL sync ──────────────────────────────────────────────────────────
   useEffect(() => {
