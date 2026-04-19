@@ -3,12 +3,13 @@ import type { WeightSpec } from "@/app/lib/offlineTypes";
 import { type IChartPoint, SHIFT_COLOR } from "./types";
 
 export function ITooltip({
-  active, payload, spec, isX2867,
+  active, payload, spec, isX2867, isOil
 }: {
   active?: boolean;
   payload?: Array<{ payload: IChartPoint }>;
   spec?: WeightSpec;
   isX2867?: boolean;
+  isOil?: boolean;
 }) {
   if (!active || !payload?.length || !spec) return null;
   const d = payload[0].payload;
@@ -29,7 +30,7 @@ export function ITooltip({
         { label: "X5", val: d.x5 },
       ];
 
-  const hasXData = xFields.some((f) => f.val != null);
+  const hasXData = Boolean(isOil) && xFields.some((f) => f.val != null);
 
   return (
     <div style={{
@@ -64,7 +65,7 @@ export function ITooltip({
       <div style={{ fontSize: 10, color: "var(--text-400)", marginBottom: 8 }}>
         Shift <span style={{ color: SHIFT_COLOR[d.shift], fontWeight: 700 }}>{d.shift}</span>
         &nbsp;·&nbsp;{d.lot}
-        {d.head && <>&nbsp;·&nbsp;Head <span style={{ fontWeight: 700 }}>{d.head}</span></>}
+        {isOil && d.head && <>&nbsp;·&nbsp;Head <span style={{ fontWeight: 700 }}>{d.head}</span></>}
       </div>
 
       {/* X1–X5 หรือ X1–X3 */}

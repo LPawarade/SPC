@@ -182,9 +182,10 @@
 [data-theme='dark'] .rowEven            { background: rgba(255,255,255,.02); }
 [data-theme='dark'] .row:hover           { background: rgba(96,165,250,.06); border-left-color: rgba(96,165,250,.3); }
 [data-theme='dark'] .rowFocused          { background: rgba(96,165,250,.08) !important; border-left-color: var(--accent-600) !important; box-shadow: none; }
-[data-theme='dark'] .rowOoc              { background: rgba(220,38,38,.08) !important; border-left-color: #f87171 !important; }
-[data-theme='dark'] .rowOoc:hover        { background: rgba(220,38,38,.12) !important; }
-[data-theme='dark'] .rowWarn             { background: rgba(217,119,6,.06); border-left-color: #fbbf24; }
+[data-theme='dark'] .rowOoc              { background: rgba(220,38,38,.12) !important; border-left-color: #f87171 !important; }
+[data-theme='dark'] .rowOoc:hover        { background: rgba(220,38,38,.18) !important; }
+[data-theme='dark'] .rowWarn             { background: rgba(217,119,6,.12) !important; border-left-color: #fbbf24 !important; }
+[data-theme='dark'] .rowWarn:hover       { background: rgba(217,119,6,.18) !important; }
 
 /* ── Cells ── */
 .td {

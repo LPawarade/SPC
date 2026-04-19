@@ -498,7 +498,7 @@ function _IChart({ s }: { s: S }) {
           <XAxis dataKey="label" stroke={s.colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: s.colors.axis }} tickLine={false} axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={s.tickInterval} height={80} />
           <YAxis domain={s.iDomain} ticks={s.iTicks} interval={0} tick={{ fontSize: 11, fill: s.colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(3)} width={58} />
           <Tooltip
-            content={<ITooltip spec={s.spec} isX2867={s.isX2867} />}
+            content={<ITooltip spec={s.spec} isX2867={s.isX2867} isOil={s.isOil} />}
             cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }}
           />
           <ReferenceLine y={s.spec.drawingMax} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
