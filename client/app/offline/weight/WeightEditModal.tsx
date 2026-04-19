@@ -267,7 +267,7 @@ export default function WeightEditModal({
               </span>
             </div>
             <div className={styles.previewStat} style={{ '--stat-color': 'var(--border-default)' } as React.CSSProperties}>
-              <span className={styles.previewLabel}>Judgement</span>
+              <span className={styles.previewLabel}>Judge</span>
               <span className={styles.previewValue} style={{ color: isValid ? (outSpec ? '#dc2626' : '#059669') : 'var(--text-300)' }}>
                 {isValid ? (outSpec ? 'NG' : 'OK') : '---'}
               </span>

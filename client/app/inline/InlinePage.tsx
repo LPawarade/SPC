@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // InlinePage.tsx — SPC System / Inline Dashboard
 //
 // WHY: ไฟล์นี้ทำหน้าที่เป็น "orchestrator" เท่านั้น
@@ -383,19 +383,12 @@ export default function InlinePage() {
   const handleSettingsBack = useCallback(async () => {
     setShowSettings(false);
     if (filtersRef.current.specId) {
-      try {
-        const specData = await fetchSpec(filtersRef.current.specId);
-        // WHY: settings อาจแก้ค่า spec → ต้อง invalidate cache ด้วย
-        // ถ้าไม่ invalidate → applyFilters ครั้งถัดไปจะใช้ค่าเก่าจาก cache
-        // ใช้ refetchData ไม่ได้เพราะมันไม่ fetch spec ใหม่
-      } catch (e) {
-        console.error("refetch spec failed:", e);
+      // WHY: useInlineData เลิกใช้ cache แล้ว → จะ fetch fresh spec จาก DB เสมอเมื่อเรียก applyFilters
+      if (appliedRef.current) {
+        applyFilters(filtersRef.current);
       }
     }
-    if (appliedRef.current) {
-      refetchData();
-    }
-  }, [refetchData, appliedRef, filtersRef]);
+  }, [applyFilters, appliedRef, filtersRef]);
 
   // ── Derived data ──────────────────────────────────────────────────────────
   const chartData = useMemo(() => rawData.map(toChartPoint), [rawData]);

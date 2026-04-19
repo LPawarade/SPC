@@ -120,6 +120,7 @@ export function useWeightPage() {
   const machineOptions = useMemo(() => filteredSpecs.map((s) => ({ value: s.Machine, label: s.Machine })), [filteredSpecs]);
 
   const isX2867 = selectedModel.includes("X2867");
+  const is3Points = isOil && (isX2867 || head !== "ALL");
 
   const draftValueParsed = useMemo(() => {
     if (isOil) {
@@ -127,14 +128,14 @@ export function useWeightPage() {
       const v1 = parseFloat(draft.x1); if (!isNaN(v1)) { sum += v1; count++; }
       const v2 = parseFloat(draft.x2); if (!isNaN(v2)) { sum += v2; count++; }
       const v3 = parseFloat(draft.x3); if (!isNaN(v3)) { sum += v3; count++; }
-      if (!isX2867) {
+      if (!is3Points) {
         const v4 = parseFloat(draft.x4); if (!isNaN(v4)) { sum += v4; count++; }
         const v5 = parseFloat(draft.x5); if (!isNaN(v5)) { sum += v5; count++; }
       }
       return count > 0 ? sum / count : NaN;
     }
     return parseFloat(draft.value);
-  }, [isOil, isX2867, draft]);
+  }, [isOil, is3Points, draft]);
 
   const derivedShift = useMemo(() => deriveShift(draft.time), [draft.time]);
 
@@ -143,15 +144,15 @@ export function useWeightPage() {
     if (isOil) {
       const v1 = parseFloat(draft.x1), v2 = parseFloat(draft.x2), v3 = parseFloat(draft.x3);
       if (isNaN(v1) || isNaN(v2) || isNaN(v3)) return false;
-      if (isX2867) {
-        if (!draft.head || draft.head === "ALL") return false;
+      if (is3Points) {
+        if (isX2867 && (!draft.head || draft.head === "ALL")) return false;
       } else {
         const v4 = parseFloat(draft.x4), v5 = parseFloat(draft.x5);
         if (isNaN(v4) || isNaN(v5)) return false;
       }
     }
     return true;
-  }, [draft, derivedShift, draftValueParsed, isOil, isX2867]);
+  }, [draft, derivedShift, draftValueParsed, isOil, isX2867, is3Points, isAdmin]);
 
   useEffect(() => {
     const storedRole = sessionStorage.getItem("spc_role") ?? "";
@@ -205,7 +206,7 @@ export function useWeightPage() {
         process: isOil ? "Oil" : "Adh",
         specId: found.SpecOfflineID,
         month: Number(m), year: Number(y),
-        head: head !== "ALL" ? head : undefined,
+        head: (isX2867 && head !== "ALL") ? head : undefined,
         model: selectedModel !== "ALL" ? selectedModel : found.ModelCoreName,
         // WHY: อ่านจาก isRealRef.current แทน isReal (state)
         // เพราะตอนที่ handleToggleReal call handleApply นั้น state ยัง stale
@@ -298,12 +299,12 @@ export function useWeightPage() {
       if (!found?.SpecOfflineID) throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
       await insertOfflineRow({
         process: isOil ? "Oil" : "Adh", specId: found.SpecOfflineID, dateTime: `${draft.date}T${draft.time}:00`, shift: derivedShift || "A", lotMO: draft.lot.trim().toUpperCase(), avg: draftValueParsed,
-        head: isOil && isX2867 ? draft.head : undefined, x1: isOil ? parseFloat(draft.x1) : undefined, x2: isOil ? parseFloat(draft.x2) : undefined, x3: isOil ? parseFloat(draft.x3) : undefined, x4: isOil && !isX2867 ? parseFloat(draft.x4) : undefined, x5: isOil && !isX2867 ? parseFloat(draft.x5) : undefined,
+        head: isOil && isX2867 ? draft.head : undefined, x1: isOil ? parseFloat(draft.x1) : undefined, x2: isOil ? parseFloat(draft.x2) : undefined, x3: isOil ? parseFloat(draft.x3) : undefined, x4: isOil && !is3Points ? parseFloat(draft.x4) : undefined, x5: isOil && !is3Points ? parseFloat(draft.x5) : undefined,
       });
       setDraft(EMPTY_DRAFT); setShowInsert(false); await handleApply();
     } catch (e) { setInsertError(e instanceof Error ? e.message : "Insert failed"); }
     finally { setInserting(false); }
-  }, [draftValid, draft, draftValueParsed, isOil, isX2867, derivedShift, findSpec, machineNo, handleApply]);
+  }, [draftValid, draft, draftValueParsed, isOil, is3Points, derivedShift, findSpec, machineNo, handleApply]);
 
   const handleDotClick = useCallback((id: number) => {
     if (!isAdmin || isReal) return;
@@ -396,7 +397,7 @@ export function useWeightPage() {
     specLoading, applied, setApplied, loading,
     handleApply, spec,
     inserting, insertError, setInsertError, draftValid, draftValueParsed, derivedShift,
-    draft, setDraft, showInsert, setShowInsert, handleInsert, isX2867,
+    draft, setDraft, showInsert, setShowInsert, handleInsert, isX2867, is3Points,
     chartData, records, setRecords, iDomain, iTicks, mrDomain, mrTicks, tickInterval,
     countOk, countWarn, countOoc,
     editRecord, setEditRecord, handleSaved,

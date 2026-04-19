@@ -3,20 +3,21 @@ import type { WeightSpec } from "@/app/lib/offlineTypes";
 import { type IChartPoint, SHIFT_COLOR } from "./types";
 
 export function ITooltip({
-  active, payload, spec, isX2867, isOil
+  active, payload, spec, isX2867, isOil, is3Points
 }: {
   active?: boolean;
   payload?: Array<{ payload: IChartPoint }>;
   spec?: WeightSpec;
   isX2867?: boolean;
   isOil?: boolean;
+  is3Points?: boolean;
 }) {
   if (!active || !payload?.length || !spec) return null;
   const d = payload[0].payload;
   const isOoc = d.status === "ooc";
   const isWarn = d.status === "warn";
 
-  const xFields = isX2867
+  const xFields = (isX2867 || is3Points)
     ? [
         { label: "X1", val: d.x1 },
         { label: "X2", val: d.x2 },

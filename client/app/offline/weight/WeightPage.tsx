@@ -107,7 +107,7 @@ export default function WeightPage() {
           record={s.editRecord}
           spec={s.spec}
           process={s.isOil ? "Oil" : "Adh"}
-          isX2867={s.isX2867}
+          isX2867={s.is3Points}
           onClose={() => s.setEditRecord(null)}
           onSaved={s.handleSaved}
           onDelete={(id) => {

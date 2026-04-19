@@ -41,13 +41,6 @@ export function useInlineData(
   // ค่าปัจจุบันโดยไม่ trigger re-render และไม่ต้องอยู่ใน dependency array
   const appliedRef = useRef(false)
 
-  // WHY: specCacheRef เก็บ spec ตาม specId
-  // เมื่อ user toggle useReal → data เปลี่ยน แต่ spec ไม่เปลี่ยน
-  // cache ช่วยลด round-trip ไป backend โดยไม่ต้องเพิ่ม state
-  // ใช้ ref ได้เพราะ cache reset ตาม remount ก็ถูก
-  // (rehydrate ใหม่จะ fetch spec ใหม่อยู่แล้ว)
-  const specCacheRef = useRef<{ id: number; data: InlineSpec } | null>(null)
-
   // WHY: abortRef เก็บ AbortController ตัวปัจจุบัน
   // ทุก applyFilters call จะ abort ตัวก่อนหน้าก่อน → ไม่มี race condition
   // ถ้าใช้ state แทน → setAbortCtrl trigger re-render ระหว่าง fetch
@@ -72,52 +65,25 @@ export function useInlineData(
 
     const effectiveIsReal = useRealOverride ?? isRealRef.current
 
-    // WHY: ตรวจ cache ก่อน fetch spec
-    // spec ไม่เปลี่ยนตาม useReal หรือ date range
-    // → ถ้า specId เดิม ใช้ cache ได้เลย ลด latency และ flicker ของ spec card
-    const cachedSpec = specCacheRef.current?.id === specId
-      ? specCacheRef.current.data
-      : null
-
     setLoading(true)
     setError(null)
     setApplied(false)
     appliedRef.current = false
     setRawData([])
-
-    // WHY: clear spec เฉพาะตอนที่ไม่มี cache
-    // ถ้ามี cache → spec card ยังแสดงค่าเดิมระหว่าง fetch data
-    // ทำให้ UX ดูเนียนขึ้น ไม่มี flicker ของ spec ทุกครั้งที่ toggle useReal
-    if (!cachedSpec) setSpec(null)
+    setSpec(null) // เคลียร์ spec เสมอเพื่อให้ UI ดู fresh
 
     try {
-      let specData: InlineSpec
-
-      if (cachedSpec) {
-        // spec ไม่ขึ้นกับ useReal → ใช้ cache, fetch แค่ data
-        specData = cachedSpec
-        const dataResult = await fetchInlineData(
+      // WHY: Promise.all fetch spec + data พร้อมกัน
+      // แทนที่จะ await ทีละตัว → ลด total latency ลงครึ่งนึง
+      const [freshSpec, dataResult] = await Promise.all([
+        fetchSpec(specId, ctrl.signal),
+        fetchInlineData(
           { specId, startDate, endDate, shift: f.shift || undefined, useReal: effectiveIsReal },
           ctrl.signal,
-        )
-        setSpec(specData)
-        setRawData(dataResult.data)
-      } else {
-        // WHY: Promise.all fetch spec + data พร้อมกัน
-        // แทนที่จะ await ทีละตัว → ลด total latency ลงครึ่งนึง
-        // ทำได้เพราะทั้งสองไม่มี dependency ต่อกัน
-        const [freshSpec, dataResult] = await Promise.all([
-          fetchSpec(specId, ctrl.signal),
-          fetchInlineData(
-            { specId, startDate, endDate, shift: f.shift || undefined, useReal: effectiveIsReal },
-            ctrl.signal,
-          ),
-        ])
-        specData = freshSpec
-        specCacheRef.current = { id: specId, data: specData }
-        setSpec(specData)
-        setRawData(dataResult.data)
-      }
+        ),
+      ])
+      setSpec(freshSpec)
+      setRawData(dataResult.data)
 
       setApplied(true)
       appliedRef.current = true
@@ -167,10 +133,6 @@ export function useInlineData(
     setApplied(false)
     appliedRef.current = false
     setError(null)
-    specCacheRef.current = null
-    // WHY: ไม่ reset specCacheRef เฉพาะ specId
-    // reset null ทั้งหมดเพราะ clear = user เริ่มใหม่ตั้งแต่ต้น
-    // filter ยังไม่ถูก set → specId อาจเปลี่ยนไปแล้ว → cache เก่าใช้ไม่ได้
   }, [])
 
   return {

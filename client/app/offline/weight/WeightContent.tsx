@@ -130,7 +130,11 @@ export default function WeightContent({ s }: { s: S }) {
                   { value: "B", label: "B" },
                 ]}
                 disabled={!s.machineNo}
-                onChange={(v) => s.setHead(v as any)}
+                onChange={(v) => {
+                  s.setHead(v as any);
+                  s.setApplied(false);
+                  s.setRecords([]);
+                }}
               />
             </div>
           ) : (
@@ -498,7 +502,7 @@ function _IChart({ s }: { s: S }) {
           <XAxis dataKey="label" stroke={s.colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: s.colors.axis }} tickLine={false} axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={s.tickInterval} height={80} />
           <YAxis domain={s.iDomain} ticks={s.iTicks} interval={0} tick={{ fontSize: 11, fill: s.colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(3)} width={58} />
           <Tooltip
-            content={<ITooltip spec={s.spec} isX2867={s.isX2867} isOil={s.isOil} />}
+            content={<ITooltip spec={s.spec} isX2867={s.isX2867} isOil={s.isOil} is3Points={s.is3Points} />}
             cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }}
           />
           <ReferenceLine y={s.spec.drawingMax} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
@@ -566,21 +570,20 @@ function _MRChart({ s }: { s: S }) {
 }
 
 function _TrendTable({ s }: { s: S }) {
- const { widths, onResizeStart } = useColResize({
-  date: 180, shift: 90, lot: 160,
-  head: 70, x1: 80, x2: 80, x3: 80, x4: 80, x5: 80,
-  value: 120, judge: 130, actions: 210
-});
+  const { widths, onResizeStart } = useColResize({
+    date: 180, lot: 190, shift: 100,
+    head: 70, x1: 100, x2: 100, x3: 100, x4: 100, x5: 100,
+    value: 120, judge: 130, actions: 210
+  });
 
   return (
-    <div className={tableStyles.wrap}>
+    <div className={tableStyles.wrap} style={{ width: "100%" }}>
       <div className={tableStyles.summary}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, flexWrap: "wrap" }}>
           <span className={tableStyles.summaryTotal}>{s.records.length} records</span>
           <span className={tableStyles.summarySep} />
-          {s.countOk > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: "#059669" }} />{s.countOk} OK</span>}
-          {s.countWarn > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryWarn}`}><span className={tableStyles.summaryDot} style={{ background: "#d97706" }} />{s.countWarn} Warn</span>}
-          {s.countOoc > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: "#dc2626" }} />{s.countOoc} OOC</span>}
+          {s.countOk + s.countWarn > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: "#059669" }} />{s.countOk + s.countWarn} OK</span>}
+          {s.countOoc > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: "#dc2626" }} />{s.countOoc} NG</span>}
         </div>
         {s.isAdmin && (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -591,17 +594,17 @@ function _TrendTable({ s }: { s: S }) {
           </div>
         )}
       </div>
-      <div className={tableStyles.scroll}>
-        <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
+      <div className={tableStyles.scroll} style={{ width: "100%" }}>
+        <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "100%", minWidth: "max-content" }}>
           <colgroup>
             <col style={{ width: widths.date }} />
-            <col style={{ width: widths.shift }} />
             <col style={{ width: widths.lot }} />
+            <col style={{ width: widths.shift }} />
             {s.isOil && s.isX2867 && <col style={{ width: widths.head }} />}
             {s.isOil && <col style={{ width: widths.x1 }} />}
             {s.isOil && <col style={{ width: widths.x2 }} />}
             {s.isOil && <col style={{ width: widths.x3 }} />}
-            {s.isOil && !s.isX2867 && (
+            {s.isOil && !s.is3Points && (
               <>
                 <col style={{ width: widths.x4 }} />
                 <col style={{ width: widths.x5 }} />
@@ -621,7 +624,7 @@ function _TrendTable({ s }: { s: S }) {
                 Lot / MO
                 <ResizeHandle colKey="lot" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
-              <th className={tableStyles.th}>
+              <th className={`${tableStyles.th} ${tableStyles.thIdx}`}>
                 Shift
                 <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
@@ -631,7 +634,7 @@ function _TrendTable({ s }: { s: S }) {
                   <ResizeHandle colKey="head" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
                 </th>
               )}
-              {s.isOil && [1, 2, 3, ...(s.isX2867 ? [] : [4, 5])].map(n => (
+              {s.isOil && [1, 2, 3, ...(s.is3Points ? [] : [4, 5])].map(n => (
                 <th key={n} className={`${tableStyles.th} ${tableStyles.thNum}`}>
                   X{n}
                   <ResizeHandle colKey={`x${n}`} onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
@@ -672,7 +675,7 @@ function _TrendTable({ s }: { s: S }) {
                   <td className={`${tableStyles.td} ${tableStyles.tdUpper} ${tableStyles.tdMono}`} style={{ fontSize: "0.8rem" }}>
                     {rec.lot}
                   </td>
-                  <td className={tableStyles.td}>
+                  <td className={`${tableStyles.td} ${tableStyles.tdCenter}`}>
                     <span className={tableStyles.shiftBadge}>
                       {rec.shift}
                     </span>
@@ -682,7 +685,7 @@ function _TrendTable({ s }: { s: S }) {
                       {rec.head ?? "—"}
                     </td>
                   )}
-                  {s.isOil && [1, 2, 3, ...(s.isX2867 ? [] : [4, 5])].map(n => {
+                  {s.isOil && [1, 2, 3, ...(s.is3Points ? [] : [4, 5])].map(n => {
                     const xVal = rec[`x${n}` as keyof typeof rec] as number | null | undefined;
                     return (
                       <td key={n} className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono}`}>
@@ -754,13 +757,13 @@ function _TrendTable({ s }: { s: S }) {
 
             {s.isOil ? (
               <>
-                <div className={tableStyles.insertField} style={{ width: 70, flex: "none" }}><label className={tableStyles.insertLabel}>X1</label><input type="number" step="0.001" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.draft.x1} onChange={(e) => s.setDraft((p) => ({ ...p, x1: e.target.value }))} /></div>
-                <div className={tableStyles.insertField} style={{ width: 70, flex: "none" }}><label className={tableStyles.insertLabel}>X2</label><input type="number" step="0.001" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.draft.x2} onChange={(e) => s.setDraft((p) => ({ ...p, x2: e.target.value }))} /></div>
-                <div className={tableStyles.insertField} style={{ width: 70, flex: "none" }}><label className={tableStyles.insertLabel}>X3</label><input type="number" step="0.001" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.draft.x3} onChange={(e) => s.setDraft((p) => ({ ...p, x3: e.target.value }))} /></div>
-                {!s.isX2867 && (
+                <div className={tableStyles.insertField} style={{ width: 100, flex: "none" }}><label className={tableStyles.insertLabel}>X1</label><input type="number" step="0.001" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.draft.x1} onChange={(e) => s.setDraft((p) => ({ ...p, x1: e.target.value }))} /></div>
+                <div className={tableStyles.insertField} style={{ width: 100, flex: "none" }}><label className={tableStyles.insertLabel}>X2</label><input type="number" step="0.001" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.draft.x2} onChange={(e) => s.setDraft((p) => ({ ...p, x2: e.target.value }))} /></div>
+                <div className={tableStyles.insertField} style={{ width: 100, flex: "none" }}><label className={tableStyles.insertLabel}>X3</label><input type="number" step="0.001" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.draft.x3} onChange={(e) => s.setDraft((p) => ({ ...p, x3: e.target.value }))} /></div>
+                {!s.is3Points && (
                   <>
-                    <div className={tableStyles.insertField} style={{ width: 70, flex: "none" }}><label className={tableStyles.insertLabel}>X4</label><input type="number" step="0.001" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.draft.x4} onChange={(e) => s.setDraft((p) => ({ ...p, x4: e.target.value }))} /></div>
-                    <div className={tableStyles.insertField} style={{ width: 70, flex: "none" }}><label className={tableStyles.insertLabel}>X5</label><input type="number" step="0.001" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.draft.x5} onChange={(e) => s.setDraft((p) => ({ ...p, x5: e.target.value }))} /></div>
+                    <div className={tableStyles.insertField} style={{ width: 100, flex: "none" }}><label className={tableStyles.insertLabel}>X4</label><input type="number" step="0.001" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.draft.x4} onChange={(e) => s.setDraft((p) => ({ ...p, x4: e.target.value }))} /></div>
+                    <div className={tableStyles.insertField} style={{ width: 100, flex: "none" }}><label className={tableStyles.insertLabel}>X5</label><input type="number" step="0.001" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.draft.x5} onChange={(e) => s.setDraft((p) => ({ ...p, x5: e.target.value }))} /></div>
                   </>
                 )}
                 <div className={tableStyles.insertField} style={{ width: 80, flex: "none" }}><label className={tableStyles.insertLabel}>Avg</label><div className={tableStyles.insertPreview} style={{ color: Number.isFinite(s.draftValueParsed) ? "var(--accent-600)" : "var(--text-300)" }}>{Number.isFinite(s.draftValueParsed) ? s.draftValueParsed.toFixed(3) : "---"}</div></div>
@@ -771,8 +774,11 @@ function _TrendTable({ s }: { s: S }) {
 
             <div className={tableStyles.insertField} style={{ width: 80, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Judge</label>
-              <div className={tableStyles.insertPreview} style={{ color: Number.isFinite(s.draftValueParsed) ? STATUS_COLOR[getIStatus(s.draftValueParsed, s.spec)] : "var(--text-300)" }}>
-                {Number.isFinite(s.draftValueParsed) ? getIStatus(s.draftValueParsed, s.spec).toUpperCase() : "---"}
+              <div className={tableStyles.insertPreview} style={{ color: Number.isFinite(s.draftValueParsed) ? (getIStatus(s.draftValueParsed, s.spec) === "ooc" ? "#dc2626" : "#059669") : "var(--text-300)" }}>
+                {Number.isFinite(s.draftValueParsed) 
+                  ? (getIStatus(s.draftValueParsed, s.spec) === "ooc" ? "NG" : "OK") 
+                  : "---"
+                }
               </div>
             </div>
             <div className={tableStyles.insertField} style={{ flex: "1 1 auto", minWidth: 120, justifyContent: "flex-end" }}>

@@ -264,13 +264,13 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
 
         {/* ── Footer ── */}
         <div className={styles.modalFooter}>
-          <button
+          {/*<button
             className={`${topbarStyles.btnDanger} ${confirmDel ? topbarStyles.btnDangerConfirm : ''}`}
             onClick={handleDelete}
             disabled={saving || deleting}
           >
             {deleting ? 'Deleting…' : confirmDel ? '⚠ Confirm Delete' : 'Delete'}
-          </button>
+          </button>*/}
           {confirmDel && (
             <button
               className={topbarStyles.btnSecondary}

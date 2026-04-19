@@ -96,6 +96,7 @@
 .table {
   border-collapse: collapse;
   font-size: 0.875rem;
+  width: 100%;
 }
 
 /* ── Header ── */
@@ -197,6 +198,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.tdCenter { text-align: center; }
 .tdIdx     { color: var(--text-300); font-family: var(--font-mono); font-size: 0.75rem; text-align: center; }
 .tdNum     { text-align: right; }
 .tdMono    { font-family: var(--font-mono); font-size: 0.875rem; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
@@ -393,6 +395,15 @@
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 .insertInput:focus  { border-color: var(--border-focus); box-shadow: 0 0 0 3px rgba(26,86,219,.10); }
+
+.insertInput:-webkit-autofill,
+.insertInput:-webkit-autofill:hover, 
+.insertInput:-webkit-autofill:focus, 
+.insertInput:-webkit-autofill:active  {
+  -webkit-box-shadow: 0 0 0 30px var(--surface-0) inset !important;
+  -webkit-text-fill-color: var(--text-700) !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
 .insertInputNum     { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 /* FIX: Lot/MO input — auto uppercase */
 .insertInputUpper   { text-transform: uppercase; }

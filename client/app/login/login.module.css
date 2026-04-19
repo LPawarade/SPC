@@ -1,4 +1,4 @@
-﻿/* ============================================
+/* ============================================
    LOGIN MODULE — SPC System
    ใช้ CSS variables จาก globals.css ทั้งหมด
    ไม่มี .dark class และไม่มี hardcoded color
@@ -200,6 +200,16 @@
 .input:focus {
   border-color: var(--border-focus);
   box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+/* ── Autofill styling ── */
+.input:-webkit-autofill,
+.input:-webkit-autofill:hover, 
+.input:-webkit-autofill:focus, 
+.input:-webkit-autofill:active  {
+  -webkit-box-shadow: 0 0 0 40px var(--bg-input) inset !important;
+  -webkit-text-fill-color: var(--text-primary) !important;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 /* ซ่อน browser built-in password icon */

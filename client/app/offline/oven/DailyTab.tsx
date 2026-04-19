@@ -290,11 +290,11 @@ function _DailyTable({ s }: { s: S }) {
         )}
       </div>
       <div className={tableStyles.scroll}>
-        <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
+        <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "100%", minWidth: "max-content" }}>
           <colgroup>
             <col style={{ width: widths.date }} />
             <col style={{ width: widths.shift }} />
-            <col style={{ width: widths.lot }} />
+            <col />
             <col style={{ width: widths.temp }} />
             <col style={{ width: widths.judge }} />
             <col style={{ width: widths.mc }} />

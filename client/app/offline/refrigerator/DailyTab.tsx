@@ -593,8 +593,8 @@ function _DailyTable({ s }: { s: S }) {
           className={tableStyles.table}
           style={{
             tableLayout: "fixed",
-            width: "max-content",
-            minWidth: "100%",
+            width: "100%",
+            minWidth: "max-content",
           }}
         >
           <colgroup>
@@ -603,7 +603,7 @@ function _DailyTable({ s }: { s: S }) {
             <col style={{ width: widths.temp }} />
             <col style={{ width: widths.judge }} />
             <col style={{ width: widths.mc }} />
-            {s.isAdmin && <col style={{ width: widths.actions }} />}
+            {s.isAdmin && <col />}
           </colgroup>
           <thead>
             <tr>
