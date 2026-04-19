@@ -55,6 +55,7 @@ export default function DailyTab({ s }: { s: S }) {
                 value: sp.Machine,
                 label: sp.Machine,
               }))}
+              disabled={!s.dDate}
               onChange={(v) => s.setDMachineNo(v)}
             />
           </div>
@@ -68,6 +69,7 @@ export default function DailyTab({ s }: { s: S }) {
                 { value: "B", label: "B" },
                 { value: "C", label: "C" },
               ]}
+              disabled={!s.dMachineNo}
               onChange={(v) => s.setDShift(v as DailyShift | "ALL")}
             />
           </div>
@@ -78,6 +80,10 @@ export default function DailyTab({ s }: { s: S }) {
             onClick={() => {
               s.setDApplied(false);
               s.setDRecords([]);
+              s.setDDate("");
+              s.setDMachineNo("");
+              s.setDShift("ALL");
+              s.setRealError(null);
             }}
           >
             Clear

@@ -36,7 +36,7 @@ export default function DailyTab({ s }: { s: S }) {
           </div>
           <div className={filterStyles.filterField}>
             <label className={filterStyles.filterLabel}>Machine No.</label>
-            <FilterSelect value={s.dMachineNo} options={s.specs.map((sp) => ({ value: sp.Machine, label: sp.Machine }))} onChange={(v) => s.setDMachineNo(v)} />
+            <FilterSelect value={s.dMachineNo} options={s.specs.map((sp) => ({ value: sp.Machine, label: sp.Machine }))} disabled={!s.dDate} onChange={(v) => s.setDMachineNo(v)} />
           </div>
           <div className={filterStyles.filterField}>
             <label className={filterStyles.filterLabel}>Shift</label>
@@ -45,11 +45,11 @@ export default function DailyTab({ s }: { s: S }) {
               { value: "A", label: "A" },
               { value: "B", label: "B" },
               { value: "C", label: "C" },
-            ]} onChange={(v) => s.setDShift(v as DailyShift | "ALL")} />
+            ]} disabled={!s.dMachineNo} onChange={(v) => s.setDShift(v as DailyShift | "ALL")} />
           </div>
         </div>
         <div className={filterStyles.filterActions}>
-          <button className={topbarStyles.btnSecondary} onClick={() => { s.setDApplied(false); s.setDRecords([]); }}>Clear</button>
+          <button className={topbarStyles.btnSecondary} onClick={() => { s.setDApplied(false); s.setDRecords([]); s.setDDate(""); s.setDMachineNo(""); s.setDShift("ALL"); s.setRealError(null); }}>Clear</button>
           <button className={topbarStyles.btnPrimary} onClick={s.handleDailyApply} disabled={s.dLoading || !s.dDate}>
             {s.dLoading ? (<><RefreshCw size={13} style={{ animation: "spin .8s linear infinite" }} /> Loading…</>) : "Apply Filter"}
           </button>

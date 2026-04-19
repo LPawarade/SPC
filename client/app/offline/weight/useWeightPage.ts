@@ -397,7 +397,7 @@ export function useWeightPage() {
     handleApply, spec,
     inserting, insertError, setInsertError, draftValid, draftValueParsed, derivedShift,
     draft, setDraft, showInsert, setShowInsert, handleInsert, isX2867,
-    chartData, records, iDomain, iTicks, mrDomain, mrTicks, tickInterval,
+    chartData, records, setRecords, iDomain, iTicks, mrDomain, mrTicks, tickInterval,
     countOk, countWarn, countOoc,
     editRecord, setEditRecord, handleSaved,
     deletingId, confirmDelId, setConfirmDelId, handleDeleteRow,

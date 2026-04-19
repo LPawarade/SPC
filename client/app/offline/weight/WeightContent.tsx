@@ -45,6 +45,7 @@ export default function WeightContent({ s }: { s: S }) {
             <FilterSelect
               value={s.selectedTypeId ? String(s.selectedTypeId) : "— Select —"}
               options={s.typeOptions}
+              disabled={!s.parameter}
               onChange={(v) => {
                 s.setSelectedTypeId(v ? Number(v) : null);
                 s.setSelectedModel("ALL");
@@ -69,6 +70,7 @@ export default function WeightContent({ s }: { s: S }) {
             <FilterSelect
               value={s.machineNo}
               options={s.machineOptions}
+              disabled={!s.selectedModel || s.selectedModel === "ALL"}
               onChange={(v) => s.setMachineNo(v)}
             />
           </div>
@@ -77,6 +79,7 @@ export default function WeightContent({ s }: { s: S }) {
             <FilterSelect
               value={s.tYear}
               options={s.availableYears}
+              disabled={!s.machineNo}
               onChange={(v) => {
                 s.setTYear(v);
                 s.setTMonth("");
@@ -91,6 +94,7 @@ export default function WeightContent({ s }: { s: S }) {
                 value: m,
                 label: new Date(m + "-01").toLocaleString("en", { month: "long" }),
               }))}
+              disabled={!s.tYear}
               onChange={(v) => s.setTMonth(v)}
             />
           </div>
@@ -104,6 +108,7 @@ export default function WeightContent({ s }: { s: S }) {
                   { value: "A", label: "A" },
                   { value: "B", label: "B" },
                 ]}
+                disabled={!s.machineNo}
                 onChange={(v) => s.setHead(v as any)}
               />
             </div>
@@ -117,9 +122,10 @@ export default function WeightContent({ s }: { s: S }) {
             className={topbarStyles.btnSecondary}
             onClick={() => {
               s.setApplied(false);
-              s.setTYear(String(new Date().getFullYear()));
+              s.setRecords([]);
+              s.setTYear("");
               s.setTMonth("");
-              s.setParameter("adhesive");
+              s.setParameter("" as any);
               s.setHead("ALL");
               s.setSelectedTypeId(null);
               s.setSelectedModel("ALL");

@@ -59,6 +59,7 @@ export default function TrendTab({ s }: { s: S }) {
             <FilterSelect
               value={s.tMachineNo}
               options={s.trendMachineOptions}
+              disabled={!s.selectedModel || s.selectedModel === "ALL"}
               onChange={(v) => s.setTMachineNo(v)}
             />
           </div>
@@ -67,6 +68,7 @@ export default function TrendTab({ s }: { s: S }) {
             <FilterSelect
               value={s.tYear}
               options={s.availableYears}
+              disabled={!s.tMachineNo}
               onChange={(v) => {
                 s.setTYear(v);
                 s.setTMonth("");
@@ -81,6 +83,7 @@ export default function TrendTab({ s }: { s: S }) {
                 value: m,
                 label: new Date(m + "-01").toLocaleString("en", { month: "long" }),
               }))}
+              disabled={!s.tYear}
               onChange={(v) => s.setTMonth(v)}
             />
           </div>
@@ -92,6 +95,11 @@ export default function TrendTab({ s }: { s: S }) {
             onClick={() => {
               s.setTApplied(false);
               s.setTRecords([]);
+              s.setSelectedTypeId(null);
+              s.setSelectedModel("ALL");
+              s.setTMachineNo("");
+              s.setTYear("");
+              s.setTMonth("");
               s.setRealError(null);
             }}
           >
