@@ -63,7 +63,11 @@ export default function WeightPage() {
           {s.role === "admin" && (
             <button
               className={`${topbarStyles.dbToggle} ${s.isReal ? topbarStyles.dbToggleReal : ""}`}
-              onClick={() => s.setIsReal((p) => !p)}
+              // WHY: ใช้ handleToggleReal แทน setIsReal ตรงๆ
+              // เพื่อให้ refetch อัตโนมัติเมื่อสลับ real/fake หลัง apply แล้ว
+              // เหมือนกับ pattern ใน InlinePage
+              onClick={s.handleToggleReal}
+              disabled={s.loading}
             >
               <Database size={13} />
             </button>
@@ -103,7 +107,7 @@ export default function WeightPage() {
           record={s.editRecord}
           spec={s.spec}
           process={s.isOil ? "Oil" : "Adh"}
-          isX2867={s.isX2867} 
+          isX2867={s.isX2867}
           onClose={() => s.setEditRecord(null)}
           onSaved={s.handleSaved}
           onDelete={(id) => {

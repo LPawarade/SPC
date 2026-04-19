@@ -45,6 +45,20 @@ export function useWeightPage() {
   const [records, setRecords] = useState<WeightRecord[]>([]);
 
   const abortRef = useRef<AbortController | null>(null);
+
+  // WHY: isRealRef ให้ handleApply อ่านค่าล่าสุดได้เสมอ แม้ state ยัง stale
+  // เหมือนกับ pattern ใน InlinePage
+  const isRealRef = useRef(isReal);
+  useEffect(() => { isRealRef.current = isReal; }, [isReal]);
+
+  // WHY: appliedRef ให้ handleToggleReal รู้ว่าเคย apply แล้วหรือยัง
+  // โดยไม่ต้องใส่ applied ใน dependency ของ handleToggleReal
+  const appliedRef = useRef(false);
+
+  // WHY: toggleLockRef ป้องกัน double-fire จาก rapid click
+  // lock ถูก set synchronously ก่อน async → รับประกันว่า click ที่ 2 จะถูก block
+  const toggleLockRef = useRef(false);
+
   const hasMountedFiltersRef = useRef(false);
   const hasMountedRef = useRef(false);
   const initialUrlHadAppliedRef = useRef<boolean>(false);
@@ -167,8 +181,7 @@ export function useWeightPage() {
       const [y, m] = tMonth.split("-");
       const found = findSpec(machineNo);
       if (!found?.SpecOfflineID) throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
-  
-      // ✅ build specSnapshot จาก found โดยตรง — ไม่ใช้ spec จาก useMemo (stale closure)
+
       const computedCl = (found.I_Max != null && found.I_Min != null)
         ? (found.I_Max + found.I_Min) / 2 : null;
       const specSnapshot: WeightSpec = {
@@ -187,16 +200,19 @@ export function useWeightPage() {
         unit: found.Unit ?? "mg",
         frequency: found.Frequency ?? "",
       };
-  
+
       const rows = await fetchData({
         process: isOil ? "Oil" : "Adh",
         specId: found.SpecOfflineID,
         month: Number(m), year: Number(y),
         head: head !== "ALL" ? head : undefined,
         model: selectedModel !== "ALL" ? selectedModel : found.ModelCoreName,
-        useReal: isReal,
+        // WHY: อ่านจาก isRealRef.current แทน isReal (state)
+        // เพราะตอนที่ handleToggleReal call handleApply นั้น state ยัง stale
+        // isRealRef.current ถูก set ก่อน call handleApply เสมอ
+        useReal: isRealRef.current,
       }, ctrl.signal);
-  
+
       const mapped: WeightRecord[] = rows
         .filter((row) => row.avg !== null)
         .map((row) => {
@@ -215,20 +231,35 @@ export function useWeightPage() {
             mr: 0,
             lot: row.lotMO ?? String(row.lotMOID ?? ""),
             smpl: "Avg",
-            // ✅ ใช้ getIStatus + specSnapshot
             judgement: (getIStatus(val, specSnapshot) === "ooc" ? "NG" : "OK") as WeightJudgement,
           };
         })
         .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
-  
+
       setRecords(recalcMR(mapped));
       setApplied(true);
+      appliedRef.current = true; // WHY: sync ref พร้อมกับ state
     } catch (e) {
       setRealError(e instanceof Error ? e.message : "Failed");
     } finally {
       setLoading(false);
     }
-  }, [tMonth, head, machineNo, isOil, isReal, findSpec, fetchData, selectedModel]); // ✅ ตัด spec ออก
+  }, [tMonth, head, machineNo, isOil, findSpec, fetchData, selectedModel]);
+
+  // WHY: handleToggleReal สลับ isReal แล้ว refetch อัตโนมัติถ้าเคย apply แล้ว
+  // เหมือนกับ handleToggleReal ใน InlinePage
+  const handleToggleReal = useCallback(() => {
+    if (toggleLockRef.current) return;
+    const next = !isRealRef.current;
+    isRealRef.current = next;
+    setIsReal(next);
+    if (appliedRef.current) {
+      toggleLockRef.current = true;
+      handleApply().finally(() => {
+        toggleLockRef.current = false;
+      });
+    }
+  }, [handleApply]);
 
   const hasAutoApplied = useRef(false);
   useEffect(() => {
@@ -300,7 +331,7 @@ export function useWeightPage() {
       x4: rec.x4,
       x5: rec.x5,
     })),
-  [records, spec]);
+    [records, spec]);
 
   const cpk = useMemo(() => computeWeightCpk(records, spec), [records, spec]);
   const avgI = useMemo(() => records.length > 0 ? records.reduce((s, r) => s + r.value, 0) / records.length : 0, [records]);
@@ -354,7 +385,8 @@ export function useWeightPage() {
 
   return {
     ready, role, isAdmin, user, router, theme, colors, initials, handleLogout,
-    isReal, setIsReal, realError, setRealError,
+    isReal, setIsReal, handleToggleReal,
+    realError, setRealError,
     showSettings, setShowSettings, handleSettingsBack,
     tYear, setTYear, tMonth, setTMonth,
     parameter, setParameter, isOil,
