@@ -37,7 +37,7 @@ export default function TrendTab({ s }: { s: S }) {
               options={s.typeOptions}
               onChange={(v) => {
                 s.setSelectedTypeId(v ? Number(v) : null);
-                s.setSelectedModel("ALL");
+                s.setSelectedModel("— Select —");
                 s.setTMachineNo("");
               }}
             />
