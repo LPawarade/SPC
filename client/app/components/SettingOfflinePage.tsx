@@ -16,11 +16,11 @@ import {
 } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import config from '@/config'
-import ThemeToggle from './ThemeToggle'
-import layoutStyles from '@/app/inline/styles/layout.module.css'
-import React from 'react'
 import FilterSelect from './FilterSelect'
 import type { SelectOption } from './FilterSelect'
+import React from 'react'
+import ThemeToggle from './ThemeToggle'
+import layoutStyles from '@/app/inline/styles/layout.module.css'
 
 // ============================================================
 //  TYPES
@@ -101,6 +101,18 @@ async function apiFetch<T>(url: string, signal?: AbortSignal): Promise<T> {
 async function fetchOfflineSpecs(process: OfflineProcess, signal?: AbortSignal): Promise<OfflineSpecRow[]> {
   const qs = new URLSearchParams({ process })
   return apiFetch<OfflineSpecRow[]>(`${config.apiServer}/api/offline/specs?${qs}`, signal)
+}
+
+interface TypeItem {
+  TypeID: number;
+  Type: string;
+}
+
+async function fetchOfflineTypes(process: OfflineProcess, signal?: AbortSignal): Promise<TypeItem[]> {
+  const qs = new URLSearchParams({ process })
+  const res = await fetch(`${config.apiServer}/api/offline/filters/types?${qs}`, { headers: authHeaders(), signal })
+  const data = await res.json()
+  return data.data || []
 }
 
 async function updateOfflineSpec(specId: number, form: EditForm, process: OfflineProcess): Promise<void> {
@@ -233,11 +245,11 @@ const PROCESS_OPTIONS: { value: OfflineProcess; label: string; color: string }[]
   { value: 'Adh',   label: 'Adhesive Amount', color: '#0f766e' },
 ]
 
-// เพิ่มใหม่: สำหรับ FilterSelect
 const PROCESS_SELECT_OPTIONS: SelectOption[] = PROCESS_OPTIONS.map(p => ({
   value: p.value,
   label: p.label,
 }))
+
 
 
 // ============================================================
@@ -726,14 +738,17 @@ const OVERSCAN = 5
 // ============================================================
 
 interface SettingOfflinePageProps {
+  process: OfflineProcess
   onBack?: () => void
 }
 
-export default function SettingOfflinePage({ onBack }: SettingOfflinePageProps) {
+export default function SettingOfflinePage({ process, onBack }: SettingOfflinePageProps) {
   const tableId = useId()
 
-  // ── เพิ่ม state สำหรับเลือก process (เหมือน typeId ใน inline) ──
-  const [selectedProcess, setSelectedProcess] = useState<OfflineProcess | ''>('')
+  const isWeight = process === 'Adh' || process === 'Oil'
+  const [selectedProcess, setSelectedProcess] = useState<OfflineProcess>(process)
+  // Ensure it resets if the top-level process changes
+  useEffect(() => { setSelectedProcess(process) }, [process])
 
   const [specs, setSpecs] = useState<OfflineSpecRow[]>([])
   const [loading, setLoading] = useState(false)
@@ -743,9 +758,24 @@ export default function SettingOfflinePage({ onBack }: SettingOfflinePageProps) 
   const scrollRef = useRef<HTMLDivElement>(null)
   const { widths, onResizeStart } = useColResize(DEFAULT_COL_WIDTHS)
 
-  const showCL = selectedProcess ? hasControlLimits(selectedProcess) : false
+  const showCL = hasControlLimits(selectedProcess)
 
-  // ── Fetch เมื่อเลือก process ──────────────────────────────────────────
+  const [types, setTypes] = useState<TypeItem[]>([])
+  const [selectedType, setSelectedType] = useState<string>('')
+
+  // ── Fetch Types เมื่อ process เปลี่ยน ─────────────────────────────────────
+  useEffect(() => {
+    const ctrl = new AbortController()
+    fetchOfflineTypes(selectedProcess, ctrl.signal)
+      .then(d => {
+        setTypes(d)
+        setSelectedType('') // reset type เมื่อเปลี่ยน process
+      })
+      .catch(() => setTypes([]))
+    return () => ctrl.abort()
+  }, [selectedProcess])
+
+  // ── Fetch Specs เมื่อเลือก process ─────────────────────────────────────────
   useEffect(() => {
     if (!selectedProcess) { setSpecs([]); return }
 
@@ -763,7 +793,7 @@ export default function SettingOfflinePage({ onBack }: SettingOfflinePageProps) 
   }, [selectedProcess])
 
   const handleProcessChange = useCallback((val: string) => {
-    setSelectedProcess(val as OfflineProcess | '')
+    setSelectedProcess(val as OfflineProcess)
     setSpecs([])
     setSpecError(null)
   }, [])
@@ -775,9 +805,19 @@ export default function SettingOfflinePage({ onBack }: SettingOfflinePageProps) 
     setEditingRow(null)
   }, [])
 
+  // ── Filter by Type ───────────────────────────────────────────────────
+  const filteredSpecs = useMemo(() => {
+    if (types.length > 0 && !selectedType) return []
+    if (types.length === 0) return specs
+
+    const typeObj = types.find(t => String(t.TypeID) === selectedType)
+    if (!typeObj) return []
+    return specs.filter(s => s.Type === typeObj.Type)
+  }, [specs, selectedType, types])
+
   // ── Virtualizer ───────────────────────────────────────────────────────
   const virtualizer = useVirtualizer({
-    count: specs.length,
+    count: filteredSpecs.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_H,
     overscan: OVERSCAN,
@@ -851,29 +891,51 @@ export default function SettingOfflinePage({ onBack }: SettingOfflinePageProps) 
             <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-600)' }}>Filter Parameters</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '14px 20px', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              <label style={{ fontFamily: 'var(--font-sans)', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-500)' }}>
-                Process Type
-              </label>
-              <div style={{ minWidth: 220 }}>
-                <FilterSelect
-                  value={selectedProcess}
-                  options={PROCESS_SELECT_OPTIONS}
-                  onChange={handleProcessChange}
-                  placeholder="-- Select process --"
-                />
+            {isWeight && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <label style={{ fontFamily: 'var(--font-sans)', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-500)' }}>
+                  Process Type
+                </label>
+                <div style={{ minWidth: 220 }}>
+                  <FilterSelect
+                    value={selectedProcess}
+                    options={PROCESS_SELECT_OPTIONS.filter(p => p.value === 'Adh' || p.value === 'Oil')}
+                    onChange={handleProcessChange}
+                    placeholder="-- Select process --"
+                  />
+                </div>
               </div>
-            </div>
+            )}
+            
+            {types.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <label style={{ fontFamily: 'var(--font-sans)', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-500)' }}>
+                  Product Type
+                </label>
+                <div style={{ minWidth: 220 }}>
+                  <FilterSelect
+                    value={selectedType}
+                    options={types.map((t): SelectOption => ({
+                      value: String(t.TypeID),
+                      label: t.Type,
+                    }))}
+                    onChange={setSelectedType}
+                    placeholder="-- Select product type --"
+                  />
+                </div>
+              </div>
+            )}
+
             {loading && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 20, color: 'var(--text-400)' }}>
                 <RefreshCw size={13} style={{ animation: 'spin .8s linear infinite' }} />
                 <span style={{ fontSize: '0.8125rem' }}>Loading...</span>
               </div>
             )}
-            {!loading && specs.length > 0 && (
+            {!loading && filteredSpecs.length > 0 && selectedProcess && (
               <div style={{ marginTop: 20 }}>
                 <span style={{ padding: '3px 10px', background: 'var(--accent-50)', border: '1px solid var(--accent-200)', borderRadius: 20, fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-700)' }}>
-                  {specs.length} specs
+                  {filteredSpecs.length} specs
                 </span>
               </div>
             )}
@@ -892,26 +954,34 @@ export default function SettingOfflinePage({ onBack }: SettingOfflinePageProps) 
             <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>Select a process type to view specs</span>
           </div>
         )}
-        {selectedProcess && !loading && specs.length === 0 && !specError && (
+
+        {selectedProcess && types.length > 0 && !selectedType && !loading && !specError && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, minHeight: 280, background: 'var(--surface-0)', border: '1px dashed var(--border-subtle)', borderRadius: 10, color: 'var(--text-300)' }}>
+            <Settings size={32} strokeWidth={1} />
+            <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>Select a product type to view specs</span>
+          </div>
+        )}
+
+        {selectedProcess && !loading && filteredSpecs.length === 0 && !specError && (types.length === 0 || selectedType) && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 200, background: 'var(--surface-0)', border: '1px solid var(--border-subtle)', borderRadius: 10, fontSize: '0.875rem', color: 'var(--text-400)' }}>
             No specs found for {processLabel}.
           </div>
         )}
 
         {/* Virtualized spec table */}
-        {specs.length > 0 && (
+        {filteredSpecs.length > 0 && (
           <section style={{ background: 'var(--surface-0)', border: '1px solid var(--border-subtle)', borderRadius: 10, boxShadow: '0 1px 4px rgba(0,0,0,.06)', overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: 'var(--surface-1)', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0 }}>
               <span style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '.14em', textTransform: 'uppercase', color: processColor }}>
                 Spec List <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-300)', textTransform: 'none', letterSpacing: 0 }}>{processLabel}</span>
               </span>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-400)', padding: '2px 8px', border: '1px solid var(--border-subtle)', borderRadius: 6, background: 'var(--surface-0)' }}>
-                {specs.length} rows
+                {filteredSpecs.length} rows
               </span>
             </div>
 
             <div ref={scrollRef} style={{ overflowX: 'auto', overflowY: 'auto', flex: 1, maxHeight: 'calc(100vh - 340px)' }}>
-              <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: 'max-content', minWidth: '100%' }} role="grid" aria-rowcount={specs.length}>
+              <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: 'max-content', minWidth: '100%' }} role="grid" aria-rowcount={filteredSpecs.length}>
                 <colgroup>
                   {colKeys.map(k => (
                     <col key={k} style={{ width: widths[k] }} />
@@ -948,7 +1018,7 @@ export default function SettingOfflinePage({ onBack }: SettingOfflinePageProps) 
                   )}
 
                   {virtualRows.map(vRow => {
-                    const row = specs[vRow.index]
+                    const row = filteredSpecs[vRow.index]
                     const isEven = vRow.index % 2 === 1
                     const hasId = row.SpecOfflineID !== undefined
 
