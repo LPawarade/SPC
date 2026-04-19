@@ -30,7 +30,7 @@ import tableStyles from "../styles/table.module.css";
 import layoutStyles from "../styles/layout.module.css";
 import { useColResize, ResizeHandle } from "../TableResize";
 import type { DailyDotPayload } from "./types";
-import { SHIFT_COLOR } from "./types";
+import { SHIFT_COLOR, STATUS_COLOR } from "./types";
 import { DailyTooltip } from "./tooltips";
 import type { useRefrigeratorPage } from "./useRefrigeratorPage";
 
@@ -806,6 +806,22 @@ function _DailyTable({ s }: { s: S }) {
                   s.setDailyDraft((p) => ({ ...p, temp: e.target.value }))
                 }
               />
+            </div>
+            <div
+              className={tableStyles.insertField}
+              style={{ width: 90, flex: "none" }}
+            >
+              <label className={tableStyles.insertLabel}>Judge</label>
+              <div
+                className={tableStyles.insertPreview}
+                style={{
+                  color: s.dailyDraftJudge
+                    ? STATUS_COLOR[s.dailyDraftJudge === "OK" ? "ok" : "ooc"]
+                    : "var(--text-300)",
+                }}
+              >
+                {s.dailyDraftJudge || "—"}
+              </div>
             </div>
             <div
               className={tableStyles.insertField}

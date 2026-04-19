@@ -770,7 +770,7 @@ function _TrendTable({ s }: { s: S }) {
             )}
 
             <div className={tableStyles.insertField} style={{ width: 80, flex: "none" }}>
-              <label className={tableStyles.insertLabel}>Status</label>
+              <label className={tableStyles.insertLabel}>Judge</label>
               <div className={tableStyles.insertPreview} style={{ color: Number.isFinite(s.draftValueParsed) ? STATUS_COLOR[getIStatus(s.draftValueParsed, s.spec)] : "var(--text-300)" }}>
                 {Number.isFinite(s.draftValueParsed) ? getIStatus(s.draftValueParsed, s.spec).toUpperCase() : "---"}
               </div>

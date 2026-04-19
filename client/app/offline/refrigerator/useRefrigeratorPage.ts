@@ -176,6 +176,10 @@ export function useRefrigeratorPage() {
     Boolean(dailyDraft.time) &&
     Number.isFinite(dailyDraftTempParsed);
   const derivedDailyShift = useMemo(() => deriveShift(dailyDraft.time), [dailyDraft.time]);
+  const dailyDraftStatus = Number.isFinite(dailyDraftTempParsed)
+    ? getTempStatus(dailyDraftTempParsed, dailySpec)
+    : null;
+  const dailyDraftJudge = dailyDraftStatus ? (dailyDraftStatus === "ooc" ? "NG" : "OK") : null;
 
   // ── Auto-apply ref ────────────────────────────────────────────────────
   const hasAutoApplied = useRef(false);
@@ -386,6 +390,7 @@ const handleDailyApply = useCallback(async () => {
           temp,
           judge: (status === "ooc" ? "NG" : "OK") as "OK" | "NG", // ✅
           mcNo: dMachineNo,
+          lotMO: row.lotMO ?? null,
         };
       })
       .sort((a, b) => a.time.localeCompare(b.time));
@@ -717,7 +722,7 @@ const handleDailyApply = useCallback(async () => {
     showDailyInsert, setShowDailyInsert,
     dailyDraft, setDailyDraft,
     dailyInserting, dailyInsertError, setDailyInsertError,
-    dailyDraftValid, derivedDailyShift, dailyDraftTempParsed,
+    dailyDraftValid, derivedDailyShift, dailyDraftTempParsed, dailyDraftJudge,
     handleDailyInsert, handleDailyDeleteRow,
     // Error
     realError, setRealError,

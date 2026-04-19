@@ -238,13 +238,7 @@
 .status_warn { background: #fffbeb; border: 1px solid #fde68a; color: #b45309; }
 .status_ooc  {
   background: #fff1f2; border: 1px solid #fecdd3; color: #be123c;
-  animation: oocBadgePulse 2s ease-in-out infinite;
 }
-@keyframes oocBadgePulse {
-  0%,100% { box-shadow: none; }
-  50%     { box-shadow: 0 0 0 3px rgba(220,38,38,.12); }
-}
-[data-theme='dark'] .status_ooc  { animation: none; }
 [data-theme='dark'] .status_ok   { background: rgba(5,150,105,.10); border-color: rgba(5,150,105,.25); color: #34d399; }
 [data-theme='dark'] .status_warn { background: rgba(217,119,6,.10); border-color: rgba(217,119,6,.25); color: #fbbf24; }
 [data-theme='dark'] .status_ooc  { background: rgba(220,38,38,.12); border-color: rgba(220,38,38,.30); color: #f87171; }

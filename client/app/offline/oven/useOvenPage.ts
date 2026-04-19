@@ -63,7 +63,7 @@ export function useOvenPage() {
   const [dRecords, setDRecords] = useState<RefrigDailyRecord[]>([]);
 
   const [showDailyInsert, setShowDailyInsert] = useState(false);
-  const [dailyDraft, setDailyDraft] = useState({ date: "", time: "", temp: "" });
+  const [dailyDraft, setDailyDraft] = useState({ date: "", time: "", temp: "", lotMO: "" });
   const [dailyInserting, setDailyInserting] = useState(false);
   const [dailyInsertError, setDailyInsertError] = useState<string | null>(null);
 
@@ -202,6 +202,10 @@ export function useOvenPage() {
     Boolean(dailyDraft.time) &&
     Number.isFinite(dailyDraftTempParsed);
   const derivedDailyShift = useMemo(() => deriveShift(dailyDraft.time), [dailyDraft.time]);
+  const dailyDraftStatus = Number.isFinite(dailyDraftTempParsed)
+    ? getTempStatus(dailyDraftTempParsed, dailySpec)
+    : null;
+  const dailyDraftJudge = dailyDraftStatus ? (dailyDraftStatus === "ooc" ? "NG" : "OK") : null;
 
   // ── Auth ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -355,6 +359,7 @@ export function useOvenPage() {
           temp,
           judge: (status === "ooc" ? "NG" : "OK") as "OK" | "NG",
           mcNo: dMachineNo,
+          lotMO: row.lotMO ?? null,
         };
       })
       .sort((a, b) => a.time.localeCompare(b.time));
@@ -440,8 +445,8 @@ export function useOvenPage() {
     try {
       const found = findSpec(dMachineNo);
       if (!found?.SpecOfflineID) throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
-      await insertOfflineRow({ process: "Oven", specId: found.SpecOfflineID, dateTime: `${dailyDraft.date}T${dailyDraft.time}:00`, shift: derivedDailyShift || "A", avg: dailyDraftTempParsed });
-      setDailyDraft({ date: "", time: "", temp: "" }); setShowDailyInsert(false);
+      await insertOfflineRow({ process: "Oven", specId: found.SpecOfflineID, dateTime: `${dailyDraft.date}T${dailyDraft.time}:00`, shift: derivedDailyShift || "A", avg: dailyDraftTempParsed, lotMO: dailyDraft.lotMO || undefined });
+      setDailyDraft({ date: "", time: "", temp: "", lotMO: "" }); setShowDailyInsert(false);
       await handleDailyApply();
     } catch (e) { setDailyInsertError(e instanceof Error ? e.message : "Insert failed"); }
     finally { setDailyInserting(false); }
@@ -555,7 +560,7 @@ export function useOvenPage() {
     showDailyInsert, setShowDailyInsert,
     dailyDraft, setDailyDraft,
     dailyInserting, dailyInsertError, setDailyInsertError,
-    dailyDraftValid, derivedDailyShift, dailyDraftTempParsed,
+    dailyDraftValid, derivedDailyShift, dailyDraftTempParsed, dailyDraftJudge,
     handleDailyInsert, handleDailyDeleteRow,
     realError, setRealError,
     getTempSpecCells,

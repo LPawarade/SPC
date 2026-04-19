@@ -20,7 +20,7 @@ import tableStyles from "../styles/table.module.css";
 import layoutStyles from "../styles/layout.module.css";
 import { useColResize, ResizeHandle } from "../TableResize";
 import type { DailyDotPayload } from "./types";
-import { SHIFT_COLOR } from "./types";
+import { SHIFT_COLOR, STATUS_COLOR } from "./types";
 import { DailyTooltip } from "./tooltips";
 import type { useOvenPage } from "./useOvenPage";
 
@@ -261,7 +261,7 @@ function _DailyChart({ s }: { s: S }) {
 /* ── Daily Table ─────────────────────────────────────────────────────── */
 function _DailyTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
-    date: 170, shift: 90, temp: 140, judge: 130, mc: 160, actions: 210
+    date: 170, shift: 90, lot: 160, temp: 140, judge: 130, mc: 160, actions: 210
   });
 
   return (
@@ -294,6 +294,7 @@ function _DailyTable({ s }: { s: S }) {
           <colgroup>
             <col style={{ width: widths.date }} />
             <col style={{ width: widths.shift }} />
+            <col style={{ width: widths.lot }} />
             <col style={{ width: widths.temp }} />
             <col style={{ width: widths.judge }} />
             <col style={{ width: widths.mc }} />
@@ -308,6 +309,10 @@ function _DailyTable({ s }: { s: S }) {
               <th className={tableStyles.th}>
                 Shift
                 <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={tableStyles.th}>
+                Lot / MO
+                <ResizeHandle colKey="lot" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={`${tableStyles.th} ${tableStyles.thNum}`}>
                 Temp (°C)
@@ -338,6 +343,7 @@ function _DailyTable({ s }: { s: S }) {
                     {r.shift}
                   </span>
                 </td>
+                <td className={`${tableStyles.td} ${tableStyles.tdUpper} ${tableStyles.tdMono}`} style={{ fontSize: "0.8rem" }}>{r.lotMO ?? "—"}</td>
                 <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>{r.temp.toFixed(2)}</td>
                 <td className={tableStyles.td}>
                   <span className={`${tableStyles.statusBadge} ${r.judge === "OK" ? tableStyles.status_ok : tableStyles.status_ooc}`}>
@@ -382,14 +388,24 @@ function _DailyTable({ s }: { s: S }) {
               <label className={tableStyles.insertLabel}>Shift</label>
               <div className={tableStyles.insertShiftDerived} title="Auto-derived from time" style={{ color: s.derivedDailyShift ? (s.derivedDailyShift === "A" ? "#2563eb" : s.derivedDailyShift === "B" ? "#ea580c" : "#7c3aed") : "var(--text-300)" }}>{s.derivedDailyShift || "—"}</div>
             </div>
+            <div className={tableStyles.insertField} style={{ width: 130, flex: "none" }}>
+              <label className={tableStyles.insertLabel}>Lot / MO</label>
+              <input type="text" placeholder="LOT-123" className={`${tableStyles.insertInput} ${tableStyles.insertInputUpper}`} value={s.dailyDraft.lotMO} onChange={(e) => s.setDailyDraft((p) => ({ ...p, lotMO: e.target.value.toUpperCase() }))} />
+            </div>
             <div className={tableStyles.insertField} style={{ width: 120, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Temp ({s.dailySpec.unit})</label>
               <input type="number" step="0.01" placeholder="0.00" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.dailyDraft.temp} onChange={(e) => s.setDailyDraft((p) => ({ ...p, temp: e.target.value }))} />
             </div>
+            <div className={tableStyles.insertField} style={{ width: 90, flex: "none" }}>
+              <label className={tableStyles.insertLabel}>Judge</label>
+              <div className={tableStyles.insertPreview} style={{ color: s.dailyDraftJudge ? STATUS_COLOR[s.dailyDraftJudge === "OK" ? "ok" : "ooc"] : "var(--text-300)" }}>
+                {s.dailyDraftJudge || "—"}
+              </div>
+            </div>
             <div className={tableStyles.insertField} style={{ flex: "1 1 auto", minWidth: 120, justifyContent: "flex-end" }}>
               <label className={tableStyles.insertLabel}>&nbsp;</label>
               <div style={{ display: "flex", gap: 6 }}>
-                <button className={tableStyles.clearInsertBtn} onClick={() => { s.setDailyDraft({ date: "", time: "", temp: "" }); s.setDailyInsertError(null); }} disabled={s.dailyInserting} type="button">Clear</button>
+                <button className={tableStyles.clearInsertBtn} onClick={() => { s.setDailyDraft({ date: "", time: "", temp: "", lotMO: "" }); s.setDailyInsertError(null); }} disabled={s.dailyInserting} type="button">Clear</button>
                 <button className={tableStyles.saveInsertBtn} onClick={s.handleDailyInsert} disabled={s.dailyInserting || !s.dailyDraftValid} type="button">{s.dailyInserting ? "Saving..." : "Save"}</button>
               </div>
             </div>

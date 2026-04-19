@@ -228,7 +228,7 @@ export default function TrendTab({ s }: { s: S }) {
                 </div>
               </div>
               <div className={specStyles.specCardSide}>
-                {/* KPI 1: OOC or Status */}
+                {/* KPI 1: OOC or Judge */}
                 <div
                   className={`${specStyles.specCard} ${specStyles.specCardKpi} ${
                     s.tCountOoc > 0
@@ -245,7 +245,7 @@ export default function TrendTab({ s }: { s: S }) {
                   }
                 >
                   <span className={specStyles.kpiLabel}>
-                    {s.tCountOoc > 0 ? "OOC" : "Status"}
+                    {s.tCountOoc > 0 ? "NG" : "Judge"}
                   </span>
                   <span
                     className={specStyles.kpiValue}
@@ -254,7 +254,7 @@ export default function TrendTab({ s }: { s: S }) {
                     {s.tRecords.length > 0
                       ? s.tCountOoc > 0
                         ? s.tCountOoc
-                        : s.tCountOk
+                        : (s.tCountOk + s.tCountWarn)
                       : "---"}
                   </span>
                   <span
@@ -264,47 +264,22 @@ export default function TrendTab({ s }: { s: S }) {
                     {s.tRecords.length === 0
                       ? "No data"
                       : s.tCountOoc > 0
-                        ? "Points OOC"
-                        : `${s.tCountOk} in spec`}
+                        ? "Out of spec"
+                        : `${s.tCountOk + s.tCountWarn} in spec`}
                   </span>
                 </div>
 
-                {/* KPI 2: Warn */}
+                {/* KPI 2: OK / NG */}
                 <div
-                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${
-                    s.tCountWarn > 0
-                      ? specStyles.kpiMarginal
-                      : specStyles.kpiDefault
-                  }`}
-                  style={
-                    {
-                      "--kpi-bg":
-                        s.tCountWarn > 0
-                          ? "rgba(217,119,6,.06)"
-                          : "transparent",
-                    } as React.CSSProperties
-                  }
+                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${s.tCountOoc > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`}
+                  style={{ "--kpi-bg": s.tCountOoc > 0 ? "rgba(220,38,38,.06)" : "rgba(5,150,105,.06)" } as React.CSSProperties}
                 >
-                  <span className={specStyles.kpiLabel}>Warn</span>
-                  <span
-                    className={specStyles.kpiValue}
-                    style={{
-                      color: s.tCountWarn > 0 ? "#d97706" : "var(--text-300)",
-                    }}
-                  >
-                    {s.tRecords.length > 0 ? s.tCountWarn : "---"}
+                  <span className={specStyles.kpiLabel}>{s.tCountOoc > 0 ? "NG" : "OK"}</span>
+                  <span className={specStyles.kpiValue} style={{ color: s.tCountOoc > 0 ? "#dc2626" : "#059669" }}>
+                    {s.tCountOoc > 0 ? s.tCountOoc : (s.tCountOk + s.tCountWarn)}
                   </span>
-                  <span
-                    className={specStyles.kpiSub}
-                    style={{
-                      color: s.tCountWarn > 0 ? "#d97706" : "var(--text-300)",
-                    }}
-                  >
-                    {s.tRecords.length === 0
-                      ? "No data"
-                      : s.tCountWarn > 0
-                        ? "Near limit"
-                        : "All clear"}
+                  <span className={specStyles.kpiSub} style={{ color: s.tCountOoc > 0 ? "#dc2626" : "#059669" }}>
+                    {s.tCountOoc > 0 ? "Out of spec" : "All in spec"}
                   </span>
                 </div>
               </div>
@@ -645,7 +620,7 @@ function _TrendTable({ s }: { s: S }) {
             {s.tRecords.length} records
           </span>
           <span className={tableStyles.summarySep} />
-          {s.tCountOk > 0 && (
+          {(s.tCountOk + s.tCountWarn) > 0 && (
             <span
               className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}
             >
@@ -653,18 +628,7 @@ function _TrendTable({ s }: { s: S }) {
                 className={tableStyles.summaryDot}
                 style={{ background: "#059669" }}
               />
-              {s.tCountOk} OK
-            </span>
-          )}
-          {s.tCountWarn > 0 && (
-            <span
-              className={`${tableStyles.summaryItem} ${tableStyles.summaryWarn}`}
-            >
-              <span
-                className={tableStyles.summaryDot}
-                style={{ background: "#d97706" }}
-              />
-              {s.tCountWarn} Warn
+              {s.tCountOk + s.tCountWarn} OK
             </span>
           )}
           {s.tCountOoc > 0 && (
@@ -675,7 +639,7 @@ function _TrendTable({ s }: { s: S }) {
                 className={tableStyles.summaryDot}
                 style={{ background: "#dc2626" }}
               />
-              {s.tCountOoc} OOC
+              {s.tCountOoc} NG
             </span>
           )}
         </div>
@@ -741,7 +705,7 @@ function _TrendTable({ s }: { s: S }) {
                 />
               </th>
               <th className={tableStyles.th}>
-                Status
+                Judge
                 <ResizeHandle
                   colKey="status"
                   onResizeStart={onResizeStart}
@@ -772,7 +736,6 @@ function _TrendTable({ s }: { s: S }) {
                     tableStyles.row,
                     i % 2 === 1 ? tableStyles.rowEven : "",
                     st === "ooc" ? tableStyles.rowOoc : "",
-                    st === "warn" ? tableStyles.rowWarn : "",
                   ]
                     .filter(Boolean)
                     .join(" ")}
@@ -796,13 +759,13 @@ function _TrendTable({ s }: { s: S }) {
                   </td>
                   <td className={tableStyles.td}>
                     <span
-                      className={`${tableStyles.statusBadge} ${st === "ok" ? tableStyles.status_ok : st === "warn" ? tableStyles.status_warn : tableStyles.status_ooc}`}
+                      className={`${tableStyles.statusBadge} ${st === "ooc" ? tableStyles.status_ooc : tableStyles.status_ok}`}
                     >
                       <span
                         className={tableStyles.statusDot}
-                        style={{ background: STATUS_COLOR[st] }}
+                        style={{ background: st === "ooc" ? "#dc2626" : "#059669" }}
                       />
-                      {st === "ok" ? "OK" : st === "warn" ? "Warn" : "OOC"}
+                      {st === "ooc" ? "NG" : "OK"}
                     </span>
                   </td>
                   {s.isAdmin && (
@@ -923,16 +886,16 @@ function _TrendTable({ s }: { s: S }) {
               className={tableStyles.insertField}
               style={{ width: 90, flex: "none" }}
             >
-              <label className={tableStyles.insertLabel}>Status</label>
+              <label className={tableStyles.insertLabel}>Judge</label>
               <div
                 className={tableStyles.insertPreview}
                 style={{
                   color: s.draftStatus
-                    ? STATUS_COLOR[s.draftStatus]
+                    ? (s.draftStatus === "ooc" ? "#dc2626" : "#059669")
                     : "var(--text-300)",
                 }}
               >
-                {s.draftStatus ? s.draftStatus.toUpperCase() : "—"}
+                {s.draftStatus ? (s.draftStatus === "ooc" ? "NG" : "OK") : "—"}
               </div>
             </div>
             <div

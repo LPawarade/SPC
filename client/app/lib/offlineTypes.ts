@@ -204,6 +204,7 @@ export interface RefrigDailyRecord {
   temp: number
   judge: 'OK' | 'NG'
   mcNo: string
+  lotMO?: string | null
 }
 
 export interface RefrigDailySpec {
