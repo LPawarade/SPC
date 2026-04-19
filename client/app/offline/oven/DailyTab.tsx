@@ -32,11 +32,27 @@ export default function DailyTab({ s }: { s: S }) {
         <div className={filterStyles.filterGrid} style={{ gridTemplateColumns: "repeat(3, minmax(0,1fr))" }}>
           <div className={filterStyles.filterField}>
             <label className={filterStyles.filterLabel}>Date</label>
-            <DateInput value={s.dDate} onChange={(v) => s.setDDate(v)} />
+            <DateInput 
+              value={s.dDate} 
+              onChange={(v) => {
+                s.setDDate(v);
+                s.setDApplied(false);
+                s.setDRecords([]);
+              }} 
+            />
           </div>
           <div className={filterStyles.filterField}>
             <label className={filterStyles.filterLabel}>Machine No.</label>
-            <FilterSelect value={s.dMachineNo} options={s.specs.map((sp) => ({ value: sp.Machine, label: sp.Machine }))} disabled={!s.dDate} onChange={(v) => s.setDMachineNo(v)} />
+            <FilterSelect 
+              value={s.dMachineNo} 
+              options={s.specs.map((sp) => ({ value: sp.Machine, label: sp.Machine }))} 
+              disabled={!s.dDate} 
+              onChange={(v) => {
+                s.setDMachineNo(v);
+                s.setDApplied(false);
+                s.setDRecords([]);
+              }} 
+            />
           </div>
           <div className={filterStyles.filterField}>
             <label className={filterStyles.filterLabel}>Shift</label>
@@ -45,7 +61,11 @@ export default function DailyTab({ s }: { s: S }) {
               { value: "A", label: "A" },
               { value: "B", label: "B" },
               { value: "C", label: "C" },
-            ]} disabled={!s.dMachineNo} onChange={(v) => s.setDShift(v as DailyShift | "ALL")} />
+            ]} disabled={!s.dMachineNo} onChange={(v) => {
+              s.setDShift(v as DailyShift | "ALL");
+              s.setDApplied(false);
+              s.setDRecords([]);
+            }} />
           </div>
         </div>
         <div className={filterStyles.filterActions}>

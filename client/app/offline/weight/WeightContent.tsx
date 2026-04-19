@@ -37,7 +37,14 @@ export default function WeightContent({ s }: { s: S }) {
                 { value: "adhesive", label: "Adhesive amount" },
                 { value: "oil", label: "Oil Amount after Oil fill" },
               ]}
-              onChange={(v) => s.setParameter(v as any)}
+              onChange={(v) => {
+                s.setParameter(v as any);
+                s.setSelectedTypeId(null);
+                s.setSelectedModel("ALL");
+                s.setMachineNo("");
+                s.setApplied(false);
+                s.setRecords([]);
+              }}
             />
           </div>
           <div className={filterStyles.filterField}>
@@ -50,6 +57,8 @@ export default function WeightContent({ s }: { s: S }) {
                 s.setSelectedTypeId(v ? Number(v) : null);
                 s.setSelectedModel("ALL");
                 s.setMachineNo("");
+                s.setApplied(false);
+                s.setRecords([]);
               }}
             />
           </div>
@@ -62,6 +71,8 @@ export default function WeightContent({ s }: { s: S }) {
               onChange={(v) => {
                 s.setSelectedModel(v);
                 s.setMachineNo("");
+                s.setApplied(false);
+                s.setRecords([]);
               }}
             />
           </div>
@@ -71,7 +82,11 @@ export default function WeightContent({ s }: { s: S }) {
               value={s.machineNo}
               options={s.machineOptions}
               disabled={!s.selectedModel || s.selectedModel === "ALL"}
-              onChange={(v) => s.setMachineNo(v)}
+              onChange={(v) => {
+                s.setMachineNo(v);
+                s.setApplied(false);
+                s.setRecords([]);
+              }}
             />
           </div>
           <div className={filterStyles.filterField}>
@@ -83,6 +98,8 @@ export default function WeightContent({ s }: { s: S }) {
               onChange={(v) => {
                 s.setTYear(v);
                 s.setTMonth("");
+                s.setApplied(false);
+                s.setRecords([]);
               }}
             />
           </div>
@@ -95,7 +112,11 @@ export default function WeightContent({ s }: { s: S }) {
                 label: new Date(m + "-01").toLocaleString("en", { month: "long" }),
               }))}
               disabled={!s.tYear}
-              onChange={(v) => s.setTMonth(v)}
+              onChange={(v) => {
+                s.setTMonth(v);
+                s.setApplied(false);
+                s.setRecords([]);
+              }}
             />
           </div>
           {s.isOil ? (

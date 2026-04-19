@@ -39,6 +39,8 @@ export default function TrendTab({ s }: { s: S }) {
                 s.setSelectedTypeId(v ? Number(v) : null);
                 s.setSelectedModel("ALL");
                 s.setTMachineNo("");
+                s.setTApplied(false);
+                s.setTRecords([]);
               }}
             />
           </div>
@@ -51,6 +53,8 @@ export default function TrendTab({ s }: { s: S }) {
               onChange={(v) => {
                 s.setSelectedModel(v);
                 s.setTMachineNo("");
+                s.setTApplied(false);
+                s.setTRecords([]);
               }}
             />
           </div>
@@ -60,7 +64,11 @@ export default function TrendTab({ s }: { s: S }) {
               value={s.tMachineNo}
               options={s.trendMachineOptions}
               disabled={!s.selectedModel || s.selectedModel === "ALL"}
-              onChange={(v) => s.setTMachineNo(v)}
+              onChange={(v) => {
+                s.setTMachineNo(v);
+                s.setTApplied(false);
+                s.setTRecords([]);
+              }}
             />
           </div>
           <div className={filterStyles.filterField}>
@@ -72,6 +80,8 @@ export default function TrendTab({ s }: { s: S }) {
               onChange={(v) => {
                 s.setTYear(v);
                 s.setTMonth("");
+                s.setTApplied(false);
+                s.setTRecords([]);
               }}
             />
           </div>
@@ -84,7 +94,11 @@ export default function TrendTab({ s }: { s: S }) {
                 label: new Date(m + "-01").toLocaleString("en", { month: "long" }),
               }))}
               disabled={!s.tYear}
-              onChange={(v) => s.setTMonth(v)}
+              onChange={(v) => {
+                s.setTMonth(v);
+                s.setTApplied(false);
+                s.setTRecords([]);
+              }}
             />
           </div>
           <div /> {/* placeholder */}
