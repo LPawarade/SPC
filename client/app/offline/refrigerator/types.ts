@@ -24,6 +24,12 @@ export const STATUS_COLOR: Record<TempStatus, string> = {
   ooc: "#dc2626",
 };
 
+export const SHIFT_COLOR: Record<string, string> = {
+  A: "#2563eb",
+  B: "#ea580c",
+  C: "#7c3aed",
+};
+
 export type DailyDotPayload = {
   judge: string;
   shift: string;

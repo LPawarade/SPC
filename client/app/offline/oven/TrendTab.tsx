@@ -19,7 +19,7 @@ import chartStyles from "../styles/chart.module.css";
 import tableStyles from "../styles/table.module.css";
 import layoutStyles from "../styles/layout.module.css";
 import { useColResize, ResizeHandle } from "../TableResize";
-import { STATUS_COLOR, EMPTY_DRAFT, type OvenDotPayload } from "./types";
+import { STATUS_COLOR, EMPTY_DRAFT, type OvenDotPayload, SHIFT_COLOR } from "./types";
 import { OvenTooltip } from "./tooltips";
 import type { useOvenPage } from "./useOvenPage";
 
@@ -424,15 +424,9 @@ function _TrendTable({ s }: { s: S }) {
               <label className={tableStyles.insertLabel}>Time</label>
               <TimeInput value={s.draft.time} onChange={(v) => s.setDraft((p) => ({ ...p, time: v }))} />
             </div>
-            <div className={tableStyles.insertField} style={{ width: 56, flex: "none" }}>
+            <div className={tableStyles.insertField} style={{ width: 64, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Shift</label>
-              <div style={{
-                height: 32, display: "flex", alignItems: "center", fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: "0.875rem", color: s.derivedShift != null ? (({
-                  A: "#2563eb",
-                  B: "#ea580c",
-                  C: "#7c3aed",
-                } as Record<string, string>)[s.derivedShift] ?? "var(--text-700)") : "var(--text-300)"
-              }} title="Auto-derived · A 07:00–15:09 · B 15:10–22:59 · C 23:00–06:59">
+              <div className={tableStyles.insertShiftDerived} title="Auto-derived from time" style={{ color: s.derivedShift != null ? (s.derivedShift === "A" ? "#2563eb" : s.derivedShift === "B" ? "#ea580c" : "#7c3aed") : "var(--text-300)" }}>
                 {s.derivedShift ?? "—"}
               </div>
             </div>
@@ -442,7 +436,7 @@ function _TrendTable({ s }: { s: S }) {
             </div>
             <div className={tableStyles.insertField} style={{ width: 130, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Lot / MO</label>
-              <input type="text" placeholder="LOT-123" className={tableStyles.insertInput} value={s.draft.lotMO} onChange={(e) => s.setDraft((p) => ({ ...p, lotMO: e.target.value }))} />
+              <input type="text" placeholder="LOT-123" className={`${tableStyles.insertInput} ${tableStyles.insertInputUpper}`} value={s.draft.lotMO} onChange={(e) => s.setDraft((p) => ({ ...p, lotMO: e.target.value.toUpperCase() }))} />
             </div>
             <div className={tableStyles.insertField} style={{ width: 90, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Status</label>
@@ -458,10 +452,10 @@ function _TrendTable({ s }: { s: S }) {
               </div>
             </div>
           </div>
-          <div style={{ display: "flex", gap: 16, padding: "6px 0 0", fontSize: 10, fontFamily: "var(--font-mono)" }}>
-            <span style={{ color: "#2563eb" }}>● A 07:00–15:09</span>
-            <span style={{ color: "#ea580c" }}>● B 15:10–22:59</span>
-            <span style={{ color: "#7c3aed" }}>● C 23:00–06:59</span>
+          <div className={tableStyles.shiftLegend}>
+            <span style={{ color: SHIFT_COLOR.A }}>● A 07:00-15:09</span>
+            <span style={{ color: SHIFT_COLOR.B }}>● B 15:10-22:59</span>
+            <span style={{ color: SHIFT_COLOR.C }}>● C 23:00-06:59</span>
           </div>
         </div>
       )}

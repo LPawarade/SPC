@@ -281,9 +281,9 @@ export default function WeightEditModal({
         </div>
 
         <div className={styles.modalFooter}>
-          <button className={`${topbarStyles.btnDanger} ${confirmDel ? topbarStyles.btnDangerConfirm : ''}`} onClick={handleDelete} disabled={saving || deleting}>
+          {/*<button className={`${topbarStyles.btnDanger} ${confirmDel ? topbarStyles.btnDangerConfirm : ''}`} onClick={handleDelete} disabled={saving || deleting}>
             {deleting ? 'Deleting...' : confirmDel ? 'Confirm Delete' : 'Delete'}
-          </button>
+          </button>*/}
           {confirmDel && (
             <button className={topbarStyles.btnSecondary} onClick={() => setConfirmDel(false)} disabled={deleting}>Cancel</button>
           )}

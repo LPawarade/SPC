@@ -4,7 +4,7 @@ import {
   LineChart, Line, YAxis, XAxis, CartesianGrid,
   Tooltip, ReferenceLine, ResponsiveContainer, Area,
 } from "recharts";
-import { RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import FilterSelect from "@/app/components/FilterSelect";
 import DateInput from "@/app/components/DateInput";
 import TimeInput from "@/app/components/TimeInput";
@@ -20,6 +20,7 @@ import tableStyles from "../styles/table.module.css";
 import layoutStyles from "../styles/layout.module.css";
 import { useColResize, ResizeHandle } from "../TableResize";
 import type { DailyDotPayload } from "./types";
+import { SHIFT_COLOR } from "./types";
 import { DailyTooltip } from "./tooltips";
 import type { useOvenPage } from "./useOvenPage";
 
@@ -273,8 +274,16 @@ function _DailyTable({ s }: { s: S }) {
         {s.isAdmin && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
             <span className={tableStyles.hintCount}>{s.dRecords.length} rows</span>
-            <button className={`${tableStyles.insertBtn} ${s.showDailyInsert ? tableStyles.insertBtnActive : ""}`} onClick={() => { s.setShowDailyInsert((p) => !p); s.setDailyInsertError(null); }} type="button">
-              {s.showDailyInsert ? "Cancel" : "Insert Row"}
+             <button
+              className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`}
+              onClick={() => {
+                s.setShowInsert((p) => !p);
+                s.setInsertError(null);
+              }}
+              type="button"
+            >
+              <Plus size={11} />
+              {s.showInsert ? "Cancel" : "Insert Row"}
             </button>
           </div>
         )}
@@ -382,6 +391,11 @@ function _DailyTable({ s }: { s: S }) {
                 <button className={tableStyles.saveInsertBtn} onClick={s.handleDailyInsert} disabled={s.dailyInserting || !s.dailyDraftValid} type="button">{s.dailyInserting ? "Saving..." : "Save"}</button>
               </div>
             </div>
+          </div>
+          <div className={tableStyles.shiftLegend}>
+            <span style={{ color: SHIFT_COLOR.A }}>● A 07:00-15:09</span>
+            <span style={{ color: SHIFT_COLOR.B }}>● B 15:10-22:59</span>
+            <span style={{ color: SHIFT_COLOR.C }}>● C 23:00-06:59</span>
           </div>
         </div>
       )}

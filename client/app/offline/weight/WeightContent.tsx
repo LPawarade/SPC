@@ -81,7 +81,7 @@ export default function WeightContent({ s }: { s: S }) {
             <FilterSelect
               value={s.machineNo}
               options={s.machineOptions}
-              disabled={!s.selectedModel || s.selectedModel === "ALL"}
+              disabled={!s.selectedModel || s.selectedModel === "— Select —"}
               onChange={(v) => {
                 s.setMachineNo(v);
                 s.setApplied(false);

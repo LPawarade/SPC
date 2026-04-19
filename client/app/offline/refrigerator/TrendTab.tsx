@@ -19,7 +19,7 @@ import chartStyles from "../styles/chart.module.css";
 import tableStyles from "../styles/table.module.css";
 import layoutStyles from "../styles/layout.module.css";
 import { useColResize, ResizeHandle } from "../TableResize";
-import { STATUS_COLOR, EMPTY_DRAFT, type TrendChartPoint } from "./types";
+import { STATUS_COLOR, EMPTY_DRAFT, type TrendChartPoint, SHIFT_COLOR } from "./types";
 import { TrendTooltip } from "./tooltips";
 import type { useRefrigeratorPage } from "./useRefrigeratorPage";
 
@@ -63,7 +63,7 @@ export default function TrendTab({ s }: { s: S }) {
             <FilterSelect
               value={s.tMachineNo}
               options={s.trendMachineOptions}
-              disabled={!s.selectedModel || s.selectedModel === "ALL"}
+              disabled={!s.selectedModel || s.selectedModel === "— Select —"}
               onChange={(v) => {
                 s.setTMachineNo(v);
                 s.setTApplied(false);
@@ -717,26 +717,8 @@ function _TrendTable({ s }: { s: S }) {
             </div>
             <div className={tableStyles.insertField} style={{ width: 56, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Shift</label>
-              <div
-                style={{
-                  height: 32,
-                  display: "flex",
-                  alignItems: "center",
-                  fontFamily: "var(--font-mono)",
-                  fontWeight: 700,
-                  fontSize: "0.875rem",
-                  color:
-                    s.derivedShift !== "—"
-                      ? (({
-                        A: "#2563eb",
-                        B: "#ea580c",
-                        C: "#7c3aed",
-                      } as Record<string, string>)[s.derivedShift] ?? "var(--text-700)")
-                      : "var(--text-300)",
-                }}
-                title="Auto-derived · A 07:00–15:09 · B 15:10–22:59 · C 23:00–06:59"
-              >
-                {s.derivedShift}
+              <div className={tableStyles.insertShiftDerived} title="Auto-derived from time" style={{ color: s.derivedShift != null && s.derivedShift !== "—" ? (s.derivedShift === "A" ? SHIFT_COLOR.A : s.derivedShift === "B" ? SHIFT_COLOR.B : SHIFT_COLOR.C) : "var(--text-300)" }}>
+                {s.derivedShift ?? "—"}
               </div>
             </div>
             <div className={tableStyles.insertField} style={{ width: 120, flex: "none" }}>
@@ -781,10 +763,10 @@ function _TrendTable({ s }: { s: S }) {
               </div>
             </div>
           </div>
-          <div style={{ display: "flex", gap: 16, padding: "6px 0 0", fontSize: 10, fontFamily: "var(--font-mono)" }}>
-            <span style={{ color: "#2563eb" }}>● A 07:00–15:09</span>
-            <span style={{ color: "#ea580c" }}>● B 15:10–22:59</span>
-            <span style={{ color: "#7c3aed" }}>● C 23:00–06:59</span>
+          <div className={tableStyles.shiftLegend}>
+            <span style={{ color: SHIFT_COLOR.A }}>● A 07:00-15:09</span>
+            <span style={{ color: SHIFT_COLOR.B }}>● B 15:10-22:59</span>
+            <span style={{ color: SHIFT_COLOR.C }}>● C 23:00-06:59</span>
           </div>
         </div>
       )}
