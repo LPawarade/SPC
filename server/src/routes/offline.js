@@ -388,7 +388,7 @@ router.post('/data', requireAdmin, async (req, res) => {
 
     const result = await qcPool.request()
       .input('Process', sql.NVarChar(50), process)
-      .input('DateTime', sql.DateTime2(0), new Date(dateTime))
+      .input('DateTime', sql.NVarChar(30), dateTime)
       .input('LotMO', sql.NVarChar(100), lotMO ?? null)
       .input('Shift', sql.NVarChar(3), shift ?? null)
       .input('SpecOfflineID', sql.Int, specId)

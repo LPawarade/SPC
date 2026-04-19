@@ -21,10 +21,11 @@ import {
   readParam,
   syncUrl,
   getLast12Months,
+  parseThaiDateTime
 } from "@/app/lib/offlineUtils";
 import { useOfflineSpec } from "@/app/lib/useOfflineSpec";
 import { useOfflineData } from "@/app/lib/useOfflineData";
-import { insertOfflineRow } from "@/app/lib/api";
+import { insertOfflineRow, deleteOfflineRow } from "@/app/lib/api";
 import config from "@/config";
 import { exportOvenExcel } from "./exportExcel";
 import { EMPTY_DRAFT, type TabMode, type InsertDraft } from "./types";
@@ -283,14 +284,14 @@ export function useOvenPage() {
         .filter((row) => row.avg !== null)
         .map((row) => {
           const raw = String(row.dateTime);
-          const [datePart, timePart] = raw.includes("T") ? raw.split("T") : raw.split(" ");
+          const { date, time } = parseThaiDateTime(raw);
           const temp = row.avg as number;
           // ✅ ใช้ getTempStatus + specSnapshot
           const status = getTempStatus(temp, specSnapshot);
           return {
             id: row.id,
-            date: datePart.slice(0, 10),
-            time: (timePart ?? "00:00:00").slice(0, 8),
+            date,
+            time,
             shift: (row.shift ?? "A") as "A" | "B" | "C",
             temp,
             judgement: (status === "ooc" ? "NG" : "OK") as TempJudgement,
@@ -342,14 +343,14 @@ export function useOvenPage() {
       .filter((row) => row.avg !== null)
       .map((row, index) => {
         const raw = String(row.dateTime);
-        const [datePart, timePart] = raw.includes("T") ? raw.split("T") : raw.split(" ");
+        const { date, time } = parseThaiDateTime(raw);
         const temp = Number(row.avg);
         // ✅ ใช้ getTempStatus + specSnapshot
         const status = getTempStatus(temp, specSnapshot);
         return {
           id: row.id ?? index + 1,
-          date: datePart.slice(0, 10),
-          time: (timePart ?? "00:00:00").slice(0, 8),
+          date,
+          time,
           shift: (row.shift ?? "A") as DailyShift,
           temp,
           judge: (status === "ooc" ? "NG" : "OK") as "OK" | "NG",
@@ -395,10 +396,24 @@ export function useOvenPage() {
   const handleDeleteRow = useCallback(async (id: number) => {
     if (confirmDelId !== id) { setConfirmDelId(id); return; }
     setDeletingId(id); setConfirmDelId(null);
-    try { await new Promise((r) => setTimeout(r, 300)); setTRecords((prev) => prev.filter((r) => r.id !== id)); }
+    try {
+      await deleteOfflineRow(id);
+      setTRecords((prev) => prev.filter((r) => r.id !== id));
+    }
     catch (e) { console.error("Delete failed:", e); }
     finally { setDeletingId(null); }
   }, [confirmDelId]);
+
+  const handleDailyDeleteRow = useCallback(async (id: number) => {
+    if (confirmDelDailyId !== id) { setConfirmDelDailyId(id); return; }
+    setDeletingId(id); setConfirmDelDailyId(null);
+    try {
+      await deleteOfflineRow(id);
+      setDRecords((prev) => prev.filter((r) => r.id !== id));
+    }
+    catch (e) { console.error("Delete failed:", e); }
+    finally { setDeletingId(null); }
+  }, [confirmDelDailyId]);
 
   const handleInsert = useCallback(async () => {
     if (!draftValid) return;
@@ -541,7 +556,7 @@ export function useOvenPage() {
     dailyDraft, setDailyDraft,
     dailyInserting, dailyInsertError, setDailyInsertError,
     dailyDraftValid, derivedDailyShift, dailyDraftTempParsed,
-    handleDailyInsert,
+    handleDailyInsert, handleDailyDeleteRow,
     realError, setRealError,
     getTempSpecCells,
   };

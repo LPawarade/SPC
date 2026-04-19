@@ -16,9 +16,40 @@
  * แก้ที่เดียวกระทบทุกหน้าพร้อมกัน
  */
 export function fmtDate(d: string): string {
-    const [y, m, dd] = d.split('-')
-    return `${dd}/${m}/${y}`
+  if (!d) return ''
+  const parts = d.split('-')
+  if (parts.length !== 3) return d
+  const [y, m, dd] = parts
+  return `${dd}/${m}/${y}`
+}
+
+/**
+ * WHY: แปลง UTC Date String เป็น Local Date/Time (Asia/Bangkok)
+ * เพราะ API คืนค่าเป็น UTC (มี Z ต่อท้าย) ถ้าใช้ split('T') ตรงๆ จะได้เวลา UTC
+ */
+export function parseThaiDateTime(raw: string | undefined): { date: string, time: string } {
+  if (!raw) return { date: '', time: '' }
+  const d = new Date(raw)
+  if (isNaN(d.getTime())) {
+    const s = String(raw)
+    const [datePart, timePart] = s.includes("T") ? s.split("T") : s.split(" ")
+    return {
+      date: datePart ? datePart.slice(0, 10) : '',
+      time: timePart ? timePart.slice(0, 8) : '00:00:00'
+    }
   }
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+    hour12: false
+  }).formatToParts(d)
+  const get = (type: string) => parts.find(p => p.type === type)?.value ?? '00'
+  return {
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+    time: `${get('hour')}:${get('minute')}:${get('second')}`
+  }
+}
   
   /**
    * WHY: แสดงแค่ HH:MM ตัด seconds ออก

@@ -712,14 +712,7 @@ function _DailyTable({ s }: { s: S }) {
                       <button
                         className={`${tableStyles.deleteBtn} ${s.confirmDelDailyId === r.id ? tableStyles.deleteBtnConfirm : ""}`}
                         onClick={() => {
-                          if (s.confirmDelDailyId !== r.id) {
-                            s.setConfirmDelDailyId(r.id);
-                            return;
-                          }
-                          s.setDRecords((prev) =>
-                            prev.filter((x) => x.id !== r.id),
-                          );
-                          s.setConfirmDelDailyId(null);
+                          s.handleDailyDeleteRow(r.id);
                         }}
                         type="button"
                       >

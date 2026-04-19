@@ -684,17 +684,17 @@ function _TrendTable({ s }: { s: S }) {
             <span className={tableStyles.hintCount}>
               {s.tRecords.length} rows
             </span>
-            <button
-              className={`${tableStyles.insertBtn} ${s.showDailyInsert ? tableStyles.insertBtnActive : ""}`}
-              onClick={() => {
-                s.setShowDailyInsert((p) => !p);
-                s.setDailyInsertError(null);
-              }}
-              type="button"
-            >
-              <Plus size={11} />
-              {s.showDailyInsert ? "Cancel" : "Insert Row"}
-            </button>
+           <button
+  className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`}
+  onClick={() => {
+    s.setShowInsert((p) => !p);
+    s.setInsertError(null);
+  }}
+  type="button"
+>
+  <Plus size={11} />
+  {s.showInsert ? "Cancel" : "Insert Row"}
+</button>
           </div>
         )}
       </div>

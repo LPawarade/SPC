@@ -350,8 +350,9 @@ function _DailyTable({ s }: { s: S }) {
                     <span className={tableStyles.tdActionsInner}>
                       <button className={tableStyles.editBtn} onClick={() => s.setEditDailyRecord(r)} type="button">Edit</button>
                       <button className={`${tableStyles.deleteBtn} ${s.confirmDelDailyId === r.id ? tableStyles.deleteBtnConfirm : ""}`}
-                        onClick={() => { if (s.confirmDelDailyId !== r.id) { s.setConfirmDelDailyId(r.id); return; } s.setDRecords((prev) => prev.filter((x) => x.id !== r.id)); s.setConfirmDelDailyId(null); }}
-                        type="button"
+                        onClick={() => {
+                          s.handleDailyDeleteRow(r.id);
+                        }} type="button"
                       >{s.confirmDelDailyId === r.id ? "Confirm" : "Delete"}</button>
                       {s.confirmDelDailyId === r.id && <button className={tableStyles.cancelBtn} onClick={() => s.setConfirmDelDailyId(null)} type="button">Cancel</button>}
                     </span>

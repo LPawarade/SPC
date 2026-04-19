@@ -20,10 +20,11 @@ import {
   readParam,
   syncUrl,
   getLast12Months,
+  parseThaiDateTime
 } from "@/app/lib/offlineUtils";
 import { useOfflineSpec } from "@/app/lib/useOfflineSpec";
 import { useOfflineData } from "@/app/lib/useOfflineData";
-import { insertOfflineRow } from "@/app/lib/api";
+import { insertOfflineRow, deleteOfflineRow } from "@/app/lib/api";
 import config from "@/config";
 import { exportTrendExcel } from "./exportExcel";
 import { deriveShift, EMPTY_DRAFT, type TabMode, type InsertDraft, type TrendChartPoint } from "./types";
@@ -291,14 +292,12 @@ export function useRefrigeratorPage() {
         .filter((row) => row.avg !== null && row.avg !== undefined)
         .map((row, index) => {
           const raw = String(row.dateTime);
-          const [datePart, timePart] = raw.includes("T")
-            ? raw.split("T")
-            : raw.split(" ");
+          const { date, time } = parseThaiDateTime(raw);
           const temp = Number(row.avg);
           return {
             id: row.id ?? index + 1,
-            date: datePart.slice(0, 10),
-            time: (timePart ?? "00:00:00").slice(0, 8),
+            date,
+            time,
             shift: (row.shift ?? "A") as "A" | "B" | "C",
             temp,
             // ✅ ใช้ specSnapshot แทน trendSpec (stale closure)
@@ -372,9 +371,7 @@ const handleDailyApply = useCallback(async () => {
       .filter((row) => row.avg !== null)
       .map((row, index) => {
         const raw = String(row.dateTime);
-        const [datePart, timePart] = raw.includes("T")
-          ? raw.split("T")
-          : raw.split(" ");
+        const { date, time } = parseThaiDateTime(raw);
         const temp = Number(row.avg);
 
         // ✅ ใช้ getTempStatus + specSnapshot แทน >= <= ธรรมดา
@@ -383,8 +380,8 @@ const handleDailyApply = useCallback(async () => {
 
         return {
           id: row.id ?? index + 1,
-          date: datePart.slice(0, 10),
-          time: (timePart ?? "00:00:00").slice(0, 8),
+          date,
+          time,
           shift: (row.shift ?? "A") as DailyShift,
           temp,
           judge: (status === "ooc" ? "NG" : "OK") as "OK" | "NG", // ✅
@@ -455,7 +452,7 @@ const handleDailyApply = useCallback(async () => {
       setDeletingId(id);
       setConfirmDelId(null);
       try {
-        await new Promise((r) => setTimeout(r, 300));
+        await deleteOfflineRow(id);
         setTRecords((prev) => prev.filter((r) => r.id !== id));
       } catch (e) {
         console.error("Delete failed:", e);
@@ -464,6 +461,26 @@ const handleDailyApply = useCallback(async () => {
       }
     },
     [confirmDelId],
+  );
+
+  const handleDailyDeleteRow = useCallback(
+    async (id: number) => {
+      if (confirmDelDailyId !== id) {
+        setConfirmDelDailyId(id);
+        return;
+      }
+      setDeletingId(id);
+      setConfirmDelDailyId(null);
+      try {
+        await deleteOfflineRow(id);
+        setDRecords((prev) => prev.filter((r) => r.id !== id));
+      } catch (e) {
+        console.error("Delete failed:", e);
+      } finally {
+        setDeletingId(null);
+      }
+    },
+    [confirmDelDailyId],
   );
 
   const handleInsert = useCallback(async () => {
@@ -701,7 +718,7 @@ const handleDailyApply = useCallback(async () => {
     dailyDraft, setDailyDraft,
     dailyInserting, dailyInsertError, setDailyInsertError,
     dailyDraftValid, derivedDailyShift, dailyDraftTempParsed,
-    handleDailyInsert,
+    handleDailyInsert, handleDailyDeleteRow,
     // Error
     realError, setRealError,
     // Shared helpers re-exported for sub-components

@@ -11,10 +11,10 @@ import {
   type WeightShift,
 } from "@/app/lib/offlineTypes";
 import { useChartColors } from "@/app/lib/inlineHelpers";
-import { readParam, syncUrl, getLast12Months, formatChartLabel } from "@/app/lib/offlineUtils";
+import { readParam, syncUrl, getLast12Months, formatChartLabel, parseThaiDateTime } from "@/app/lib/offlineUtils";
 import { useOfflineSpec } from "@/app/lib/useOfflineSpec";
 import { useOfflineData } from "@/app/lib/useOfflineData";
-import { insertOfflineRow } from "@/app/lib/api";
+import { insertOfflineRow, deleteOfflineRow } from "@/app/lib/api";
 import config from "@/config";
 import { exportWeightExcel } from "./exportExcel";
 import { getIStatus, getMRStatus, EMPTY_DRAFT, type InsertDraft, type ParameterKey, type IChartPoint } from "./types";
@@ -217,9 +217,7 @@ export function useWeightPage() {
         .filter((row) => row.avg !== null)
         .map((row) => {
           const raw = String(row.dateTime);
-          const [datePart, timePart] = raw.includes("T") ? raw.split("T") : raw.split(" ");
-          const date = datePart.slice(0, 10);
-          const time = (timePart ?? "00:00:00").slice(0, 8);
+          const { date, time } = parseThaiDateTime(raw);
           const val = row.avg as number;
           return {
             id: row.id ?? 0, date, time,
@@ -285,8 +283,10 @@ export function useWeightPage() {
   const handleDeleteRow = useCallback(async (id: number) => {
     if (confirmDelId !== id) { setConfirmDelId(id); return; }
     setDeletingId(id); setConfirmDelId(null);
-    try { await new Promise((res) => setTimeout(res, 300)); setRecords((prev) => recalcMR(prev.filter((r) => r.id !== id))); }
-    catch (e) { console.error("Delete failed:", e); }
+    try {
+      await deleteOfflineRow(id);
+      setRecords((prev) => recalcMR(prev.filter((r) => r.id !== id)));
+    } catch (e) { console.error("Delete failed:", e); }
     finally { setDeletingId(null); }
   }, [confirmDelId]);
 

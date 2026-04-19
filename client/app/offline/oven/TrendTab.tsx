@@ -325,9 +325,17 @@ function _TrendTable({ s }: { s: S }) {
         {s.isAdmin && (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span className={tableStyles.hintCount}>{s.tRecords.length} rows</span>
-            <button className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`} onClick={() => { s.setShowInsert((p) => !p); s.setInsertError(null); }} type="button">
-              <Plus size={11} />{s.showInsert ? "Cancel" : "Insert Row"}
-            </button>
+           <button
+  className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`}
+  onClick={() => {
+    s.setShowInsert((p) => !p);
+    s.setInsertError(null);
+  }}
+  type="button"
+>
+  <Plus size={11} />
+  {s.showInsert ? "Cancel" : "Insert Row"}
+</button>
           </div>
         )}
       </div>
