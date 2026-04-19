@@ -69,7 +69,7 @@ import {
 } from "@/app/components/SkeletonDashboard";
 import SPCDataTable from "@/app/components/SPCDataTable";
 import ExportButton from "@/app/components/ExportButton";
-import SettingPage from "@/app/components/Setting";
+import SettingPage from "@/app/components/SettingInline";
 
 import layoutStyles from "./styles/layout.module.css";
 import topbarStyles from "./styles/topbar.module.css";
