@@ -521,7 +521,7 @@ function _TrendChart({ s }: { s: S }) {
 /* ── Trend Table (=showTTable true) ─────────────────────────────────── */
 function _TrendTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
-    date: 120, time: 100, temp: 110, status: 110, actions: 190
+    date: 220, shift: 100, temp: 180, status: 160, actions: 250
   });
 
   return (
@@ -585,7 +585,7 @@ function _TrendTable({ s }: { s: S }) {
         >
           <colgroup>
             <col style={{ width: widths.date }} />
-            <col style={{ width: widths.time }} />
+            <col style={{ width: widths.shift }} />
             <col style={{ width: widths.temp }} />
             <col style={{ width: widths.status }} />
             {s.isAdmin && <col style={{ width: widths.actions }} />}
@@ -593,12 +593,12 @@ function _TrendTable({ s }: { s: S }) {
           <thead>
             <tr>
               <th className={tableStyles.th}>
-                Date
+                Date / Time
                 <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={tableStyles.th}>
-                Time
-                <ResizeHandle colKey="time" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                Shift
+                <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={`${tableStyles.th} ${tableStyles.thNum}`}>
                 Temp ({s.trendSpec.unit})
@@ -633,8 +633,12 @@ function _TrendTable({ s }: { s: S }) {
                   onClick={() => s.setConfirmDelId(null)}
                   onDoubleClick={() => s.isAdmin && !s.isReal && s.setEditRecord(rec)}
                 >
-                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(rec.date)}</td>
-                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(rec.time)}</td>
+                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(rec.date)} {fmtTime(rec.time)}</td>
+                  <td className={tableStyles.td}>
+                    <span className={tableStyles.shiftBadge}>
+                      {rec.shift || "—"}
+                    </span>
+                  </td>
                   <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>
                     {rec.temp.toFixed(2)}
                   </td>

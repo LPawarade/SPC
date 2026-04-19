@@ -291,6 +291,7 @@ export function useOvenPage() {
             id: row.id,
             date: datePart.slice(0, 10),
             time: (timePart ?? "00:00:00").slice(0, 8),
+            shift: (row.shift ?? "A") as "A" | "B" | "C",
             temp,
             judgement: (status === "ooc" ? "NG" : "OK") as TempJudgement,
             lotMO: row.lotMO ?? null,
@@ -365,10 +366,15 @@ export function useOvenPage() {
 
   // Auto-apply
   useEffect(() => {
-    if (!ready || specs.length === 0 || !tMachineNo || !dMachineNo) return;
+    if (!ready || specs.length === 0) return;
     if (!hasAutoApplied.current) {
-      if (initialUrlHadTAppliedRef.current && tab === "trend") { hasAutoApplied.current = true; handleTrendApply(); }
-      else if (initialUrlHadDAppliedRef.current && tab === "daily") { hasAutoApplied.current = true; handleDailyApply(); }
+      if (tab === "trend" && tMachineNo && initialUrlHadTAppliedRef.current) {
+        hasAutoApplied.current = true;
+        handleTrendApply();
+      } else if (tab === "daily" && dMachineNo && initialUrlHadDAppliedRef.current) {
+        hasAutoApplied.current = true;
+        handleDailyApply();
+      }
     }
   }, [ready, specs, tMachineNo, dMachineNo, handleTrendApply, handleDailyApply, tab]);
 

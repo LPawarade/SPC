@@ -539,11 +539,11 @@ function _MRChart({ s }: { s: S }) {
 }
 
 function _TrendTable({ s }: { s: S }) {
-  const { widths, onResizeStart } = useColResize({
-    date: 140, shift: 60, lot: 110, 
-    head: 60, x1: 65, x2: 65, x3: 65, x4: 65, x5: 65,
-    value: 90, judge: 100, actions: 190
-  });
+ const { widths, onResizeStart } = useColResize({
+  date: 180, shift: 90, lot: 160,
+  head: 70, x1: 80, x2: 80, x3: 80, x4: 80, x5: 80,
+  value: 120, judge: 130, actions: 210
+});
 
   return (
     <div className={tableStyles.wrap}>
@@ -587,16 +587,16 @@ function _TrendTable({ s }: { s: S }) {
           <thead>
             <tr>
               <th className={tableStyles.th}>
-                DateTime
+                Date / Time
                 <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={tableStyles.th}>
+                Lot / MO
+                <ResizeHandle colKey="lot" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={tableStyles.th}>
                 Shift
                 <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
-              </th>
-              <th className={tableStyles.th}>
-                Lot
-                <ResizeHandle colKey="lot" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               {s.isOil && s.isX2867 && (
                 <th className={tableStyles.th}>
@@ -642,11 +642,13 @@ function _TrendTable({ s }: { s: S }) {
                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>
                     {fmtDate(rec.date)} {fmtTime(rec.time)}
                   </td>
-                  <td className={tableStyles.td} style={{ fontWeight: 700, color: SHIFT_COLOR[rec.shift] }}>
-                    {rec.shift}
-                  </td>
                   <td className={`${tableStyles.td} ${tableStyles.tdUpper} ${tableStyles.tdMono}`} style={{ fontSize: "0.8rem" }}>
                     {rec.lot}
+                  </td>
+                  <td className={tableStyles.td}>
+                    <span className={tableStyles.shiftBadge}>
+                      {rec.shift}
+                    </span>
                   </td>
                   {s.isOil && s.isX2867 && (
                     <td className={`${tableStyles.td} ${tableStyles.tdMono}`} style={{ fontWeight: 600 }}>

@@ -219,8 +219,6 @@ function _DailyChart({ s }: { s: S }) {
             />
           )}
 
-// legend — ไม่ต้องเพิ่มอะไร (ไม่แสดง CL บน legend ตามที่ต้องการ)
-
           <Area type="monotone" dataKey="temp" stroke="none" fill="url(#dGradOven)" dot={false} activeDot={false} legendType="none" isAnimationActive={false} />
           <Line type="monotone" dataKey="temp" stroke={s.colors.accent} strokeWidth={1.5} strokeOpacity={0.9}
             dot={(p: { cx?: number; cy?: number; payload?: DailyDotPayload }) => (
@@ -242,14 +240,9 @@ function _DailyChart({ s }: { s: S }) {
 /* ── Daily Table ─────────────────────────────────────────────────────── */
 function _DailyTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
-    date: 110, time: 80, shift: 80, temp: 120, judge: 90, mc: 110, actions: 190
+    date: 170, shift: 90, temp: 140, judge: 130, mc: 160, actions: 210
   });
 
-  const shiftColor: Record<string, string> = {
-    A: "#2563eb",
-    B: "#ea580c",
-    C: "#7c3aed",
-  };
   return (
     <div className={tableStyles.wrap}>
       <div className={tableStyles.summary}>
@@ -270,7 +263,6 @@ function _DailyTable({ s }: { s: S }) {
         <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
           <colgroup>
             <col style={{ width: widths.date }} />
-            <col style={{ width: widths.time }} />
             <col style={{ width: widths.shift }} />
             <col style={{ width: widths.temp }} />
             <col style={{ width: widths.judge }} />
@@ -280,12 +272,8 @@ function _DailyTable({ s }: { s: S }) {
           <thead>
             <tr>
               <th className={tableStyles.th}>
-                Date
+                Date / Time
                 <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
-              </th>
-              <th className={tableStyles.th}>
-                Time
-                <ResizeHandle colKey="time" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={tableStyles.th}>
                 Shift
@@ -314,9 +302,12 @@ function _DailyTable({ s }: { s: S }) {
           <tbody>
             {s.dRecords.map((r: RefrigDailyRecord, i: number) => (
               <tr key={r.id} className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ""} ${r.judge === "NG" ? tableStyles.rowOoc : ""}`} onClick={() => s.setConfirmDelDailyId(null)} onDoubleClick={() => s.isAdmin && s.setEditDailyRecord(r)}>
-                <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(r.date)}</td>
-                <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(r.time)}</td>
-                <td className={tableStyles.td}><span style={{ fontFamily: "var(--font-sans)", fontSize: "0.8125rem", fontWeight: 700, color: shiftColor[r.shift] }}>{r.shift}</span></td>
+                <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(r.date)} {fmtTime(r.time)}</td>
+                <td className={tableStyles.td}>
+                  <span className={tableStyles.shiftBadge}>
+                    {r.shift}
+                  </span>
+                </td>
                 <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>{r.temp.toFixed(2)}</td>
                 <td className={tableStyles.td}>
                   <span className={`${tableStyles.statusBadge} ${r.judge === "OK" ? tableStyles.status_ok : tableStyles.status_ooc}`}>

@@ -1,14 +1,24 @@
 // refrigerator/DailyTab.tsx — Daily tab UI
 import React from "react";
 import {
-  LineChart, Line, YAxis, XAxis, CartesianGrid,
-  Tooltip, ReferenceLine, ResponsiveContainer, Area,
+  LineChart,
+  Line,
+  YAxis,
+  XAxis,
+  CartesianGrid,
+  Tooltip,
+  ReferenceLine,
+  ResponsiveContainer,
+  Area,
 } from "recharts";
 import { RefreshCw } from "lucide-react";
 import FilterSelect from "@/app/components/FilterSelect";
 import DateInput from "@/app/components/DateInput";
 import TimeInput from "@/app/components/TimeInput";
-import { SkeletonSpecSection, SkeletonChartSection } from "@/app/components/SkeletonDashboard";
+import {
+  SkeletonSpecSection,
+  SkeletonChartSection,
+} from "@/app/components/SkeletonDashboard";
 import { DailyDot } from "@/app/components/OfflineDot";
 import type { DailyShift, RefrigDailyRecord } from "@/app/lib/offlineTypes";
 import { fmtDate, fmtTime } from "@/app/lib/offlineUtils";
@@ -116,28 +126,32 @@ export default function DailyTab({ s }: { s: S }) {
                   </span>
                   <span className={specStyles.specMachine}>
                     {s.dailySpec.machineNo} · {s.dailySpec.model} ·{" "}
-                    {!s.dShift || s.dShift === "ALL" ? "All Shifts" : `Shift ${s.dShift}`}
+                    {!s.dShift || s.dShift === "ALL"
+                      ? "All Shifts"
+                      : `Shift ${s.dShift}`}
                   </span>
                 </div>
                 <div className={specStyles.specLimitsTable}>
-                  {s.getTempSpecCells(
-                    s.dailySpec,
-                    s.dRecords.length > 0 ? s.dAvg : null,
-                  ).map((c) => (
-                    <div key={c.label} className={specStyles.specCell}>
-                      <span className={specStyles.specCellLabel}>
-                        {c.label}
-                      </span>
-                      <span
-                        className={specStyles.specCellValue}
-                        style={{ color: c.color }}
-                      >
-                        {c.value !== null
-                          ? Number(c.value).toFixed(1)
-                          : "---"}
-                      </span>
-                    </div>
-                  ))}
+                  {s
+                    .getTempSpecCells(
+                      s.dailySpec,
+                      s.dRecords.length > 0 ? s.dAvg : null,
+                    )
+                    .map((c) => (
+                      <div key={c.label} className={specStyles.specCell}>
+                        <span className={specStyles.specCellLabel}>
+                          {c.label}
+                        </span>
+                        <span
+                          className={specStyles.specCellValue}
+                          style={{ color: c.color }}
+                        >
+                          {c.value !== null
+                            ? Number(c.value).toFixed(1)
+                            : "---"}
+                        </span>
+                      </div>
+                    ))}
                 </div>
                 <div className={specStyles.specCardFooter}>
                   <div className={specStyles.specSampling}>
@@ -224,9 +238,7 @@ export default function DailyTab({ s }: { s: S }) {
                     </span>
                     <span className={chartStyles.chartSectionSub}>
                       {s.dChartData.length} points · {fmtDate(s.dDate)} ·{" "}
-                      {s.dShift === "ALL"
-                        ? "All Shifts"
-                        : `Shift ${s.dShift}`}
+                      {s.dShift === "ALL" ? "All Shifts" : `Shift ${s.dShift}`}
                     </span>
                   </div>
                 </div>
@@ -368,7 +380,11 @@ function _DailyChart({ s }: { s: S }) {
         >
           <defs>
             <linearGradient id="dGradRefrig" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={s.colors.accent} stopOpacity={0.12} />
+              <stop
+                offset="0%"
+                stopColor={s.colors.accent}
+                stopOpacity={0.12}
+              />
               <stop offset="100%" stopColor={s.colors.accent} stopOpacity={0} />
             </linearGradient>
           </defs>
@@ -466,15 +482,11 @@ function _DailyChart({ s }: { s: S }) {
                 key={`d-${p.payload?.time}`}
                 cx={p.cx}
                 cy={p.cy}
-                judge={
-                  (p.payload?.judge ?? "OK") as "OK" | "NG"
-                }
+                judge={(p.payload?.judge ?? "OK") as "OK" | "NG"}
                 shift={p.payload?.shift ?? "A"}
                 isAdmin={s.isAdmin}
                 onClick={() => {
-                  const rec = s.dRecords.find(
-                    (r) => r.id === p.payload?.id,
-                  );
+                  const rec = s.dRecords.find((r) => r.id === p.payload?.id);
                   if (rec) s.setEditDailyRecord(rec);
                 }}
               />
@@ -491,14 +503,13 @@ function _DailyChart({ s }: { s: S }) {
 /* ── Daily Table ─────────────────────────────────────────────────────── */
 function _DailyTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
-    date: 110, time: 80, shift: 80, temp: 120, judge: 90, mc: 110, actions: 190
+    date: 170,
+    shift: 90,
+    temp: 140,
+    judge: 130,
+    mc: 160,
+    actions: 210,
   });
-
-  const shiftColor: Record<string, string> = {
-    A: "#2563eb",
-    B: "#ea580c",
-    C: "#7c3aed",
-  };
 
   return (
     <div className={tableStyles.wrap}>
@@ -530,7 +541,14 @@ function _DailyTable({ s }: { s: S }) {
           </span>
         )}
         {s.isAdmin && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              marginLeft: "auto",
+            }}
+          >
             <span className={tableStyles.hintCount}>
               {s.dRecords.length} rows
             </span>
@@ -550,11 +568,14 @@ function _DailyTable({ s }: { s: S }) {
       <div className={tableStyles.scroll}>
         <table
           className={tableStyles.table}
-          style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}
+          style={{
+            tableLayout: "fixed",
+            width: "max-content",
+            minWidth: "100%",
+          }}
         >
           <colgroup>
             <col style={{ width: widths.date }} />
-            <col style={{ width: widths.time }} />
             <col style={{ width: widths.shift }} />
             <col style={{ width: widths.temp }} />
             <col style={{ width: widths.judge }} />
@@ -564,33 +585,53 @@ function _DailyTable({ s }: { s: S }) {
           <thead>
             <tr>
               <th className={tableStyles.th}>
-                Date
-                <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
-              </th>
-              <th className={tableStyles.th}>
-                Time
-                <ResizeHandle colKey="time" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                Date / Time
+                <ResizeHandle
+                  colKey="date"
+                  onResizeStart={onResizeStart}
+                  className={tableStyles.resizeHandle}
+                />
               </th>
               <th className={tableStyles.th}>
                 Shift
-                <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                <ResizeHandle
+                  colKey="shift"
+                  onResizeStart={onResizeStart}
+                  className={tableStyles.resizeHandle}
+                />
               </th>
               <th className={`${tableStyles.th} ${tableStyles.thNum}`}>
                 Temp (°C)
-                <ResizeHandle colKey="temp" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                <ResizeHandle
+                  colKey="temp"
+                  onResizeStart={onResizeStart}
+                  className={tableStyles.resizeHandle}
+                />
               </th>
               <th className={tableStyles.th}>
                 Judge
-                <ResizeHandle colKey="judge" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                <ResizeHandle
+                  colKey="judge"
+                  onResizeStart={onResizeStart}
+                  className={tableStyles.resizeHandle}
+                />
               </th>
               <th className={tableStyles.th}>
                 MC No
-                <ResizeHandle colKey="mc" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                <ResizeHandle
+                  colKey="mc"
+                  onResizeStart={onResizeStart}
+                  className={tableStyles.resizeHandle}
+                />
               </th>
               {s.isAdmin && (
                 <th className={tableStyles.th}>
                   Actions
-                  <ResizeHandle colKey="actions" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                  <ResizeHandle
+                    colKey="actions"
+                    onResizeStart={onResizeStart}
+                    className={tableStyles.resizeHandle}
+                  />
                 </th>
               )}
             </tr>
@@ -603,35 +644,46 @@ function _DailyTable({ s }: { s: S }) {
                 onClick={() => s.setConfirmDelDailyId(null)}
                 onDoubleClick={() => s.isAdmin && s.setEditDailyRecord(r)}
               >
-                <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(r.date)}</td>
-                <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(r.time)}</td>
+                <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>
+                  {fmtDate(r.date)} {fmtTime(r.time)}
+                </td>
                 <td className={tableStyles.td}>
-                  <span style={{
-                    fontFamily: "var(--font-sans)",
-                    fontSize: "0.8125rem",
-                    fontWeight: 700,
-                    color: shiftColor[r.shift],
-                  }}>
+                  <span className={tableStyles.shiftBadge}>
                     {r.shift}
                   </span>
                 </td>
-                <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>
+                <td
+                  className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}
+                >
                   {r.temp.toFixed(2)}
                 </td>
                 <td className={tableStyles.td}>
-                  <span className={`${tableStyles.statusBadge} ${r.judge === "OK" ? tableStyles.status_ok : tableStyles.status_ooc}`}>
+                  <span
+                    className={`${tableStyles.statusBadge} ${r.judge === "OK" ? tableStyles.status_ok : tableStyles.status_ooc}`}
+                  >
                     <span
                       className={tableStyles.statusDot}
-                      style={{ background: r.judge === "OK" ? "#059669" : "#dc2626" }}
+                      style={{
+                        background: r.judge === "OK" ? "#059669" : "#dc2626",
+                      }}
                     />
                     {r.judge}
                   </span>
                 </td>
-                <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{r.mcNo}</td>
+                <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>
+                  {r.mcNo}
+                </td>
                 {s.isAdmin && (
-                  <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
+                  <td
+                    className={`${tableStyles.td} ${tableStyles.tdActions}`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <span className={tableStyles.tdActionsInner}>
-                      <button className={tableStyles.editBtn} onClick={() => s.setEditDailyRecord(r)} type="button">
+                      <button
+                        className={tableStyles.editBtn}
+                        onClick={() => s.setEditDailyRecord(r)}
+                        type="button"
+                      >
                         Edit
                       </button>
                       <button
@@ -641,7 +693,9 @@ function _DailyTable({ s }: { s: S }) {
                             s.setConfirmDelDailyId(r.id);
                             return;
                           }
-                          s.setDRecords((prev) => prev.filter((x) => x.id !== r.id));
+                          s.setDRecords((prev) =>
+                            prev.filter((x) => x.id !== r.id),
+                          );
                           s.setConfirmDelDailyId(null);
                         }}
                         type="button"
@@ -649,7 +703,11 @@ function _DailyTable({ s }: { s: S }) {
                         {s.confirmDelDailyId === r.id ? "Confirm" : "Delete"}
                       </button>
                       {s.confirmDelDailyId === r.id && (
-                        <button className={tableStyles.cancelBtn} onClick={() => s.setConfirmDelDailyId(null)} type="button">
+                        <button
+                          className={tableStyles.cancelBtn}
+                          onClick={() => s.setConfirmDelDailyId(null)}
+                          type="button"
+                        >
                           Cancel
                         </button>
                       )}
@@ -664,33 +722,104 @@ function _DailyTable({ s }: { s: S }) {
       {s.isAdmin && s.showDailyInsert && (
         <div className={tableStyles.insertPanel}>
           <div className={tableStyles.insertPanelHeader}>
-            <span className={tableStyles.insertPanelTitle}>+ New Daily Record</span>
+            <span className={tableStyles.insertPanelTitle}>
+              + New Daily Record
+            </span>
             {s.dailyInsertError && (
-              <span className={tableStyles.insertPanelError}>{s.dailyInsertError}</span>
+              <span className={tableStyles.insertPanelError}>
+                {s.dailyInsertError}
+              </span>
             )}
           </div>
           <div className={tableStyles.insertPanelFields}>
-            <div className={tableStyles.insertField} style={{ width: 148, flex: "none" }}>
+            <div
+              className={tableStyles.insertField}
+              style={{ width: 148, flex: "none" }}
+            >
               <label className={tableStyles.insertLabel}>Date</label>
-              <DateInput value={s.dailyDraft.date} onChange={(v) => s.setDailyDraft((p) => ({ ...p, date: v }))} />
+              <DateInput
+                value={s.dailyDraft.date}
+                onChange={(v) => s.setDailyDraft((p) => ({ ...p, date: v }))}
+              />
             </div>
-            <div className={tableStyles.insertField} style={{ width: 112, flex: "none" }}>
+            <div
+              className={tableStyles.insertField}
+              style={{ width: 112, flex: "none" }}
+            >
               <label className={tableStyles.insertLabel}>Time</label>
-              <TimeInput value={s.dailyDraft.time} onChange={(v) => s.setDailyDraft((p) => ({ ...p, time: v }))} />
+              <TimeInput
+                value={s.dailyDraft.time}
+                onChange={(v) => s.setDailyDraft((p) => ({ ...p, time: v }))}
+              />
             </div>
-            <div className={tableStyles.insertField} style={{ width: 56, flex: "none" }}>
+            <div
+              className={tableStyles.insertField}
+              style={{ width: 56, flex: "none" }}
+            >
               <label className={tableStyles.insertLabel}>Shift</label>
-              <div className={tableStyles.insertShiftDerived} title="Auto-derived from time" style={{ color: s.derivedDailyShift ? (s.derivedDailyShift === "A" ? "#2563eb" : s.derivedDailyShift === "B" ? "#ea580c" : "#7c3aed") : "var(--text-300)" }}>{s.derivedDailyShift || "—"}</div>
+              <div
+                className={tableStyles.insertShiftDerived}
+                title="Auto-derived from time"
+                style={{
+                  color: s.derivedDailyShift
+                    ? s.derivedDailyShift === "A"
+                      ? "#2563eb"
+                      : s.derivedDailyShift === "B"
+                        ? "#ea580c"
+                        : "#7c3aed"
+                    : "var(--text-300)",
+                }}
+              >
+                {s.derivedDailyShift || "—"}
+              </div>
             </div>
-            <div className={tableStyles.insertField} style={{ width: 120, flex: "none" }}>
-              <label className={tableStyles.insertLabel}>Temp ({s.dailySpec.unit})</label>
-              <input type="number" step="0.01" placeholder="0.00" className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`} value={s.dailyDraft.temp} onChange={(e) => s.setDailyDraft((p) => ({ ...p, temp: e.target.value }))} />
+            <div
+              className={tableStyles.insertField}
+              style={{ width: 120, flex: "none" }}
+            >
+              <label className={tableStyles.insertLabel}>
+                Temp ({s.dailySpec.unit})
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                placeholder="0.00"
+                className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`}
+                value={s.dailyDraft.temp}
+                onChange={(e) =>
+                  s.setDailyDraft((p) => ({ ...p, temp: e.target.value }))
+                }
+              />
             </div>
-            <div className={tableStyles.insertField} style={{ flex: "1 1 auto", minWidth: 120, justifyContent: "flex-end" }}>
+            <div
+              className={tableStyles.insertField}
+              style={{
+                flex: "1 1 auto",
+                minWidth: 120,
+                justifyContent: "flex-end",
+              }}
+            >
               <label className={tableStyles.insertLabel}>&nbsp;</label>
               <div style={{ display: "flex", gap: 6 }}>
-                <button className={tableStyles.clearInsertBtn} onClick={() => { s.setDailyDraft({ date: "", time: "", temp: "" }); s.setDailyInsertError(null); }} disabled={s.dailyInserting} type="button">Clear</button>
-                <button className={tableStyles.saveInsertBtn} onClick={s.handleDailyInsert} disabled={s.dailyInserting || !s.dailyDraftValid} type="button">{s.dailyInserting ? "Saving..." : "Save"}</button>
+                <button
+                  className={tableStyles.clearInsertBtn}
+                  onClick={() => {
+                    s.setDailyDraft({ date: "", time: "", temp: "" });
+                    s.setDailyInsertError(null);
+                  }}
+                  disabled={s.dailyInserting}
+                  type="button"
+                >
+                  Clear
+                </button>
+                <button
+                  className={tableStyles.saveInsertBtn}
+                  onClick={s.handleDailyInsert}
+                  disabled={s.dailyInserting || !s.dailyDraftValid}
+                  type="button"
+                >
+                  {s.dailyInserting ? "Saving..." : "Save"}
+                </button>
               </div>
             </div>
           </div>

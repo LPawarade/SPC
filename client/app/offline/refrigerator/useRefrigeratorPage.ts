@@ -299,6 +299,7 @@ export function useRefrigeratorPage() {
             id: row.id ?? index + 1,
             date: datePart.slice(0, 10),
             time: (timePart ?? "00:00:00").slice(0, 8),
+            shift: (row.shift ?? "A") as "A" | "B" | "C",
             temp,
             // ✅ ใช้ specSnapshot แทน trendSpec (stale closure)
             judgement: (temp >= specSnapshot.min && temp <= specSnapshot.max
@@ -405,12 +406,12 @@ const handleDailyApply = useCallback(async () => {
 
   // Auto-apply on mount
   useEffect(() => {
-    if (!ready || specs.length === 0 || !tMachineNo || !dMachineNo) return;
+    if (!ready || specs.length === 0) return;
     if (!hasAutoApplied.current) {
-      if (initialUrlHadTAppliedRef.current && tab === "trend") {
+      if (tab === "trend" && tMachineNo && initialUrlHadTAppliedRef.current) {
         hasAutoApplied.current = true;
         handleTrendApply();
-      } else if (initialUrlHadDAppliedRef.current && tab === "daily") {
+      } else if (tab === "daily" && dMachineNo && initialUrlHadDAppliedRef.current) {
         hasAutoApplied.current = true;
         handleDailyApply();
       }

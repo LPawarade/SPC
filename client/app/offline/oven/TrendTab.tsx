@@ -297,7 +297,7 @@ function _TrendChart({ s }: { s: S }) {
 /* ── Trend Table ─────────────────────────────────────────────────────── */
 function _TrendTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
-    date: 120, time: 100, temp: 110, lot: 130, status: 110, actions: 190
+    date: 200, shift: 90, lot: 180, temp: 160, status: 150, actions: 220
   });
 
   return (
@@ -323,29 +323,29 @@ function _TrendTable({ s }: { s: S }) {
         <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
           <colgroup>
             <col style={{ width: widths.date }} />
-            <col style={{ width: widths.time }} />
-            <col style={{ width: widths.temp }} />
+            <col style={{ width: widths.shift }} />
             <col style={{ width: widths.lot }} />
+            <col style={{ width: widths.temp }} />
             <col style={{ width: widths.status }} />
             {s.isAdmin && <col style={{ width: widths.actions }} />}
           </colgroup>
           <thead>
             <tr>
               <th className={tableStyles.th}>
-                Date
+                Date / Time
                 <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={tableStyles.th}>
-                Time
-                <ResizeHandle colKey="time" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                Shift
+                <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={tableStyles.th}>
+                Lot / MO
+                <ResizeHandle colKey="lot" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={`${tableStyles.th} ${tableStyles.thNum}`}>
                 Temp ({s.trendSpec.unit})
                 <ResizeHandle colKey="temp" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
-              </th>
-              <th className={tableStyles.th}>
-                Lot
-                <ResizeHandle colKey="lot" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={tableStyles.th}>
                 Status
@@ -366,10 +366,14 @@ function _TrendTable({ s }: { s: S }) {
               const isConfirm = s.confirmDelId === rec.id;
               return (
                 <tr key={rec.id} className={[tableStyles.row, i % 2 === 1 ? tableStyles.rowEven : "", st === "ooc" ? tableStyles.rowOoc : "", st === "warn" ? tableStyles.rowWarn : ""].filter(Boolean).join(" ")} onClick={() => s.setConfirmDelId(null)} onDoubleClick={() => s.isAdmin && !s.isReal && s.setEditRecord(rec)}>
-                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(rec.date)}</td>
-                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtTime(rec.time)}</td>
+                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(rec.date)} {fmtTime(rec.time)}</td>
+                  <td className={tableStyles.td}>
+                    <span className={tableStyles.shiftBadge}>
+                      {rec.shift || "—"}
+                    </span>
+                  </td>
+                  <td className={`${tableStyles.td} ${tableStyles.tdUpper} ${tableStyles.tdMono}`} style={{ fontSize: "0.8rem" }}>{rec.lotMO ?? "—"}</td>
                   <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>{rec.temp.toFixed(2)}</td>
-                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`} style={{ fontSize: "0.8rem" }}>{rec.lotMO ?? "—"}</td>
                   <td className={tableStyles.td}>
                     <span className={`${tableStyles.statusBadge} ${st === "ok" ? tableStyles.status_ok : st === "warn" ? tableStyles.status_warn : tableStyles.status_ooc}`}>
                       <span className={tableStyles.statusDot} style={{ background: STATUS_COLOR[st] }} />
