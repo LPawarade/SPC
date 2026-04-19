@@ -19,6 +19,8 @@ import config from '@/config'
 import ThemeToggle from './ThemeToggle'
 import layoutStyles from '@/app/inline/styles/layout.module.css'
 import React from 'react'
+import FilterSelect from './FilterSelect'
+import type { SelectOption } from './FilterSelect'
 
 // ============================================================
 //  TYPES
@@ -225,11 +227,17 @@ function NumCell({ value, color }: { value: number; color?: string }) {
 
 // Process pill selector
 const PROCESS_OPTIONS: { value: OfflineProcess; label: string; color: string }[] = [
-  { value: 'Oven', label: 'Oven', color: '#b45309' },
-  { value: 'Frige', label: 'Refrigerator', color: '#0891b2' },
-  { value: 'Oil', label: 'Oil Amount', color: '#c2410c' },
-  { value: 'Adh', label: 'Adhesive Amount', color: '#0f766e' },
+  { value: 'Oven',  label: 'Oven',            color: '#b45309' },
+  { value: 'Frige', label: 'Refrigerator',    color: '#0891b2' },
+  { value: 'Oil',   label: 'Oil Amount',      color: '#c2410c' },
+  { value: 'Adh',   label: 'Adhesive Amount', color: '#0f766e' },
 ]
+
+// เพิ่มใหม่: สำหรับ FilterSelect
+const PROCESS_SELECT_OPTIONS: SelectOption[] = PROCESS_OPTIONS.map(p => ({
+  value: p.value,
+  label: p.label,
+}))
 
 
 // ============================================================
@@ -713,13 +721,19 @@ const OVERSCAN = 5
 //  SETTING OFFLINE PAGE (main)
 // ============================================================
 
+// ============================================================
+//  SETTING OFFLINE PAGE (main)
+// ============================================================
+
 interface SettingOfflinePageProps {
-  process: OfflineProcess
   onBack?: () => void
 }
 
-export default function SettingOfflinePage({ process, onBack }: SettingOfflinePageProps) {
+export default function SettingOfflinePage({ onBack }: SettingOfflinePageProps) {
   const tableId = useId()
+
+  // ── เพิ่ม state สำหรับเลือก process (เหมือน typeId ใน inline) ──
+  const [selectedProcess, setSelectedProcess] = useState<OfflineProcess | ''>('')
 
   const [specs, setSpecs] = useState<OfflineSpecRow[]>([])
   const [loading, setLoading] = useState(false)
@@ -729,15 +743,16 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
   const scrollRef = useRef<HTMLDivElement>(null)
   const { widths, onResizeStart } = useColResize(DEFAULT_COL_WIDTHS)
 
-  // ── ใช้ helper ──
-  const showCL = hasControlLimits(process)
+  const showCL = selectedProcess ? hasControlLimits(selectedProcess) : false
 
-  // ── Fetch on mount ────────────────────────────────────────────────────
+  // ── Fetch เมื่อเลือก process ──────────────────────────────────────────
   useEffect(() => {
+    if (!selectedProcess) { setSpecs([]); return }
+
     const ctrl = new AbortController()
     setLoading(true); setSpecError(null); setSpecs([])
 
-    fetchOfflineSpecs(process, ctrl.signal)
+    fetchOfflineSpecs(selectedProcess, ctrl.signal)
       .then(specRows => setSpecs(specRows))
       .catch(e => {
         if ((e as Error).name !== 'AbortError') setSpecError((e as Error).message)
@@ -745,7 +760,13 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
       .finally(() => setLoading(false))
 
     return () => ctrl.abort()
-  }, [process])
+  }, [selectedProcess])
+
+  const handleProcessChange = useCallback((val: string) => {
+    setSelectedProcess(val as OfflineProcess | '')
+    setSpecs([])
+    setSpecError(null)
+  }, [])
 
   const handleSaved = useCallback((updated: ResolvedSpecRow) => {
     setSpecs(prev => prev.map(s =>
@@ -780,10 +801,14 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
     </th>
   )
 
-  const processLabel = PROCESS_OPTIONS.find(p => p.value === process)?.label ?? process
-  const processColor = PROCESS_OPTIONS.find(p => p.value === process)?.color ?? 'var(--accent-600)'
+  const processColor = selectedProcess
+    ? (PROCESS_OPTIONS.find(p => p.value === selectedProcess)?.color ?? 'var(--accent-600)')
+    : 'var(--accent-600)'
 
-  // ── คอลัมน์ที่ใช้ใน colgroup ──
+  const processLabel = selectedProcess
+    ? (PROCESS_OPTIONS.find(p => p.value === selectedProcess)?.label ?? selectedProcess)
+    : ''
+
   const colKeys = [
     'type', 'model', 'process', 'machine',
     'max', 'min',
@@ -804,7 +829,7 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
         boxShadow: '0 1px 4px rgba(0,0,0,.05)',
       }}>
         <button type="button" onClick={onBack}
-          style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', background: 'var(--surface-1)', border: '1px solid var(--border-default)', borderRadius: 8, fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-500)', cursor: 'pointer' }}>
+          style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', background: 'var(--surface-1)', border: '1px solid var(--border-default)', borderRadius: 8, fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-500)', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>
           <ArrowLeft size={14} /> Back
         </button>
         <span style={{ width: 1, height: 20, background: 'var(--border-subtle)', flexShrink: 0 }} />
@@ -812,32 +837,63 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
         <span style={{ fontFamily: 'var(--font-sans)', fontSize: '1rem', fontWeight: 700, letterSpacing: '.16em', color: 'var(--text-600)', textTransform: 'uppercase' }}>Settings</span>
         <span style={{ color: 'var(--text-300)' }}>/</span>
         <span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.875rem', fontWeight: 600, color: processColor }}>
-          {processLabel} — Spec Management
+          Offline Spec Management
         </span>
-        {loading && (
-          <RefreshCw size={13} color="var(--text-400)" style={{ animation: 'spin .8s linear infinite', marginLeft: 4 }} />
-        )}
-        {!loading && specs.length > 0 && (
-          <span style={{ padding: '2px 8px', background: 'var(--accent-50)', border: '1px solid var(--accent-200)', borderRadius: 20, fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-700)' }}>
-            {specs.length} specs
-          </span>
-        )}
         <div style={{ marginLeft: 'auto' }}><ThemeToggle /></div>
       </header>
 
       {/* Body */}
       <main style={{ flex: 1, padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 1800, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
 
-        {/* Error */}
-        {specError && (
-          <div style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.875rem', color: '#b91c1c', background: 'rgba(220,38,38,.07)', border: '1px solid rgba(220,38,38,.2)', borderRadius: 8 }}>
-            <AlertCircle size={14} />{specError}
+        {/* ── Filter bar — เหมือน inline ── */}
+        <section style={{ background: 'var(--surface-0)', border: '1px solid var(--border-subtle)', borderRadius: 10, boxShadow: '0 1px 4px rgba(0,0,0,.06)', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 20px', background: 'var(--surface-1)', borderBottom: '1px solid var(--border-subtle)' }}>
+            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-600)' }}>Filter Parameters</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '14px 20px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <label style={{ fontFamily: 'var(--font-sans)', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-500)' }}>
+                Process Type
+              </label>
+              <div style={{ minWidth: 220 }}>
+                <FilterSelect
+                  value={selectedProcess}
+                  options={PROCESS_SELECT_OPTIONS}
+                  onChange={handleProcessChange}
+                  placeholder="-- Select process --"
+                />
+              </div>
+            </div>
+            {loading && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 20, color: 'var(--text-400)' }}>
+                <RefreshCw size={13} style={{ animation: 'spin .8s linear infinite' }} />
+                <span style={{ fontSize: '0.8125rem' }}>Loading...</span>
+              </div>
+            )}
+            {!loading && specs.length > 0 && (
+              <div style={{ marginTop: 20 }}>
+                <span style={{ padding: '3px 10px', background: 'var(--accent-50)', border: '1px solid var(--accent-200)', borderRadius: 20, fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-700)' }}>
+                  {specs.length} specs
+                </span>
+              </div>
+            )}
+          </div>
+          {specError && (
+            <div style={{ margin: '0 20px 14px', padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.875rem', color: '#b91c1c', background: 'rgba(220,38,38,.07)', border: '1px solid rgba(220,38,38,.2)', borderRadius: 6 }}>
+              <AlertCircle size={14} />{specError}
+            </div>
+          )}
+        </section>
+
+        {/* ── Empty states — เหมือน inline ── */}
+        {!selectedProcess && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, minHeight: 280, background: 'var(--surface-0)', border: '1px dashed var(--border-subtle)', borderRadius: 10, color: 'var(--text-300)' }}>
+            <Settings size={32} strokeWidth={1} />
+            <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>Select a process type to view specs</span>
           </div>
         )}
-
-        {/* Empty */}
-        {!loading && specs.length === 0 && !specError && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 240, background: 'var(--surface-0)', border: '1px solid var(--border-subtle)', borderRadius: 10, fontSize: '0.875rem', color: 'var(--text-400)' }}>
+        {selectedProcess && !loading && specs.length === 0 && !specError && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 200, background: 'var(--surface-0)', border: '1px solid var(--border-subtle)', borderRadius: 10, fontSize: '0.875rem', color: 'var(--text-400)' }}>
             No specs found for {processLabel}.
           </div>
         )}
@@ -847,14 +903,14 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
           <section style={{ background: 'var(--surface-0)', border: '1px solid var(--border-subtle)', borderRadius: 10, boxShadow: '0 1px 4px rgba(0,0,0,.06)', overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: 'var(--surface-1)', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0 }}>
               <span style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '.14em', textTransform: 'uppercase', color: processColor }}>
-                {processLabel} Spec List
+                Spec List <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-300)', textTransform: 'none', letterSpacing: 0 }}>{processLabel}</span>
               </span>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-400)', padding: '2px 8px', border: '1px solid var(--border-subtle)', borderRadius: 6, background: 'var(--surface-0)' }}>
                 {specs.length} rows
               </span>
             </div>
 
-            <div ref={scrollRef} style={{ overflowX: 'auto', overflowY: 'auto', flex: 1, maxHeight: 'calc(100vh - 200px)' }}>
+            <div ref={scrollRef} style={{ overflowX: 'auto', overflowY: 'auto', flex: 1, maxHeight: 'calc(100vh - 340px)' }}>
               <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: 'max-content', minWidth: '100%' }} role="grid" aria-rowcount={specs.length}>
                 <colgroup>
                   {colKeys.map(k => (
@@ -948,7 +1004,7 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
                             <button
                               type="button"
                               onClick={() => setEditingRow(row as ResolvedSpecRow)}
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 26, padding: '0 10px', border: '1px solid var(--accent-300)', borderRadius: 6, background: 'var(--accent-50)', color: 'var(--accent-700)', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 26, padding: '0 10px', border: '1px solid var(--accent-300)', borderRadius: 6, background: 'var(--accent-50)', color: 'var(--accent-700)', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap' }}
                             >
                               Edit
                             </button>
@@ -970,10 +1026,10 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
         )}
       </main>
 
-      {editingRow && (
+      {editingRow && selectedProcess && (
         <SpecEditModal
           row={editingRow}
-          process={process}
+          process={selectedProcess}
           onClose={() => setEditingRow(null)}
           onSaved={handleSaved}
         />
