@@ -35,6 +35,25 @@
   text-transform: uppercase;
 }
 
+.backBtn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-400);
+  cursor: pointer;
+  transition: all var(--dur-fast) var(--ease-out);
+  flex-shrink: 0;
+}
+.backBtn:hover {
+  border-color: var(--border-default);
+  color: var(--text-700);
+  background: var(--surface-1);
+}
 .pageBreadcrumb {
 
   font-family: var(--font-sans);

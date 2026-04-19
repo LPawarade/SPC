@@ -203,6 +203,16 @@
   background: var(--accent);
 }
 
+.card_offline:hover::before {
+  background: var(--success);
+}
+
+.card_offline:hover .arrow {
+  border-color: var(--success);
+  background: var(--success);
+  color: #fff;
+}
+
 /* เดิม: .card_offline:hover::before { background: var(--success); } */
 /* ปิดออก เพราะ offline disabled แล้ว hover ไม่เกิด */
 
