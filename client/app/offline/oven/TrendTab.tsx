@@ -59,7 +59,7 @@ export default function TrendTab({ s }: { s: S }) {
             <FilterSelect
               value={s.tMachineNo}
               options={s.machineOptions}
-              disabled={!s.selectedModel || s.selectedModel === "ALL"}
+              disabled={!s.selectedModel || s.selectedModel === "— Select —"}
               onChange={(v) => s.setTMachineNo(v)}
             />
           </div>
@@ -94,7 +94,7 @@ export default function TrendTab({ s }: { s: S }) {
             s.setTApplied(false); 
             s.setTRecords([]); 
             s.setSelectedTypeId(null);
-            s.setSelectedModel("ALL");
+            s.setSelectedModel("— Select —");
             s.setTMachineNo("");
             s.setTYear("");
             s.setTMonth("");

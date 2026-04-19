@@ -1,14 +1,24 @@
 // refrigerator/TrendTab.tsx — Trend tab UI
 import React from "react";
 import {
-  LineChart, Line, YAxis, XAxis, CartesianGrid,
-  Tooltip, ReferenceLine, ResponsiveContainer, Area,
+  LineChart,
+  Line,
+  YAxis,
+  XAxis,
+  CartesianGrid,
+  Tooltip,
+  ReferenceLine,
+  ResponsiveContainer,
+  Area,
 } from "recharts";
 import { RefreshCw, Plus } from "lucide-react";
 import FilterSelect from "@/app/components/FilterSelect";
 import DateInput from "@/app/components/DateInput";
 import TimeInput from "@/app/components/TimeInput";
-import { SkeletonSpecSection, SkeletonChartSection } from "@/app/components/SkeletonDashboard";
+import {
+  SkeletonSpecSection,
+  SkeletonChartSection,
+} from "@/app/components/SkeletonDashboard";
 import { OfflineDot } from "@/app/components/OfflineDot";
 import { getTempStatus } from "@/app/lib/offlineTypes";
 import { formatMonthDisplay, fmtDate, fmtTime } from "@/app/lib/offlineUtils";
@@ -19,7 +29,12 @@ import chartStyles from "../styles/chart.module.css";
 import tableStyles from "../styles/table.module.css";
 import layoutStyles from "../styles/layout.module.css";
 import { useColResize, ResizeHandle } from "../TableResize";
-import { STATUS_COLOR, EMPTY_DRAFT, type TrendChartPoint, SHIFT_COLOR } from "./types";
+import {
+  STATUS_COLOR,
+  EMPTY_DRAFT,
+  type TrendChartPoint,
+  SHIFT_COLOR,
+} from "./types";
 import { TrendTooltip } from "./tooltips";
 import type { useRefrigeratorPage } from "./useRefrigeratorPage";
 
@@ -29,7 +44,9 @@ export default function TrendTab({ s }: { s: S }) {
   return (
     <>
       <section className={filterStyles.filterSection}>
-        <div className={`${filterStyles.filterGrid} ${filterStyles.filterGrid3col}`}>
+        <div
+          className={`${filterStyles.filterGrid} ${filterStyles.filterGrid3col}`}
+        >
           <div className={filterStyles.filterField}>
             <label className={filterStyles.filterLabel}>Type</label>
             <FilterSelect
@@ -91,7 +108,9 @@ export default function TrendTab({ s }: { s: S }) {
               value={s.tMonth}
               options={s.trendMonths.map((m) => ({
                 value: m,
-                label: new Date(m + "-01").toLocaleString("en", { month: "long" }),
+                label: new Date(m + "-01").toLocaleString("en", {
+                  month: "long",
+                }),
               }))}
               disabled={!s.tYear}
               onChange={(v) => {
@@ -110,7 +129,7 @@ export default function TrendTab({ s }: { s: S }) {
               s.setTApplied(false);
               s.setTRecords([]);
               s.setSelectedTypeId(null);
-              s.setSelectedModel("ALL");
+              s.setSelectedModel("— Select —");
               s.setTMachineNo("");
               s.setTYear("");
               s.setTMonth("");
@@ -126,7 +145,10 @@ export default function TrendTab({ s }: { s: S }) {
           >
             {s.tLoading ? (
               <>
-                <RefreshCw size={13} style={{ animation: "spin .8s linear infinite" }} />{" "}
+                <RefreshCw
+                  size={13}
+                  style={{ animation: "spin .8s linear infinite" }}
+                />{" "}
                 Loading…
               </>
             ) : (
@@ -134,9 +156,7 @@ export default function TrendTab({ s }: { s: S }) {
             )}
           </button>
         </div>
-        {s.realError && (
-          <p className={filterStyles.errorMsg}>{s.realError}</p>
-        )}
+        {s.realError && <p className={filterStyles.errorMsg}>{s.realError}</p>}
       </section>
 
       {s.showTrendSkeleton ? (
@@ -166,27 +186,29 @@ export default function TrendTab({ s }: { s: S }) {
                   </span>
                 </div>
                 <div className={specStyles.specLimitsTable}>
-                  {s.getTempSpecCells(
-                    s.trendSpec,
-                    s.tRecords.length > 0
-                      ? s.tRecords.reduce((a, r) => a + r.temp, 0) /
-                      s.tRecords.length
-                      : null,
-                  ).map((c) => (
-                    <div key={c.label} className={specStyles.specCell}>
-                      <span className={specStyles.specCellLabel}>
-                        {c.label}
-                      </span>
-                      <span
-                        className={specStyles.specCellValue}
-                        style={{ color: c.color }}
-                      >
-                        {c.value !== null
-                          ? Number(c.value).toFixed(1)
-                          : "---"}
-                      </span>
-                    </div>
-                  ))}
+                  {s
+                    .getTempSpecCells(
+                      s.trendSpec,
+                      s.tRecords.length > 0
+                        ? s.tRecords.reduce((a, r) => a + r.temp, 0) /
+                            s.tRecords.length
+                        : null,
+                    )
+                    .map((c) => (
+                      <div key={c.label} className={specStyles.specCell}>
+                        <span className={specStyles.specCellLabel}>
+                          {c.label}
+                        </span>
+                        <span
+                          className={specStyles.specCellValue}
+                          style={{ color: c.color }}
+                        >
+                          {c.value !== null
+                            ? Number(c.value).toFixed(1)
+                            : "---"}
+                        </span>
+                      </div>
+                    ))}
                 </div>
                 <div className={specStyles.specCardFooter}>
                   <div className={specStyles.specSampling}>
@@ -208,14 +230,19 @@ export default function TrendTab({ s }: { s: S }) {
               <div className={specStyles.specCardSide}>
                 {/* KPI 1: OOC or Status */}
                 <div
-                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${s.tCountOoc > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable
-                    }`}
-                  style={{
-                    "--kpi-bg":
-                      s.tCountOoc > 0
-                        ? "rgba(220,38,38,.06)"
-                        : "rgba(5,150,105,.06)",
-                  } as React.CSSProperties}
+                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${
+                    s.tCountOoc > 0
+                      ? specStyles.kpiNotCap
+                      : specStyles.kpiCapable
+                  }`}
+                  style={
+                    {
+                      "--kpi-bg":
+                        s.tCountOoc > 0
+                          ? "rgba(220,38,38,.06)"
+                          : "rgba(5,150,105,.06)",
+                    } as React.CSSProperties
+                  }
                 >
                   <span className={specStyles.kpiLabel}>
                     {s.tCountOoc > 0 ? "OOC" : "Status"}
@@ -244,23 +271,34 @@ export default function TrendTab({ s }: { s: S }) {
 
                 {/* KPI 2: Warn */}
                 <div
-                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${s.tCountWarn > 0 ? specStyles.kpiMarginal : specStyles.kpiDefault
-                    }`}
-                  style={{
-                    "--kpi-bg":
-                      s.tCountWarn > 0 ? "rgba(217,119,6,.06)" : "transparent",
-                  } as React.CSSProperties}
+                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${
+                    s.tCountWarn > 0
+                      ? specStyles.kpiMarginal
+                      : specStyles.kpiDefault
+                  }`}
+                  style={
+                    {
+                      "--kpi-bg":
+                        s.tCountWarn > 0
+                          ? "rgba(217,119,6,.06)"
+                          : "transparent",
+                    } as React.CSSProperties
+                  }
                 >
                   <span className={specStyles.kpiLabel}>Warn</span>
                   <span
                     className={specStyles.kpiValue}
-                    style={{ color: s.tCountWarn > 0 ? "#d97706" : "var(--text-300)" }}
+                    style={{
+                      color: s.tCountWarn > 0 ? "#d97706" : "var(--text-300)",
+                    }}
                   >
                     {s.tRecords.length > 0 ? s.tCountWarn : "---"}
                   </span>
                   <span
                     className={specStyles.kpiSub}
-                    style={{ color: s.tCountWarn > 0 ? "#d97706" : "var(--text-300)" }}
+                    style={{
+                      color: s.tCountWarn > 0 ? "#d97706" : "var(--text-300)",
+                    }}
                   >
                     {s.tRecords.length === 0
                       ? "No data"
@@ -303,18 +341,57 @@ export default function TrendTab({ s }: { s: S }) {
                         letterSpacing: ".08em",
                         textTransform: "uppercase" as const,
                         cursor: s.exporting ? "wait" : "pointer",
-                        background: s.exporting ? "var(--accent-50)" : "var(--surface-0)",
-                        color: s.exporting ? "var(--accent-700)" : "var(--text-500)",
+                        background: s.exporting
+                          ? "var(--accent-50)"
+                          : "var(--surface-0)",
+                        color: s.exporting
+                          ? "var(--accent-700)"
+                          : "var(--text-500)",
                         opacity: s.tRecords.length === 0 ? 0.38 : 1,
                       }}
                     >
-                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden>
-                        <rect x="1" y="1" width="14" height="14" rx="2" fill="currentColor" fillOpacity=".12" />
-                        <rect x="1" y="1" width="14" height="14" rx="2" stroke="currentColor" strokeWidth="1.2" />
-                        <path d="M4 5h8M4 8h8M4 11h8" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeOpacity=".7" />
-                        <path d="M7 1v14" stroke="currentColor" strokeWidth="1.1" strokeOpacity=".4" />
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        aria-hidden
+                      >
+                        <rect
+                          x="1"
+                          y="1"
+                          width="14"
+                          height="14"
+                          rx="2"
+                          fill="currentColor"
+                          fillOpacity=".12"
+                        />
+                        <rect
+                          x="1"
+                          y="1"
+                          width="14"
+                          height="14"
+                          rx="2"
+                          stroke="currentColor"
+                          strokeWidth="1.2"
+                        />
+                        <path
+                          d="M4 5h8M4 8h8M4 11h8"
+                          stroke="currentColor"
+                          strokeWidth="1.1"
+                          strokeLinecap="round"
+                          strokeOpacity=".7"
+                        />
+                        <path
+                          d="M7 1v14"
+                          stroke="currentColor"
+                          strokeWidth="1.1"
+                          strokeOpacity=".4"
+                        />
                       </svg>
-                      <span>{s.exporting ? "Exporting..." : "Export to Excel"}</span>
+                      <span>
+                        {s.exporting ? "Exporting..." : "Export to Excel"}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -337,21 +414,21 @@ export default function TrendTab({ s }: { s: S }) {
                         },
                         ...(s.trendSpec.ucl != null
                           ? [
-                            {
-                              color: s.colors.warning,
-                              label: `UCL ${s.trendSpec.ucl}/LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`,
-                              dash: true,
-                            },
-                          ]
+                              {
+                                color: s.colors.warning,
+                                label: `UCL ${s.trendSpec.ucl}/LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`,
+                                dash: true,
+                              },
+                            ]
                           : []),
                         ...(s.trendSpec.cl != null
                           ? [
-                            {
-                              color: s.colors.cl,
-                              label: `CL ${s.trendSpec.cl} ${s.trendSpec.unit}`,
-                              dash: false,
-                            },
-                          ]
+                              {
+                                color: s.colors.cl,
+                                label: `CL ${s.trendSpec.cl} ${s.trendSpec.unit}`,
+                                dash: false,
+                              },
+                            ]
                           : []),
                       ].map((item, i) => (
                         <div
@@ -424,7 +501,11 @@ function _TrendChart({ s }: { s: S }) {
         >
           <defs>
             <linearGradient id="tGradRefrig" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={s.colors.accent} stopOpacity={0.12} />
+              <stop
+                offset="0%"
+                stopColor={s.colors.accent}
+                stopOpacity={0.12}
+              />
               <stop offset="100%" stopColor={s.colors.accent} stopOpacity={0} />
             </linearGradient>
           </defs>
@@ -526,9 +607,7 @@ function _TrendChart({ s }: { s: S }) {
                 cy={p.cy}
                 status={p.payload?.status ?? "ok"}
                 isAdmin={s.isAdmin && !s.isReal}
-                onClick={() =>
-                  p.payload && s.handleDotClick(p.payload.id)
-                }
+                onClick={() => p.payload && s.handleDotClick(p.payload.id)}
               />
             )}
             activeDot={false}
@@ -543,7 +622,11 @@ function _TrendChart({ s }: { s: S }) {
 /* ── Trend Table (=showTTable true) ─────────────────────────────────── */
 function _TrendTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
-    date: 220, shift: 100, temp: 180, status: 160, actions: 250
+    date: 220,
+    shift: 100,
+    temp: 180,
+    status: 160,
+    actions: 250,
   });
 
   return (
@@ -563,20 +646,35 @@ function _TrendTable({ s }: { s: S }) {
           </span>
           <span className={tableStyles.summarySep} />
           {s.tCountOk > 0 && (
-            <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}>
-              <span className={tableStyles.summaryDot} style={{ background: "#059669" }} />
+            <span
+              className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}
+            >
+              <span
+                className={tableStyles.summaryDot}
+                style={{ background: "#059669" }}
+              />
               {s.tCountOk} OK
             </span>
           )}
           {s.tCountWarn > 0 && (
-            <span className={`${tableStyles.summaryItem} ${tableStyles.summaryWarn}`}>
-              <span className={tableStyles.summaryDot} style={{ background: "#d97706" }} />
+            <span
+              className={`${tableStyles.summaryItem} ${tableStyles.summaryWarn}`}
+            >
+              <span
+                className={tableStyles.summaryDot}
+                style={{ background: "#d97706" }}
+              />
               {s.tCountWarn} Warn
             </span>
           )}
           {s.tCountOoc > 0 && (
-            <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}>
-              <span className={tableStyles.summaryDot} style={{ background: "#dc2626" }} />
+            <span
+              className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}
+            >
+              <span
+                className={tableStyles.summaryDot}
+                style={{ background: "#dc2626" }}
+              />
               {s.tCountOoc} OOC
             </span>
           )}
@@ -587,15 +685,15 @@ function _TrendTable({ s }: { s: S }) {
               {s.tRecords.length} rows
             </span>
             <button
-              className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`}
+              className={`${tableStyles.insertBtn} ${s.showDailyInsert ? tableStyles.insertBtnActive : ""}`}
               onClick={() => {
-                s.setShowInsert((p) => !p);
-                s.setInsertError(null);
+                s.setShowDailyInsert((p) => !p);
+                s.setDailyInsertError(null);
               }}
               type="button"
             >
               <Plus size={11} />
-              {s.showInsert ? "Cancel" : "Insert Row"}
+              {s.showDailyInsert ? "Cancel" : "Insert Row"}
             </button>
           </div>
         )}
@@ -603,7 +701,11 @@ function _TrendTable({ s }: { s: S }) {
       <div className={tableStyles.scroll}>
         <table
           className={tableStyles.table}
-          style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}
+          style={{
+            tableLayout: "fixed",
+            width: "max-content",
+            minWidth: "100%",
+          }}
         >
           <colgroup>
             <col style={{ width: widths.date }} />
@@ -616,24 +718,44 @@ function _TrendTable({ s }: { s: S }) {
             <tr>
               <th className={tableStyles.th}>
                 Date / Time
-                <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                <ResizeHandle
+                  colKey="date"
+                  onResizeStart={onResizeStart}
+                  className={tableStyles.resizeHandle}
+                />
               </th>
               <th className={tableStyles.th}>
                 Shift
-                <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                <ResizeHandle
+                  colKey="shift"
+                  onResizeStart={onResizeStart}
+                  className={tableStyles.resizeHandle}
+                />
               </th>
               <th className={`${tableStyles.th} ${tableStyles.thNum}`}>
                 Temp ({s.trendSpec.unit})
-                <ResizeHandle colKey="temp" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                <ResizeHandle
+                  colKey="temp"
+                  onResizeStart={onResizeStart}
+                  className={tableStyles.resizeHandle}
+                />
               </th>
               <th className={tableStyles.th}>
                 Status
-                <ResizeHandle colKey="status" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                <ResizeHandle
+                  colKey="status"
+                  onResizeStart={onResizeStart}
+                  className={tableStyles.resizeHandle}
+                />
               </th>
               {s.isAdmin && (
                 <th className={tableStyles.th}>
                   Actions
-                  <ResizeHandle colKey="actions" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                  <ResizeHandle
+                    colKey="actions"
+                    onResizeStart={onResizeStart}
+                    className={tableStyles.resizeHandle}
+                  />
                 </th>
               )}
             </tr>
@@ -651,29 +773,49 @@ function _TrendTable({ s }: { s: S }) {
                     i % 2 === 1 ? tableStyles.rowEven : "",
                     st === "ooc" ? tableStyles.rowOoc : "",
                     st === "warn" ? tableStyles.rowWarn : "",
-                  ].filter(Boolean).join(" ")}
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                   onClick={() => s.setConfirmDelId(null)}
-                  onDoubleClick={() => s.isAdmin && !s.isReal && s.setEditRecord(rec)}
+                  onDoubleClick={() =>
+                    s.isAdmin && !s.isReal && s.setEditRecord(rec)
+                  }
                 >
-                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(rec.date)} {fmtTime(rec.time)}</td>
+                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>
+                    {fmtDate(rec.date)} {fmtTime(rec.time)}
+                  </td>
                   <td className={tableStyles.td}>
                     <span className={tableStyles.shiftBadge}>
                       {rec.shift || "—"}
                     </span>
                   </td>
-                  <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>
+                  <td
+                    className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}
+                  >
                     {rec.temp.toFixed(2)}
                   </td>
                   <td className={tableStyles.td}>
-                    <span className={`${tableStyles.statusBadge} ${st === "ok" ? tableStyles.status_ok : st === "warn" ? tableStyles.status_warn : tableStyles.status_ooc}`}>
-                      <span className={tableStyles.statusDot} style={{ background: STATUS_COLOR[st] }} />
+                    <span
+                      className={`${tableStyles.statusBadge} ${st === "ok" ? tableStyles.status_ok : st === "warn" ? tableStyles.status_warn : tableStyles.status_ooc}`}
+                    >
+                      <span
+                        className={tableStyles.statusDot}
+                        style={{ background: STATUS_COLOR[st] }}
+                      />
                       {st === "ok" ? "OK" : st === "warn" ? "Warn" : "OOC"}
                     </span>
                   </td>
                   {s.isAdmin && (
-                    <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
+                    <td
+                      className={`${tableStyles.td} ${tableStyles.tdActions}`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <span className={tableStyles.tdActionsInner}>
-                        <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">
+                        <button
+                          className={tableStyles.editBtn}
+                          onClick={() => s.setEditRecord(rec)}
+                          type="button"
+                        >
                           Edit
                         </button>
                         <button
@@ -682,10 +824,18 @@ function _TrendTable({ s }: { s: S }) {
                           disabled={isDeleting}
                           type="button"
                         >
-                          {isDeleting ? "..." : isConfirm ? "Confirm" : "Delete"}
+                          {isDeleting
+                            ? "..."
+                            : isConfirm
+                              ? "Confirm"
+                              : "Delete"}
                         </button>
                         {isConfirm && (
-                          <button className={tableStyles.cancelBtn} onClick={() => s.setConfirmDelId(null)} type="button">
+                          <button
+                            className={tableStyles.cancelBtn}
+                            onClick={() => s.setConfirmDelId(null)}
+                            type="button"
+                          >
                             Cancel
                           </button>
                         )}
@@ -703,50 +853,104 @@ function _TrendTable({ s }: { s: S }) {
           <div className={tableStyles.insertPanelHeader}>
             <span className={tableStyles.insertPanelTitle}>+ New Record</span>
             {s.insertError && (
-              <span className={tableStyles.insertPanelError}>{s.insertError}</span>
+              <span className={tableStyles.insertPanelError}>
+                {s.insertError}
+              </span>
             )}
           </div>
           <div className={tableStyles.insertPanelFields}>
-            <div className={tableStyles.insertField} style={{ width: 148, flex: "none" }}>
+            <div
+              className={tableStyles.insertField}
+              style={{ width: 148, flex: "none" }}
+            >
               <label className={tableStyles.insertLabel}>Date</label>
-              <DateInput value={s.draft.date} onChange={(v) => s.setDraft((p) => ({ ...p, date: v }))} />
+              <DateInput
+                value={s.draft.date}
+                onChange={(v) => s.setDraft((p) => ({ ...p, date: v }))}
+              />
             </div>
-            <div className={tableStyles.insertField} style={{ width: 112, flex: "none" }}>
+            <div
+              className={tableStyles.insertField}
+              style={{ width: 112, flex: "none" }}
+            >
               <label className={tableStyles.insertLabel}>Time</label>
-              <TimeInput value={s.draft.time} onChange={(v) => s.setDraft((p) => ({ ...p, time: v }))} />
+              <TimeInput
+                value={s.draft.time}
+                onChange={(v) => s.setDraft((p) => ({ ...p, time: v }))}
+              />
             </div>
-            <div className={tableStyles.insertField} style={{ width: 56, flex: "none" }}>
+            <div
+              className={tableStyles.insertField}
+              style={{ width: 56, flex: "none" }}
+            >
               <label className={tableStyles.insertLabel}>Shift</label>
-              <div className={tableStyles.insertShiftDerived} title="Auto-derived from time" style={{ color: s.derivedShift != null && s.derivedShift !== "—" ? (s.derivedShift === "A" ? SHIFT_COLOR.A : s.derivedShift === "B" ? SHIFT_COLOR.B : SHIFT_COLOR.C) : "var(--text-300)" }}>
+              <div
+                className={tableStyles.insertShiftDerived}
+                title="Auto-derived from time"
+                style={{
+                  color:
+                    s.derivedShift != null && s.derivedShift !== "—"
+                      ? s.derivedShift === "A"
+                        ? SHIFT_COLOR.A
+                        : s.derivedShift === "B"
+                          ? SHIFT_COLOR.B
+                          : SHIFT_COLOR.C
+                      : "var(--text-300)",
+                }}
+              >
                 {s.derivedShift ?? "—"}
               </div>
             </div>
-            <div className={tableStyles.insertField} style={{ width: 120, flex: "none" }}>
-              <label className={tableStyles.insertLabel}>Temp ({s.trendSpec.unit})</label>
+            <div
+              className={tableStyles.insertField}
+              style={{ width: 120, flex: "none" }}
+            >
+              <label className={tableStyles.insertLabel}>
+                Temp ({s.trendSpec.unit})
+              </label>
               <input
                 type="number"
                 step="0.01"
                 placeholder="0.00"
                 className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`}
                 value={s.draft.temp}
-                onChange={(e) => s.setDraft((p) => ({ ...p, temp: e.target.value }))}
+                onChange={(e) =>
+                  s.setDraft((p) => ({ ...p, temp: e.target.value }))
+                }
               />
             </div>
-            <div className={tableStyles.insertField} style={{ width: 90, flex: "none" }}>
+            <div
+              className={tableStyles.insertField}
+              style={{ width: 90, flex: "none" }}
+            >
               <label className={tableStyles.insertLabel}>Status</label>
               <div
                 className={tableStyles.insertPreview}
-                style={{ color: s.draftStatus ? STATUS_COLOR[s.draftStatus] : "var(--text-300)" }}
+                style={{
+                  color: s.draftStatus
+                    ? STATUS_COLOR[s.draftStatus]
+                    : "var(--text-300)",
+                }}
               >
                 {s.draftStatus ? s.draftStatus.toUpperCase() : "—"}
               </div>
             </div>
-            <div className={tableStyles.insertField} style={{ flex: "1 1 auto", minWidth: 120, justifyContent: "flex-end" }}>
+            <div
+              className={tableStyles.insertField}
+              style={{
+                flex: "1 1 auto",
+                minWidth: 120,
+                justifyContent: "flex-end",
+              }}
+            >
               <label className={tableStyles.insertLabel}>&nbsp;</label>
               <div style={{ display: "flex", gap: 6 }}>
                 <button
                   className={tableStyles.clearInsertBtn}
-                  onClick={() => { s.setDraft(EMPTY_DRAFT); s.setInsertError(null); }}
+                  onClick={() => {
+                    s.setDraft(EMPTY_DRAFT);
+                    s.setInsertError(null);
+                  }}
                   disabled={s.inserting}
                   type="button"
                 >
