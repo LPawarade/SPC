@@ -18,6 +18,7 @@ import specStyles from "@/app/components/styles/spec.module.css";
 import chartStyles from "../styles/chart.module.css";
 import tableStyles from "../styles/table.module.css";
 import layoutStyles from "../styles/layout.module.css";
+import { useColResize, ResizeHandle } from "../TableResize";
 import type { DailyDotPayload } from "./types";
 import { DailyTooltip } from "./tooltips";
 import type { useRefrigeratorPage } from "./useRefrigeratorPage";
@@ -489,6 +490,10 @@ function _DailyChart({ s }: { s: S }) {
 
 /* ── Daily Table ─────────────────────────────────────────────────────── */
 function _DailyTable({ s }: { s: S }) {
+  const { widths, onResizeStart } = useColResize({
+    date: 110, time: 80, shift: 80, temp: 120, judge: 90, mc: 110, actions: 190
+  });
+
   const shiftColor: Record<string, string> = {
     A: "#2563eb",
     B: "#ea580c",
@@ -545,20 +550,48 @@ function _DailyTable({ s }: { s: S }) {
       <div className={tableStyles.scroll}>
         <table
           className={tableStyles.table}
-          style={{ tableLayout: "fixed", width: "100%" }}
+          style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}
         >
+          <colgroup>
+            <col style={{ width: widths.date }} />
+            <col style={{ width: widths.time }} />
+            <col style={{ width: widths.shift }} />
+            <col style={{ width: widths.temp }} />
+            <col style={{ width: widths.judge }} />
+            <col style={{ width: widths.mc }} />
+            {s.isAdmin && <col style={{ width: widths.actions }} />}
+          </colgroup>
           <thead>
             <tr>
-              <th className={tableStyles.th} style={{ width: 110 }}>Date</th>
-              <th className={tableStyles.th} style={{ width: 80 }}>Time</th>
-              <th className={tableStyles.th} style={{ width: 80 }}>Shift</th>
-              <th className={`${tableStyles.th} ${tableStyles.thNum}`} style={{ width: 120 }}>
-                Temp (°C)
+              <th className={tableStyles.th}>
+                Date
+                <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
-              <th className={tableStyles.th} style={{ width: 90 }}>Judge</th>
-              <th className={tableStyles.th} style={{ width: 110 }}>MC No</th>
+              <th className={tableStyles.th}>
+                Time
+                <ResizeHandle colKey="time" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={tableStyles.th}>
+                Shift
+                <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={`${tableStyles.th} ${tableStyles.thNum}`}>
+                Temp (°C)
+                <ResizeHandle colKey="temp" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={tableStyles.th}>
+                Judge
+                <ResizeHandle colKey="judge" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={tableStyles.th}>
+                MC No
+                <ResizeHandle colKey="mc" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
               {s.isAdmin && (
-                <th className={tableStyles.th} style={{ width: 190 }}>Actions</th>
+                <th className={tableStyles.th}>
+                  Actions
+                  <ResizeHandle colKey="actions" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                </th>
               )}
             </tr>
           </thead>

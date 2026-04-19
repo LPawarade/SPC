@@ -18,6 +18,7 @@ import specStyles from "@/app/components/styles/spec.module.css";
 import chartStyles from "../styles/chart.module.css";
 import tableStyles from "../styles/table.module.css";
 import layoutStyles from "../styles/layout.module.css";
+import { useColResize, ResizeHandle } from "../TableResize";
 import { STATUS_COLOR, EMPTY_DRAFT, type TrendChartPoint } from "./types";
 import { TrendTooltip } from "./tooltips";
 import type { useRefrigeratorPage } from "./useRefrigeratorPage";
@@ -519,6 +520,10 @@ function _TrendChart({ s }: { s: S }) {
 
 /* ── Trend Table (=showTTable true) ─────────────────────────────────── */
 function _TrendTable({ s }: { s: S }) {
+  const { widths, onResizeStart } = useColResize({
+    date: 120, time: 100, temp: 110, status: 110, actions: 190
+  });
+
   return (
     <div className={tableStyles.wrap}>
       <div className={tableStyles.summary}>
@@ -579,21 +584,36 @@ function _TrendTable({ s }: { s: S }) {
           style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}
         >
           <colgroup>
-            <col style={{ width: 120 }} />
-            <col style={{ width: 100 }} />
-            <col style={{ width: 110 }} />
-            <col style={{ width: 110 }} />
-            {s.isAdmin && <col style={{ width: 190 }} />}
+            <col style={{ width: widths.date }} />
+            <col style={{ width: widths.time }} />
+            <col style={{ width: widths.temp }} />
+            <col style={{ width: widths.status }} />
+            {s.isAdmin && <col style={{ width: widths.actions }} />}
           </colgroup>
           <thead>
             <tr>
-              <th className={tableStyles.th}>Date</th>
-              <th className={tableStyles.th}>Time</th>
+              <th className={tableStyles.th}>
+                Date
+                <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={tableStyles.th}>
+                Time
+                <ResizeHandle colKey="time" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
               <th className={`${tableStyles.th} ${tableStyles.thNum}`}>
                 Temp ({s.trendSpec.unit})
+                <ResizeHandle colKey="temp" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
-              <th className={tableStyles.th}>Status</th>
-              {s.isAdmin && <th className={tableStyles.th}>Actions</th>}
+              <th className={tableStyles.th}>
+                Status
+                <ResizeHandle colKey="status" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              {s.isAdmin && (
+                <th className={tableStyles.th}>
+                  Actions
+                  <ResizeHandle colKey="actions" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>

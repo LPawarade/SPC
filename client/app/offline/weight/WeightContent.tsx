@@ -17,6 +17,7 @@ import specStyles from "@/app/components/styles/spec.module.css";
 import chartStyles from "../styles/chart.module.css";
 import tableStyles from "../styles/table.module.css";
 import layoutStyles from "../styles/layout.module.css";
+import { useColResize, ResizeHandle } from "../TableResize";
 import { STATUS_COLOR, SHIFT_COLOR, getIStatus, type IChartPoint } from "./types";
 import { ITooltip, MRTooltip } from "./tooltips";
 import type { useWeightPage } from "./useWeightPage";
@@ -538,6 +539,12 @@ function _MRChart({ s }: { s: S }) {
 }
 
 function _TrendTable({ s }: { s: S }) {
+  const { widths, onResizeStart } = useColResize({
+    date: 140, shift: 60, lot: 110, 
+    head: 60, x1: 65, x2: 65, x3: 65, x4: 65, x5: 65,
+    value: 90, judge: 100, actions: 190
+  });
+
   return (
     <div className={tableStyles.wrap}>
       <div className={tableStyles.summary}>
@@ -560,21 +567,63 @@ function _TrendTable({ s }: { s: S }) {
       <div className={tableStyles.scroll}>
         <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "max-content", minWidth: "100%" }}>
           <colgroup>
-            <col style={{ width: 150 }} />
-            <col style={{ width: 52 }} />
-            <col style={{ width: 130 }} />
-            <col style={{ width: 100 }} />
-            <col style={{ width: 100 }} />
-            {s.isAdmin && <col style={{ width: 190 }} />}
+            <col style={{ width: widths.date }} />
+            <col style={{ width: widths.shift }} />
+            <col style={{ width: widths.lot }} />
+            {s.isOil && s.isX2867 && <col style={{ width: widths.head }} />}
+            {s.isOil && <col style={{ width: widths.x1 }} />}
+            {s.isOil && <col style={{ width: widths.x2 }} />}
+            {s.isOil && <col style={{ width: widths.x3 }} />}
+            {s.isOil && !s.isX2867 && (
+              <>
+                <col style={{ width: widths.x4 }} />
+                <col style={{ width: widths.x5 }} />
+              </>
+            )}
+            <col style={{ width: widths.value }} />
+            <col style={{ width: widths.judge }} />
+            {s.isAdmin && <col style={{ width: widths.actions }} />}
           </colgroup>
           <thead>
             <tr>
-              <th className={tableStyles.th}>DateTime</th>
-              <th className={tableStyles.th}>Shift</th>
-              <th className={tableStyles.th}>Lot</th>
-              <th className={`${tableStyles.th} ${tableStyles.thNum}`}>Value ({s.spec.unit})</th>
-              <th className={tableStyles.th}>Judge</th>
-              {s.isAdmin && <th className={tableStyles.th}>Actions</th>}
+              <th className={tableStyles.th}>
+                DateTime
+                <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={tableStyles.th}>
+                Shift
+                <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={tableStyles.th}>
+                Lot
+                <ResizeHandle colKey="lot" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              {s.isOil && s.isX2867 && (
+                <th className={tableStyles.th}>
+                  Head
+                  <ResizeHandle colKey="head" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                </th>
+              )}
+              {s.isOil && [1, 2, 3, ...(s.isX2867 ? [] : [4, 5])].map(n => (
+                <th key={n} className={`${tableStyles.th} ${tableStyles.thNum}`}>
+                  X{n}
+                  <ResizeHandle colKey={`x${n}`} onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                </th>
+              ))}
+              <th className={`${tableStyles.th} ${tableStyles.thNum}`}>
+                Avg ({s.spec.unit})
+                <ResizeHandle colKey="value" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              <th className={tableStyles.th}>
+                Judge
+                <ResizeHandle colKey="judge" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+              </th>
+              {s.isAdmin && (
+                <th className={tableStyles.th}>
+                  Actions
+                  <ResizeHandle colKey="actions" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -593,12 +642,25 @@ function _TrendTable({ s }: { s: S }) {
                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>
                     {fmtDate(rec.date)} {fmtTime(rec.time)}
                   </td>
-                  <td className={tableStyles.td} style={{ textAlign: "center", fontWeight: 700, color: SHIFT_COLOR[rec.shift] }}>
+                  <td className={tableStyles.td} style={{ fontWeight: 700, color: SHIFT_COLOR[rec.shift] }}>
                     {rec.shift}
                   </td>
                   <td className={`${tableStyles.td} ${tableStyles.tdUpper} ${tableStyles.tdMono}`} style={{ fontSize: "0.8rem" }}>
                     {rec.lot}
                   </td>
+                  {s.isOil && s.isX2867 && (
+                    <td className={`${tableStyles.td} ${tableStyles.tdMono}`} style={{ fontWeight: 600 }}>
+                      {rec.head ?? "—"}
+                    </td>
+                  )}
+                  {s.isOil && [1, 2, 3, ...(s.isX2867 ? [] : [4, 5])].map(n => {
+                    const xVal = rec[`x${n}` as keyof typeof rec] as number | null | undefined;
+                    return (
+                      <td key={n} className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono}`}>
+                        {xVal == null ? '---' : Number(xVal).toFixed(3)}
+                      </td>
+                    );
+                  })}
                   <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>
                     {rec.value.toFixed(3)}
                   </td>
