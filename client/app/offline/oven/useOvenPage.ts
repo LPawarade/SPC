@@ -399,6 +399,7 @@ export function useOvenPage() {
   }, []);
 
   const handleDeleteRow = useCallback(async (id: number) => {
+    if (isReal) return
     if (confirmDelId !== id) { setConfirmDelId(id); return; }
     setDeletingId(id); setConfirmDelId(null);
     try {
@@ -407,9 +408,11 @@ export function useOvenPage() {
     }
     catch (e) { console.error("Delete failed:", e); }
     finally { setDeletingId(null); }
-  }, [confirmDelId]);
+  }, [confirmDelId, isReal]);
+  
 
   const handleDailyDeleteRow = useCallback(async (id: number) => {
+    if (isReal) return
     if (confirmDelDailyId !== id) { setConfirmDelDailyId(id); return; }
     setDeletingId(id); setConfirmDelDailyId(null);
     try {
@@ -418,10 +421,10 @@ export function useOvenPage() {
     }
     catch (e) { console.error("Delete failed:", e); }
     finally { setDeletingId(null); }
-  }, [confirmDelDailyId]);
+  }, [confirmDelDailyId, isReal]);
 
   const handleInsert = useCallback(async () => {
-    if (!draftValid) return;
+    if (!draftValid || isReal) return
     setInserting(true); setInsertError(null);
     try {
       const found = findSpec(tMachineNo);
@@ -434,13 +437,13 @@ export function useOvenPage() {
   }, [draftValid, draft, draftTempParsed, derivedShiftVal, findSpec, tMachineNo, handleTrendApply]);
 
   const handleDotClick = useCallback((id: number) => {
-    if (!isAdmin || isReal) return;
+    if (!isAdmin || isReal) return
     const rec = tRecords.find((r) => r.id === id);
     if (rec) setEditRecord(rec);
   }, [isAdmin, isReal, tRecords]);
 
   const handleDailyInsert = useCallback(async () => {
-    if (!dailyDraftValid) return;
+    if (!dailyDraftValid || isReal) return
     setDailyInserting(true); setDailyInsertError(null);
     try {
       const found = findSpec(dMachineNo);

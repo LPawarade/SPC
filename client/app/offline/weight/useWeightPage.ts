@@ -294,6 +294,7 @@ export function useWeightPage() {
   }, []);
 
   const handleDeleteRow = useCallback(async (id: number) => {
+    if (isReal) return
     if (confirmDelId !== id) { setConfirmDelId(id); return; }
     setDeletingId(id); setConfirmDelId(null);
     try {
@@ -301,10 +302,11 @@ export function useWeightPage() {
       setRecords((prev) => recalcMR(prev.filter((r) => r.id !== id)));
     } catch (e) { console.error("Delete failed:", e); }
     finally { setDeletingId(null); }
-  }, [confirmDelId]);
+  }, [confirmDelId, isReal]);
+  
 
   const handleInsert = useCallback(async () => {
-    if (!draftValid) return;
+    if (!draftValid || isRealRef.current) return  
     setInserting(true); setInsertError(null);
     try {
       const found = findSpec(machineNo);
@@ -319,7 +321,7 @@ export function useWeightPage() {
   }, [draftValid, draft, draftValueParsed, isOil, is3Points, derivedShift, findSpec, machineNo, handleApply]);
 
   const handleDotClick = useCallback((id: number) => {
-    if (!isAdmin || isReal) return;
+    if (!isAdmin || isReal) return
     const rec = records.find((r) => r.id === id);
     if (rec) setEditRecord(rec);
   }, [isAdmin, isReal, records]);

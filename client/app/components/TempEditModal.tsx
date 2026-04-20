@@ -15,7 +15,7 @@ import { preventPageUpDown, preventScrollChange } from '../utils/inputHelpers'
 export interface TempEditModalProps {
   record: TempRecord
   spec: TempSpec
-  process: OfflineProcess   // ← เพิ่ม
+  process: OfflineProcess
   onClose: () => void
   onSaved: (updated: TempRecord) => void
   onDelete: (id: number) => void
@@ -39,7 +39,9 @@ export default function TempEditModal({
   const parsed = parseFloat(tempVal)
   const isValid = !isNaN(parsed)
   const status = isValid ? getTempStatus(parsed, spec) : null
-  const outSpec = isValid && (parsed > spec.max || parsed < spec.min)
+
+  // FIX: ใช้ >= และ <= เพื่อให้ boundary (เท่ากับ USL/LSL) นับเป็น ooc เหมือน getTempStatus
+  const outSpec = isValid && (parsed >= spec.max || parsed <= spec.min)
   const invalid = !isNaN(Number(tempVal)) ? false : tempVal !== '' && tempVal !== '-'
 
   useEffect(() => {
@@ -61,7 +63,8 @@ export default function TempEditModal({
         process: offlineProcess,
         avg: parsed,
       })
-      onSaved({ ...record, temp: parsed, judgement: parsed >= spec.min && parsed <= spec.max ? 'OK' : 'NG' })
+      // FIX: ใช้ > และ < เพื่อให้ judgement ตรงกับ boundary condition เดียวกับ outSpec
+      onSaved({ ...record, temp: parsed, judgement: parsed > spec.min && parsed < spec.max ? 'OK' : 'NG' })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
     } finally { setSaving(false) }
@@ -78,6 +81,7 @@ export default function TempEditModal({
       setDeleting(false)
     }
   }
+
   return (
     <div className={styles.modalBackdrop} onClick={onClose}>
       <div
@@ -160,16 +164,11 @@ export default function TempEditModal({
             />
             {outSpec && !invalid && (
               <span className={styles.valWarnText}>
-                {parsed > spec.max
+                {parsed >= spec.max
                   ? `▲ +${(parsed - spec.max).toFixed(2)}`
                   : `▼ -${Math.abs(parsed - spec.min).toFixed(2)}`}
               </span>
             )}
-            {/* {outSpec && !invalid && (
-              <span className={styles.valWarnText}>
-                {parsed > spec.max ? `Above USL (${spec.max})` : `Below LSL (${spec.min})`}
-              </span>
-            )} */}
             {invalid && <span className={styles.valErrorText}>Invalid number</span>}
           </div>
 
@@ -193,6 +192,7 @@ export default function TempEditModal({
               style={{ '--stat-color': isValid ? '#185FA5' : 'var(--border-default)' } as React.CSSProperties}
             >
               <span className={styles.previewLabel}>Judgement</span>
+              {/* FIX: ใช้ outSpec เป็น source of truth เดียว แทนการคำนวณซ้ำ */}
               <span className={styles.previewValue} style={{ color: isValid ? (outSpec ? '#dc2626' : '#059669') : 'var(--text-300)' }}>
                 {isValid ? (outSpec ? 'NG' : 'OK') : '—'}
               </span>
@@ -207,13 +207,6 @@ export default function TempEditModal({
 
         {/* Footer */}
         <div className={styles.modalFooter}>
-          {/* <button
-            className={`${topbarStyles.btnDanger} ${confirmDel ? topbarStyles.btnDangerConfirm : ''}`}
-            onClick={handleDelete}
-            disabled={saving || deleting}
-          >
-            {deleting ? 'Deleting...' : confirmDel ? 'Confirm Delete' : 'Delete'}
-          </button> */}
           {confirmDel && (
             <button
               className={topbarStyles.btnSecondary}

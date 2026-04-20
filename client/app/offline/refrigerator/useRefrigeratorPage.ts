@@ -448,48 +448,31 @@ const handleDailyApply = useCallback(async () => {
     setEditRecord(null);
   }, []);
 
-  const handleDeleteRow = useCallback(
-    async (id: number) => {
-      if (confirmDelId !== id) {
-        setConfirmDelId(id);
-        return;
-      }
-      setDeletingId(id);
-      setConfirmDelId(null);
-      try {
-        await deleteOfflineRow(id);
-        setTRecords((prev) => prev.filter((r) => r.id !== id));
-      } catch (e) {
-        console.error("Delete failed:", e);
-      } finally {
-        setDeletingId(null);
-      }
-    },
-    [confirmDelId],
-  );
+  const handleDeleteRow = useCallback(async (id: number) => {
+    if (isReal) return
+    if (confirmDelId !== id) { setConfirmDelId(id); return; }
+    setDeletingId(id); setConfirmDelId(null);
+    try {
+      await deleteOfflineRow(id);
+      setTRecords((prev) => prev.filter((r) => r.id !== id));
+    } catch (e) { console.error("Delete failed:", e); }
+    finally { setDeletingId(null); }
+  }, [confirmDelId, isReal]);
+  
+  const handleDailyDeleteRow = useCallback(async (id: number) => {
+    if (isReal) return
+    if (confirmDelDailyId !== id) { setConfirmDelDailyId(id); return; }
+    setDeletingId(id); setConfirmDelDailyId(null);
+    try {
+      await deleteOfflineRow(id);
+      setDRecords((prev) => prev.filter((r) => r.id !== id));
+    } catch (e) { console.error("Delete failed:", e); }
+    finally { setDeletingId(null); }
+  }, [confirmDelDailyId, isReal]);
 
-  const handleDailyDeleteRow = useCallback(
-    async (id: number) => {
-      if (confirmDelDailyId !== id) {
-        setConfirmDelDailyId(id);
-        return;
-      }
-      setDeletingId(id);
-      setConfirmDelDailyId(null);
-      try {
-        await deleteOfflineRow(id);
-        setDRecords((prev) => prev.filter((r) => r.id !== id));
-      } catch (e) {
-        console.error("Delete failed:", e);
-      } finally {
-        setDeletingId(null);
-      }
-    },
-    [confirmDelDailyId],
-  );
-
+  
   const handleInsert = useCallback(async () => {
-    if (!draftValid) return;
+    if (!draftValid || isReal) return 
     setInserting(true);
     setInsertError(null);
     try {
@@ -523,17 +506,15 @@ const handleDailyApply = useCallback(async () => {
     handleTrendApply,
   ]);
 
-  const handleDotClick = useCallback(
-    (id: number) => {
-      if (!isAdmin || isReal) return;
-      const rec = tRecords.find((r) => r.id === id);
-      if (rec) setEditRecord(rec);
-    },
-    [isAdmin, isReal, tRecords],
-  );
+  const handleDotClick = useCallback((id: number) => {
+    if (!isAdmin || isReal) return
+    const rec = tRecords.find((r) => r.id === id);
+    if (rec) setEditRecord(rec);
+  }, [isAdmin, isReal, tRecords]);
+  
 
   const handleDailyInsert = useCallback(async () => {
-    if (!dailyDraftValid) return;
+    if (!dailyDraftValid || isReal) return 
     setDailyInserting(true);
     setDailyInsertError(null);
     try {

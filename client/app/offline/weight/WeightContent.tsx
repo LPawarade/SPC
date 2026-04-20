@@ -585,10 +585,14 @@ function _TrendTable({ s }: { s: S }) {
           {s.countOk + s.countWarn > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: "#059669" }} />{s.countOk + s.countWarn} OK</span>}
           {s.countOoc > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: "#dc2626" }} />{s.countOoc} NG</span>}
         </div>
-        {s.isAdmin && (
+        {s.isAdmin && !s.isReal && (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span className={tableStyles.hintCount}>{s.records.length} rows</span>
-            <button className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`} onClick={() => { s.setShowInsert((p) => !p); s.setInsertError(null); }} type="button">
+            <button
+              className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`}
+              onClick={() => { s.setShowInsert((p) => !p); s.setInsertError(null); }}
+              type="button"
+            >
               <Plus size={11} />{s.showInsert ? "Cancel" : "Insert Row"}
             </button>
           </div>
@@ -612,7 +616,7 @@ function _TrendTable({ s }: { s: S }) {
             )}
             <col style={{ width: widths.value }} />
             <col style={{ width: widths.judge }} />
-            {s.isAdmin && <col style={{ width: widths.actions }} />}
+            {s.isAdmin && !s.isReal && <col style={{ width: widths.actions }} />}
           </colgroup>
           <thead>
             <tr>
@@ -648,7 +652,7 @@ function _TrendTable({ s }: { s: S }) {
                 Judge
                 <ResizeHandle colKey="judge" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
-              {s.isAdmin && (
+              {s.isAdmin && !s.isReal && (
                 <th className={tableStyles.th}>
                   Actions
                   <ResizeHandle colKey="actions" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
@@ -702,11 +706,16 @@ function _TrendTable({ s }: { s: S }) {
                       {rec.judgement}
                     </span>
                   </td>
-                  {s.isAdmin && (
+                  {s.isAdmin && !s.isReal && (
                     <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
                       <span className={tableStyles.tdActionsInner}>
                         <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>
-                        <button className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ""}`} onClick={() => s.handleDeleteRow(rec.id)} disabled={isDeleting} type="button">
+                        <button
+                          className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ""}`}
+                          onClick={() => s.handleDeleteRow(rec.id)}
+                          disabled={isDeleting}
+                          type="button"
+                        >
                           {isDeleting ? "..." : isConfirm ? "Confirm" : "Delete"}
                         </button>
                         {isConfirm && <button className={tableStyles.cancelBtn} onClick={() => s.setConfirmDelId(null)} type="button">Cancel</button>}
@@ -719,7 +728,7 @@ function _TrendTable({ s }: { s: S }) {
           </tbody>
         </table>
       </div>
-      {s.isAdmin && s.showInsert && (
+      {s.isAdmin && !s.isReal && s.showInsert && (
         <div className={tableStyles.insertPanel}>
           <div className={tableStyles.insertPanelHeader}>
             <span className={tableStyles.insertPanelTitle}>+ New Record</span>
@@ -775,8 +784,8 @@ function _TrendTable({ s }: { s: S }) {
             <div className={tableStyles.insertField} style={{ width: 80, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Judge</label>
               <div className={tableStyles.insertPreview} style={{ color: Number.isFinite(s.draftValueParsed) ? (getIStatus(s.draftValueParsed, s.spec) === "ooc" ? "#dc2626" : "#059669") : "var(--text-300)" }}>
-                {Number.isFinite(s.draftValueParsed) 
-                  ? (getIStatus(s.draftValueParsed, s.spec) === "ooc" ? "NG" : "OK") 
+                {Number.isFinite(s.draftValueParsed)
+                  ? (getIStatus(s.draftValueParsed, s.spec) === "ooc" ? "NG" : "OK")
                   : "---"
                 }
               </div>

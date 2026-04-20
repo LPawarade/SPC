@@ -191,7 +191,7 @@ export default function TrendTab({ s }: { s: S }) {
                       s.trendSpec,
                       s.tRecords.length > 0
                         ? s.tRecords.reduce((a, r) => a + r.temp, 0) /
-                            s.tRecords.length
+                        s.tRecords.length
                         : null,
                     )
                     .map((c) => (
@@ -230,11 +230,10 @@ export default function TrendTab({ s }: { s: S }) {
               <div className={specStyles.specCardSide}>
                 {/* KPI 1: OOC or Judge */}
                 <div
-                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${
-                    s.tCountOoc > 0
-                      ? specStyles.kpiNotCap
-                      : specStyles.kpiCapable
-                  }`}
+                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${s.tCountOoc > 0
+                    ? specStyles.kpiNotCap
+                    : specStyles.kpiCapable
+                    }`}
                   style={
                     {
                       "--kpi-bg":
@@ -389,21 +388,21 @@ export default function TrendTab({ s }: { s: S }) {
                         },
                         ...(s.trendSpec.ucl != null
                           ? [
-                              {
-                                color: s.colors.warning,
-                                label: `UCL ${s.trendSpec.ucl}/LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`,
-                                dash: true,
-                              },
-                            ]
+                            {
+                              color: s.colors.warning,
+                              label: `UCL ${s.trendSpec.ucl}/LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`,
+                              dash: true,
+                            },
+                          ]
                           : []),
                         ...(s.trendSpec.cl != null
                           ? [
-                              {
-                                color: s.colors.cl,
-                                label: `CL ${s.trendSpec.cl} ${s.trendSpec.unit}`,
-                                dash: false,
-                              },
-                            ]
+                            {
+                              color: s.colors.cl,
+                              label: `CL ${s.trendSpec.cl} ${s.trendSpec.unit}`,
+                              dash: false,
+                            },
+                          ]
                           : []),
                       ].map((item, i) => (
                         <div
@@ -643,22 +642,22 @@ function _TrendTable({ s }: { s: S }) {
             </span>
           )}
         </div>
-        {s.isAdmin && (
+        {s.isAdmin && !s.isReal && (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span className={tableStyles.hintCount}>
               {s.tRecords.length} rows
             </span>
-           <button
-  className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`}
-  onClick={() => {
-    s.setShowInsert((p) => !p);
-    s.setInsertError(null);
-  }}
-  type="button"
->
-  <Plus size={11} />
-  {s.showInsert ? "Cancel" : "Insert Row"}
-</button>
+            <button
+              className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`}
+              onClick={() => {
+                s.setShowInsert((p) => !p);
+                s.setInsertError(null);
+              }}
+              type="button"
+            >
+              <Plus size={11} />
+              {s.showInsert ? "Cancel" : "Insert Row"}
+            </button>
           </div>
         )}
       </div>
@@ -712,14 +711,10 @@ function _TrendTable({ s }: { s: S }) {
                   className={tableStyles.resizeHandle}
                 />
               </th>
-              {s.isAdmin && (
+              {s.isAdmin && !s.isReal && (
                 <th className={tableStyles.th}>
                   Actions
-                  <ResizeHandle
-                    colKey="actions"
-                    onResizeStart={onResizeStart}
-                    className={tableStyles.resizeHandle}
-                  />
+                  <ResizeHandle colKey="actions" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
                 </th>
               )}
             </tr>
@@ -740,9 +735,7 @@ function _TrendTable({ s }: { s: S }) {
                     .filter(Boolean)
                     .join(" ")}
                   onClick={() => s.setConfirmDelId(null)}
-                  onDoubleClick={() =>
-                    s.isAdmin && !s.isReal && s.setEditRecord(rec)
-                  }
+                  onDoubleClick={() => s.isAdmin && !s.isReal && s.setEditRecord(rec)}
                 >
                   <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>
                     {fmtDate(rec.date)} {fmtTime(rec.time)}
@@ -768,40 +761,19 @@ function _TrendTable({ s }: { s: S }) {
                       {st === "ooc" ? "NG" : "OK"}
                     </span>
                   </td>
-                  {s.isAdmin && (
-                    <td
-                      className={`${tableStyles.td} ${tableStyles.tdActions}`}
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                  {s.isAdmin && !s.isReal && (
+                    <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
                       <span className={tableStyles.tdActionsInner}>
-                        <button
-                          className={tableStyles.editBtn}
-                          onClick={() => s.setEditRecord(rec)}
-                          type="button"
-                        >
-                          Edit
-                        </button>
+                        <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>
                         <button
                           className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ""}`}
                           onClick={() => s.handleDeleteRow(rec.id)}
                           disabled={isDeleting}
                           type="button"
                         >
-                          {isDeleting
-                            ? "..."
-                            : isConfirm
-                              ? "Confirm"
-                              : "Delete"}
+                          {isDeleting ? "..." : isConfirm ? "Confirm" : "Delete"}
                         </button>
-                        {isConfirm && (
-                          <button
-                            className={tableStyles.cancelBtn}
-                            onClick={() => s.setConfirmDelId(null)}
-                            type="button"
-                          >
-                            Cancel
-                          </button>
-                        )}
+                        {isConfirm && <button className={tableStyles.cancelBtn} onClick={() => s.setConfirmDelId(null)} type="button">Cancel</button>}
                       </span>
                     </td>
                   )}
@@ -811,7 +783,7 @@ function _TrendTable({ s }: { s: S }) {
           </tbody>
         </table>
       </div>
-      {s.isAdmin && s.showInsert && (
+      {s.isAdmin && !s.isReal && s.showDailyInsert && (
         <div className={tableStyles.insertPanel}>
           <div className={tableStyles.insertPanelHeader}>
             <span className={tableStyles.insertPanelTitle}>+ New Record</span>

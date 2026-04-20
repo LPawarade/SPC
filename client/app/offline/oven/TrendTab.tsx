@@ -90,15 +90,15 @@ export default function TrendTab({ s }: { s: S }) {
           <div /> {/* placeholder */}
         </div>
         <div className={filterStyles.filterActions}>
-          <button className={topbarStyles.btnSecondary} onClick={() => { 
-            s.setTApplied(false); 
-            s.setTRecords([]); 
+          <button className={topbarStyles.btnSecondary} onClick={() => {
+            s.setTApplied(false);
+            s.setTRecords([]);
             s.setSelectedTypeId(null);
             s.setSelectedModel("— Select —");
             s.setTMachineNo("");
             s.setTYear("");
             s.setTMonth("");
-            s.setRealError(null); 
+            s.setRealError(null);
           }}>
             Clear
           </button>
@@ -321,33 +321,33 @@ function _TrendTable({ s }: { s: S }) {
           {(s.tCountOk + s.tCountWarn) > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: "#059669" }} />{s.tCountOk + s.tCountWarn} OK</span>}
           {s.tCountOoc > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: "#dc2626" }} />{s.tCountOoc} NG</span>}
         </div>
-        {s.isAdmin && (
+        {s.isAdmin && !s.isReal && (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span className={tableStyles.hintCount}>{s.tRecords.length} rows</span>
-           <button
-  className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`}
-  onClick={() => {
-    s.setShowInsert((p) => !p);
-    s.setInsertError(null);
-  }}
-  type="button"
->
-  <Plus size={11} />
-  {s.showInsert ? "Cancel" : "Insert Row"}
-</button>
+            <button
+              className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`}
+              onClick={() => {
+                s.setShowInsert((p) => !p);
+                s.setInsertError(null);
+              }}
+              type="button"
+            >
+              <Plus size={11} />
+              {s.showInsert ? "Cancel" : "Insert Row"}
+            </button>
           </div>
         )}
       </div>
       <div className={tableStyles.scroll}>
         <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "100%", minWidth: "max-content" }}>
-          <colgroup>
-            <col style={{ width: widths.date }} />
-            <col style={{ width: widths.shift }} />
-            <col />
-            <col style={{ width: widths.temp }} />
-            <col style={{ width: widths.status }} />
-            {s.isAdmin && <col style={{ width: widths.actions }} />}
-          </colgroup>
+        <colgroup>
+  <col style={{ width: widths.date }} />
+  <col style={{ width: widths.shift }} />
+  <col />  {/* Lot / MO — flex grow */}
+  <col style={{ width: widths.temp }} />
+  <col style={{ width: widths.status }} />
+  {s.isAdmin && !s.isReal && <col style={{ width: widths.actions }} />}
+</colgroup>
           <thead>
             <tr>
               <th className={tableStyles.th}>
@@ -370,7 +370,7 @@ function _TrendTable({ s }: { s: S }) {
                 Judge
                 <ResizeHandle colKey="status" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
-              {s.isAdmin && (
+              {s.isAdmin && !s.isReal && (
                 <th className={tableStyles.th}>
                   Actions
                   <ResizeHandle colKey="actions" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
@@ -399,11 +399,16 @@ function _TrendTable({ s }: { s: S }) {
                       {st === "ooc" ? "NG" : "OK"}
                     </span>
                   </td>
-                  {s.isAdmin && (
+                  {s.isAdmin && !s.isReal && (
                     <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
                       <span className={tableStyles.tdActionsInner}>
                         <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>
-                        <button className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ""}`} onClick={() => s.handleDeleteRow(rec.id)} disabled={isDeleting} type="button">
+                        <button
+                          className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ""}`}
+                          onClick={() => s.handleDeleteRow(rec.id)}
+                          disabled={isDeleting}
+                          type="button"
+                        >
                           {isDeleting ? "..." : isConfirm ? "Confirm" : "Delete"}
                         </button>
                         {isConfirm && <button className={tableStyles.cancelBtn} onClick={() => s.setConfirmDelId(null)} type="button">Cancel</button>}
@@ -416,7 +421,7 @@ function _TrendTable({ s }: { s: S }) {
           </tbody>
         </table>
       </div>
-      {s.isAdmin && s.showInsert && (
+      {s.isAdmin && !s.isReal && s.showInsert && (
         <div className={tableStyles.insertPanel}>
           <div className={tableStyles.insertPanelHeader}>
             <span className={tableStyles.insertPanelTitle}>+ New Record</span>

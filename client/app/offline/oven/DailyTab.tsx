@@ -33,26 +33,26 @@ export default function DailyTab({ s }: { s: S }) {
         <div className={filterStyles.filterGrid} style={{ gridTemplateColumns: "repeat(3, minmax(0,1fr))" }}>
           <div className={filterStyles.filterField}>
             <label className={filterStyles.filterLabel}>Date</label>
-            <DateInput 
-              value={s.dDate} 
+            <DateInput
+              value={s.dDate}
               onChange={(v) => {
                 s.setDDate(v);
                 s.setDApplied(false);
                 s.setDRecords([]);
-              }} 
+              }}
             />
           </div>
           <div className={filterStyles.filterField}>
             <label className={filterStyles.filterLabel}>Machine No.</label>
-            <FilterSelect 
-              value={s.dMachineNo} 
-              options={s.specs.map((sp) => ({ value: sp.Machine, label: sp.Machine }))} 
-              disabled={!s.dDate} 
+            <FilterSelect
+              value={s.dMachineNo}
+              options={s.specs.map((sp) => ({ value: sp.Machine, label: sp.Machine }))}
+              disabled={!s.dDate}
               onChange={(v) => {
                 s.setDMachineNo(v);
                 s.setDApplied(false);
                 s.setDRecords([]);
-              }} 
+              }}
             />
           </div>
           <div className={filterStyles.filterField}>
@@ -246,7 +246,7 @@ function _DailyChart({ s }: { s: S }) {
               <DailyDot key={`d-${p.payload?.time}`} cx={p.cx} cy={p.cy}
                 judge={(p.payload?.judge ?? "OK") as "OK" | "NG"}
                 shift={p.payload?.shift ?? "A"}
-                isAdmin={s.isAdmin}
+                isAdmin={s.isAdmin && !s.isReal}
                 onClick={() => { const rec = s.dRecords.find((r) => r.id === p.payload?.id); if (rec) s.setEditDailyRecord(rec); }}
               />
             )}
@@ -271,21 +271,20 @@ function _DailyTable({ s }: { s: S }) {
         <span className={tableStyles.summarySep} />
         {s.dOkCnt > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: "#059669" }} />{s.dOkCnt} OK</span>}
         {s.dNgCnt > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: "#dc2626" }} />{s.dNgCnt} NG</span>}
-        {s.isAdmin && (
+        {s.isAdmin && !s.isReal && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
             <span className={tableStyles.hintCount}>{s.dRecords.length} rows</span>
-            
-<button
-  className={`${tableStyles.insertBtn} ${s.showDailyInsert ? tableStyles.insertBtnActive : ""}`}
-  onClick={() => {
-    s.setShowDailyInsert((p) => !p);
-    s.setDailyInsertError(null);
-  }}
-  type="button"
->
-  <Plus size={11} />
-  {s.showDailyInsert ? "Cancel" : "Insert Row"}
-</button>
+            <button
+              className={`${tableStyles.insertBtn} ${s.showDailyInsert ? tableStyles.insertBtnActive : ""}`}
+              onClick={() => {
+                s.setShowDailyInsert((p) => !p);
+                s.setDailyInsertError(null);
+              }}
+              type="button"
+            >
+              <Plus size={11} />
+              {s.showDailyInsert ? "Cancel" : "Insert Row"}
+            </button>
           </div>
         )}
       </div>
@@ -326,7 +325,7 @@ function _DailyTable({ s }: { s: S }) {
                 MC No
                 <ResizeHandle colKey="mc" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
-              {s.isAdmin && (
+              {s.isAdmin && !s.isReal && (
                 <th className={tableStyles.th}>
                   Actions
                   <ResizeHandle colKey="actions" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
@@ -336,7 +335,7 @@ function _DailyTable({ s }: { s: S }) {
           </thead>
           <tbody>
             {s.dRecords.map((r: RefrigDailyRecord, i: number) => (
-              <tr key={r.id} className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ""} ${r.judge === "NG" ? tableStyles.rowOoc : ""}`} onClick={() => s.setConfirmDelDailyId(null)} onDoubleClick={() => s.isAdmin && s.setEditDailyRecord(r)}>
+              <tr key={r.id} className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ""} ${r.judge === "NG" ? tableStyles.rowOoc : ""}`} onClick={() => s.setConfirmDelDailyId(null)} onDoubleClick={() => s.isAdmin && !s.isReal && s.setEditDailyRecord(r)}>
                 <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(r.date)} {fmtTime(r.time)}</td>
                 <td className={tableStyles.td}>
                   <span className={tableStyles.shiftBadge}>
@@ -351,16 +350,20 @@ function _DailyTable({ s }: { s: S }) {
                   </span>
                 </td>
                 <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{r.mcNo}</td>
-                {s.isAdmin && (
+                {s.isAdmin && !s.isReal && (
                   <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
                     <span className={tableStyles.tdActionsInner}>
                       <button className={tableStyles.editBtn} onClick={() => s.setEditDailyRecord(r)} type="button">Edit</button>
-                      <button className={`${tableStyles.deleteBtn} ${s.confirmDelDailyId === r.id ? tableStyles.deleteBtnConfirm : ""}`}
-                        onClick={() => {
-                          s.handleDailyDeleteRow(r.id);
-                        }} type="button"
-                      >{s.confirmDelDailyId === r.id ? "Confirm" : "Delete"}</button>
-                      {s.confirmDelDailyId === r.id && <button className={tableStyles.cancelBtn} onClick={() => s.setConfirmDelDailyId(null)} type="button">Cancel</button>}
+                      <button
+                        className={`${tableStyles.deleteBtn} ${s.confirmDelDailyId === r.id ? tableStyles.deleteBtnConfirm : ""}`}
+                        onClick={() => { s.handleDailyDeleteRow(r.id); }}
+                        type="button"
+                      >
+                        {s.confirmDelDailyId === r.id ? "Confirm" : "Delete"}
+                      </button>
+                      {s.confirmDelDailyId === r.id && (
+                        <button className={tableStyles.cancelBtn} onClick={() => s.setConfirmDelDailyId(null)} type="button">Cancel</button>
+                      )}
                     </span>
                   </td>
                 )}
@@ -369,7 +372,7 @@ function _DailyTable({ s }: { s: S }) {
           </tbody>
         </table>
       </div>
-      {s.isAdmin && s.showDailyInsert && (
+      {s.isAdmin && !s.isReal && s.showDailyInsert && (
         <div className={tableStyles.insertPanel}>
           <div className={tableStyles.insertPanelHeader}>
             <span className={tableStyles.insertPanelTitle}>+ New Daily Record</span>

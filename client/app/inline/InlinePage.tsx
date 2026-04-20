@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 // InlinePage.tsx — SPC System / Inline Dashboard
 //
 // WHY: ไฟล์นี้ทำหน้าที่เป็น "orchestrator" เท่านั้น
@@ -837,17 +837,18 @@ export default function InlinePage() {
                 </div>
                 {showXBarTable ? (
                   <SPCDataTable
-                    data={chartData}
-                    spec={spec}
-                    specId={filters.specId!}
-                    mode="xbar"
-                    isAdmin={isPrivileged(role) && !isReal}
-                    onEdit={
-                      isPrivileged(role) && !isReal ? handleDotClick : undefined
-                    }
-                    onDeleted={handleDeleteRow}
-                    onInserted={handleInsertedRow}
-                  />
+                  data={chartData}
+                  spec={spec}
+                  specId={filters.specId!}
+                  mode="xbar"
+                  isAdmin={isPrivileged(role) && !isReal}
+                  isReal={isReal}   // FIX: เพิ่มบรรทัดนี้
+                  onEdit={
+                    isPrivileged(role) && !isReal ? handleDotClick : undefined
+                  }
+                  onDeleted={handleDeleteRow}
+                  onInserted={handleInsertedRow}
+                />                
                 ) : (
                   <div className={chartStyles.chartWrap}>
                     <ResponsiveContainer width="100%" height="100%">
@@ -1016,18 +1017,19 @@ export default function InlinePage() {
                   </div>
                 </div>
                 {showRTable ? (
-                  <SPCDataTable
-                    data={chartData}
-                    spec={spec}
-                    specId={filters.specId!}
-                    mode="r"
-                    isAdmin={isPrivileged(role) && !isReal}
-                    onEdit={
-                      isPrivileged(role) && !isReal ? handleDotClick : undefined
-                    }
-                    onDeleted={handleDeleteRow}
-                    onInserted={handleInsertedRow}
-                  />
+                 <SPCDataTable
+                 data={chartData}
+                 spec={spec}
+                 specId={filters.specId!}
+                 mode="r"
+                 isAdmin={isPrivileged(role) && !isReal}
+                 isReal={isReal}   // FIX: เพิ่มบรรทัดนี้
+                 onEdit={
+                   isPrivileged(role) && !isReal ? handleDotClick : undefined
+                 }
+                 onDeleted={handleDeleteRow}
+                 onInserted={handleInsertedRow}
+               />
                 ) : (
                   <div className={chartStyles.chartWrap}>
                     <ResponsiveContainer width="100%" height="100%">

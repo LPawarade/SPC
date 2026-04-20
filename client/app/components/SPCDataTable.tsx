@@ -19,6 +19,8 @@ interface SPCDataTableProps {
   specId: number
   mode: TableMode
   isAdmin?: boolean
+  // FIX: เพิ่ม isReal เพื่อซ่อน insert เมื่อดู real data
+  isReal?: boolean
   onEdit?: (point: ChartDataPoint) => void
   onDeleted?: () => void
   onInserted?: () => Promise<void> | void
@@ -106,21 +108,6 @@ function ResizeHandle({ colKey, onResizeStart, className }: ResizeHandleProps) {
   )
 }
 
-// // ─── SPC status helpers ───────────────────────────────────────────────────────
-// function getXBarStatus(avg: number, spec: InlineSpec): SPCStatus {
-//   if (avg > spec.MaxVal || avg < spec.MinVal) return 'ooc'
-//   if (avg > spec.UCL    || avg < spec.LCL)   return 'warn'  // ← แก้ตรงนี้
-//   const warn = (spec.UCL - spec.LCL) / 6
-//   if (avg > spec.UCL - warn || avg < spec.LCL + warn) return 'warn'
-//   return 'ok'
-// }
-
-// function getRStatus(r: number, spec: InlineSpec): SPCStatus {
-//   if (r > spec.R_UCL)        return 'ooc'
-//   if (r > spec.R_UCL * 0.8) return 'warn'
-//   return 'ok'
-// }
-
 const STATUS_META = {
   ok: { label: 'In Control', dotColor: '#059669' },
   warn: { label: 'Near Limit', dotColor: '#d97706' },
@@ -188,10 +175,13 @@ function useColResize(initial: Record<string, number>) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 export default function SPCDataTable({
-  data, spec, specId, mode, isAdmin, onEdit, onDeleted, onInserted,
+  data, spec, specId, mode, isAdmin, isReal, onEdit, onDeleted, onInserted,
 }: SPCDataTableProps) {
   const isXBar = mode === 'xbar'
   const tableId = useId()
+
+  // FIX: canInsert = admin เท่านั้น และต้องไม่ใช่ real data
+  const canInsert = isAdmin && !isReal
 
   const [focusedIdx, setFocusedIdx] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
@@ -310,7 +300,8 @@ export default function SPCDataTable({
   }, [confirmDelId, onDeleted])
 
   const handleInsert = useCallback(async () => {
-    if (!draftValid) return
+    // FIX: guard ป้องกัน insert เมื่อ real data (defensive)
+    if (!draftValid || isReal) return
 
     const dateTime = buildDateTime(draft.date, draft.time)
     if (!dateTime) {
@@ -346,13 +337,15 @@ export default function SPCDataTable({
     } finally {
       setInserting(false)
     }
-  }, [draftValid, draft, draftParsed, derivedShift, specId, onInserted])
+  }, [draftValid, isReal, draft, draftParsed, derivedShift, specId, onInserted])
 
   const activeRowId = focusedIdx !== null ? `${tableId}-row-${focusedIdx}` : undefined
 
-  const shiftColor: Record<string, string> = { A: '#2563eb',
+  const shiftColor: Record<string, string> = {
+    A: '#2563eb',
     B: '#ea580c',
-    C: '#7c3aed', }
+    C: '#7c3aed',
+  }
 
   return (
     <div className={styles.wrap}>
@@ -380,7 +373,8 @@ export default function SPCDataTable({
           )}
         </div>
 
-        {isAdmin && (
+        {/* FIX: แสดงปุ่ม Insert เฉพาะ canInsert (admin && !isReal) */}
+        {canInsert && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className={styles.hintCount}>{data.length.toLocaleString()} rows</span>
             <button
@@ -486,7 +480,6 @@ export default function SPCDataTable({
                   style={{ height: ROW_HEIGHT }}
                   className={[
                     styles.row,
-                    // FIX: alternate stripe uses index, not DOM nth-child (which breaks with virtual rows)
                     vRow.index % 2 === 1 ? styles.rowEven : '',
                     status === 'ooc' ? styles.rowOoc : '',
                     status === 'warn' ? styles.rowWarn : '',
@@ -498,7 +491,6 @@ export default function SPCDataTable({
                   <td className={`${styles.td} ${styles.tdMono}`}>
                     {formatThaiDateTime(d.label)}
                   </td>
-                  {/* FIX: Lot/MO displayed uppercase */}
                   <td className={`${styles.td} ${styles.tdMono} ${styles.tdUpper}`}>{d.LotMO}</td>
                   <td className={styles.td}>
                     <span className={styles.shiftBadge}>{d.Shift}</span>
@@ -554,7 +546,6 @@ export default function SPCDataTable({
                         >
                           {isDeleting ? '…' : isConfirm ? 'Confirm' : 'Delete'}
                         </button>
-                        {/* แสดง Cancel เฉพาะตอนรอ confirm */}
                         {isConfirm && (
                           <button
                             className={styles.cancelBtn}
@@ -581,8 +572,8 @@ export default function SPCDataTable({
         </table>
       </div>
 
-      {/* ── Insert panel ── */}
-      {isAdmin && showInsert && (
+      {/* FIX: แสดง insert panel เฉพาะ canInsert */}
+      {canInsert && showInsert && (
         <div className={styles.insertPanel}>
           <div className={styles.insertPanelHeader}>
             <span className={styles.insertPanelTitle}>+ New Row</span>
@@ -591,10 +582,8 @@ export default function SPCDataTable({
             )}
           </div>
 
-          {/* FIX: Insert panel fields — compact, no-wrap, single row layout */}
           <div className={styles.insertPanelFields}>
 
-            {/* Date */}
             <div className={styles.insertField} style={{ width: 148, flex: 'none' }}>
               <label className={styles.insertLabel}>Date</label>
               <DateInput
@@ -603,7 +592,6 @@ export default function SPCDataTable({
               />
             </div>
 
-            {/* Time — FIX: fixed width, popover anchors correctly */}
             <div className={styles.insertField} style={{ width: 112, flex: 'none' }}>
               <label className={styles.insertLabel}>Time</label>
               <TimeInput
@@ -612,7 +600,6 @@ export default function SPCDataTable({
               />
             </div>
 
-            {/* Auto-derived shift */}
             <div className={styles.insertField} style={{ width: 56, flex: 'none' }}>
               <label className={styles.insertLabel}>Shift</label>
               <div
@@ -628,7 +615,6 @@ export default function SPCDataTable({
               </div>
             </div>
 
-            {/* Lot / MO — FIX: auto uppercase via CSS text-transform */}
             <div className={styles.insertField} style={{ width: 140, flex: 'none' }}>
               <label className={styles.insertLabel}>Lot / MO</label>
               <input
@@ -639,7 +625,6 @@ export default function SPCDataTable({
               />
             </div>
 
-            {/* X1–X5 */}
             {(['x1', 'x2', 'x3', 'x4', 'x5'] as const).map((k, i) => (
               <div key={k} className={styles.insertField} style={{ width: 72, flex: 'none' }}>
                 <label className={styles.insertLabel}>X{i + 1}</label>
@@ -654,7 +639,6 @@ export default function SPCDataTable({
               </div>
             ))}
 
-            {/* Live avg / range preview */}
             <div className={styles.insertField} style={{ width: 72, flex: 'none' }}>
               <label className={styles.insertLabel}>{isXBar ? 'X̄ Avg' : 'R'}</label>
               <div className={styles.insertPreview}>
@@ -662,7 +646,6 @@ export default function SPCDataTable({
               </div>
             </div>
 
-            {/* Save / Clear */}
             <div className={styles.insertField} style={{ flex: '1 1 auto', minWidth: 120, justifyContent: 'flex-end' }}>
               <label className={styles.insertLabel}>&nbsp;</label>
               <div style={{ display: 'flex', gap: 6 }}>
@@ -687,7 +670,6 @@ export default function SPCDataTable({
 
           </div>
 
-          {/* Shift schedule legend */}
           <div className={styles.shiftLegend}>
             <span style={{ color: shiftColor.A }}>● A 07:00–15:09</span>
             <span style={{ color: shiftColor.B }}>● B 15:10–22:59</span>
