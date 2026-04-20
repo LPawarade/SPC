@@ -619,13 +619,16 @@ router.get('/data', async (req, res) => {
           .execute('dbo.sp_SPC_Offline_Data_R_Oven_Get')
     
       } else if (process === 'Oil') {
-        // ✅ ลบ return 501 ออก — implement จริงแล้ว
         result = await qcPool.request()
           .input('SpecOfflineID', sql.Int, specId)
           .input('Month', sql.Int, month)
           .input('Year', sql.Int, year)
           .input('Head', sql.NVarChar(50), head ?? null)
           .execute('dbo.sp_SPC_Offline_Data_R_Oil_Get')
+
+          // console.log('[R_Oil_Get] rowCount:', result.recordset?.length)
+          // console.log('[R_Oil_Get] first row keys:', result.recordset?.[0] ? Object.keys(result.recordset[0]) : 'empty')
+          // console.log('[R_Oil_Get] first row:', result.recordset?.[0])
     
       } else if (process === 'Frige') {
         result = await qcPool.request()

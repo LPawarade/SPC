@@ -180,7 +180,19 @@ export function useWeightPage() {
     setLoading(true); setRealError(null);
     try {
       const [y, m] = tMonth.split("-");
-      const found = findSpec(machineNo);
+      const found = findSpec(machineNo);  // ← ย้ายขึ้นมาก่อน log
+      
+      console.log('[handleApply]', {
+        tMonth,
+        year: Number(y),
+        month: Number(m),
+        machineNo,
+        specOfflineID: found?.SpecOfflineID,  // ← ตอนนี้ใช้ได้แล้ว
+        isReal: isRealRef.current,
+        head: (isX2867 && head !== "ALL") ? head : undefined,
+        selectedModel,
+      })
+
       if (!found?.SpecOfflineID) throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
 
       const computedCl = (found.I_Max != null && found.I_Min != null)
