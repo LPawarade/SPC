@@ -600,7 +600,7 @@ function _TrendTable({ s }: { s: S }) {
     date: 220,
     shift: 100,
     temp: 180,
-    status: 160,
+    status: 180,
     actions: 250,
   });
 

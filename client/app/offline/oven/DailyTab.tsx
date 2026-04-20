@@ -261,7 +261,7 @@ function _DailyChart({ s }: { s: S }) {
 /* ── Daily Table ─────────────────────────────────────────────────────── */
 function _DailyTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
-    date: 170, shift: 90, lot: 160, temp: 140, judge: 130, mc: 160, actions: 210
+    date: 170, shift: 90, lot: 160, temp: 160, judge: 160, mc: 160, actions: 210
   });
 
   return (

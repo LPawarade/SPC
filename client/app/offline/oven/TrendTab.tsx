@@ -309,7 +309,7 @@ function _TrendChart({ s }: { s: S }) {
 /* ── Trend Table ─────────────────────────────────────────────────────── */
 function _TrendTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
-    date: 200, shift: 90, lot: 180, temp: 160, status: 150, actions: 220
+    date: 200, shift: 90, lot: 180, temp: 180, status: 170, actions: 220
   });
 
   return (

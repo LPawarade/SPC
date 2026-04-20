@@ -527,8 +527,8 @@ function _DailyTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
     date: 170,
     shift: 90,
-    temp: 140,
-    judge: 130,
+    temp: 160,
+    judge: 160,
     mc: 160,
     actions: 210,
   });
