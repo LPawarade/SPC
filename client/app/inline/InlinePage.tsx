@@ -406,9 +406,9 @@ export default function InlinePage() {
 
   const xBarTicks = useMemo(() => {
     if (!spec) return undefined;
-    return [spec.MinVal, spec.LCL, spec.CL, spec.UCL, spec.MaxVal].sort(
-      (a, b) => a - b,
-    );
+    return [...new Set(
+      [spec.MinVal, spec.LCL, spec.CL, spec.UCL, spec.MaxVal]
+    )].sort((a, b) => a - b);
   }, [spec]);
 
   const rTicks = useMemo(() => {
@@ -1007,13 +1007,13 @@ export default function InlinePage() {
                         },
                       ]}
                     />
-                    <button
+                    {/* <button
                       className={chartStyles.tableToggleBtn}
                       onClick={() => setShowRTable((p) => !p)}
                       aria-pressed={showRTable}
                     >
                       {showRTable ? "Chart" : "Table"}
-                    </button>
+                    </button> */}
                   </div>
                 </div>
                 {showRTable ? (

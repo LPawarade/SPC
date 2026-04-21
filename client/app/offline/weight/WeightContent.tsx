@@ -530,7 +530,11 @@ function _MRChart({ s }: { s: S }) {
         <h3 className={chartStyles.chartTitle}>MR-Chart (Moving Range)</h3>
         <div className={chartStyles.chartLegend}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-            <span style={{ display: "inline-block", width: 22, height: 0, borderTop: `2px dashed ${s.colors.warning}`, opacity: 0.9 }} />
+            <span style={{
+              display: "inline-block", width: 22, height: 0,
+              borderTop: `2px dashed ${s.colors.error}`,
+              opacity: 0.9
+            }} />
             <span style={{ fontSize: 10, color: "var(--text-500)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>MR-Max {s.spec.mrUcl}</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
@@ -552,7 +556,13 @@ function _MRChart({ s }: { s: S }) {
             <XAxis dataKey="label" stroke={s.colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: s.colors.axis }} tickLine={false} axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={s.tickInterval} height={80} />
             <YAxis domain={s.mrDomain} ticks={s.mrTicks} interval={0} tick={{ fontSize: 11, fill: s.colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(3)} width={58} />
             <Tooltip content={<MRTooltip spec={s.spec} />} cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }} />
-            <ReferenceLine y={s.spec.mrUcl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />
+            <ReferenceLine
+              y={s.spec.mrUcl}
+              stroke={s.colors.error}
+              strokeDasharray="5 3"
+              strokeWidth={1.5}
+              strokeOpacity={0.85}
+            />
             <ReferenceLine y={s.spec.mrCl} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.55} />
             <ReferenceLine y={0} stroke={s.colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
             <Area type="monotone" dataKey="mr" stroke="none" fill="url(#mrGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.chartData.length < 200} />

@@ -63,7 +63,8 @@ export function getIStatus(val: number, s: WeightSpec): SPCStatus {
 }
 
 export function getMRStatus(mr: number, s: WeightSpec): SPCStatus {
-  if (mr > s.mrUcl) return "ooc";
-  if (mr > s.mrUcl * 0.8) return "warn";
+  const mrRounded = Math.round(mr * 10000) / 10000;
+  const uclRounded = Math.round(s.mrUcl * 10000) / 10000;
+  if (mrRounded >= uclRounded) return "ooc";
   return "ok";
 }

@@ -227,24 +227,25 @@ export function useWeightPage() {
       }, ctrl.signal);
 
       const mapped: WeightRecord[] = rows
-        .filter((row) => row.avg !== null)
-        .map((row) => {
-          const raw = String(row.dateTime);
-          const { date, time } = parseThaiDateTime(raw);
-          const val = row.avg as number;
-          return {
-            id: row.id ?? 0, date, time,
-            shift: (row.shift ?? "A") as WeightShift,
-            value: val,
-            head: row.head ?? null,
-            x1: row.x1 ?? null, x2: row.x2 ?? null, x3: row.x3 ?? null,
-            x4: row.x4 ?? null, x5: row.x5 ?? null,
-            mr: 0,
-            lot: row.lotMO ?? String(row.lotMOID ?? ""),
-            smpl: "Avg",
-            judgement: (getIStatus(val, specSnapshot) === "ooc" ? "NG" : "OK") as WeightJudgement,
-          };
-        })
+      .filter((row) => row.avg !== null)
+      .map((row, index) => {           // ← เพิ่ม index ตรงนี้
+        const raw = String(row.dateTime);
+        const { date, time } = parseThaiDateTime(raw);
+        const val = row.avg as number;
+        return {
+          id: row.id ?? -(index + 1),  // ← แก้ตรงนี้
+          date, time,
+          shift: (row.shift ?? "A") as WeightShift,
+          value: val,
+          head: row.head ?? null,
+          x1: row.x1 ?? null, x2: row.x2 ?? null, x3: row.x3 ?? null,
+          x4: row.x4 ?? null, x5: row.x5 ?? null,
+          mr: 0,
+          lot: row.lotMO ?? row.lotMOID?.toString() ?? "",  // ← แก้ตรงนี้
+          smpl: "Avg",
+          judgement: (getIStatus(val, specSnapshot) === "ooc" ? "NG" : "OK") as WeightJudgement,
+        };
+      })
         .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
       setRecords(recalcMR(mapped));

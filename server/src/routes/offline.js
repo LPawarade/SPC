@@ -486,7 +486,7 @@ function normalizeDataRow(s) {
     id: s.ID ?? s.id ?? null,
     dateTime: s.DateTime ?? s.dateTime ?? null,
     lotMOID: s.LotMOID ?? s.lotMOID ?? null,
-    lotMO: s.LotMO ?? s.lotMO ?? null,
+    lotMO: s.LotMO ?? s.lotMO ?? s.Lot ?? s.lot ?? null,
     shift: s.Shift ?? s.shift ?? null,
     specOfflineID: s.SpecOfflineID ?? s.specOfflineID ?? null,
     head: s.Head ?? s.head ?? null,

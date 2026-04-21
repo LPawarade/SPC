@@ -47,53 +47,44 @@ export default function TrendTab({ s }: { s: S }) {
         <div
           className={`${filterStyles.filterGrid} ${filterStyles.filterGrid3col}`}
         >
-          <div className={filterStyles.filterField}>
-            <label className={filterStyles.filterLabel}>Type</label>
-            <FilterSelect
-              value={s.selectedTypeId ? String(s.selectedTypeId) : "— Select —"}
-              options={[...s.typeOptions]}
-              onChange={(v) => {
-                s.setSelectedTypeId(v ? Number(v) : null);
-                s.setSelectedModel("— Select —");
-                s.setTMachineNo("");
-                s.setTApplied(false);
-                s.setTRecords([]);
-              }}
-            />
-          </div>
-          <div className={filterStyles.filterField}>
-            <label className={filterStyles.filterLabel}>Model</label>
-            <FilterSelect
-              value={s.selectedModel}
-              options={s.modelOptions}
-              disabled={!s.selectedTypeId}
-              onChange={(v) => {
-                s.setSelectedModel(v);
-                s.setTMachineNo("");
-                s.setTApplied(false);
-                s.setTRecords([]);
-              }}
-            />
-          </div>
-          <div className={filterStyles.filterField}>
-            <label className={filterStyles.filterLabel}>Machine No.</label>
-            <FilterSelect
-              value={s.tMachineNo}
-              options={s.trendMachineOptions}
-              disabled={!s.selectedModel || s.selectedModel === "— Select —"}
-              onChange={(v) => {
-                s.setTMachineNo(v);
-                s.setTApplied(false);
-                s.setTRecords([]);
-              }}
-            />
-          </div>
+          {/* Type filter — temporarily hidden */}
+          {/* <div className={filterStyles.filterField}>
+    <label className={filterStyles.filterLabel}>Type</label>
+    <FilterSelect
+      value={s.selectedTypeId ? String(s.selectedTypeId) : "— Select —"}
+      options={[...s.typeOptions]}
+      onChange={(v) => {
+        s.setSelectedTypeId(v ? Number(v) : null);
+        s.setSelectedModel("— Select —");
+        s.setTMachineNo("");
+        s.setTApplied(false);
+        s.setTRecords([]);
+      }}
+    />
+  </div> */}
+
+          {/* Model filter — temporarily hidden */}
+          {/* <div className={filterStyles.filterField}>
+    <label className={filterStyles.filterLabel}>Model</label>
+    <FilterSelect
+      value={s.selectedModel}
+      options={s.modelOptions}
+      disabled={!s.selectedTypeId}
+      onChange={(v) => {
+        s.setSelectedModel(v);
+        s.setTMachineNo("");
+        s.setTApplied(false);
+        s.setTRecords([]);
+      }}
+    />
+  </div> */}
+
+          {/* Year — เลือกได้เลย ไม่ต้อง disabled */}
           <div className={filterStyles.filterField}>
             <label className={filterStyles.filterLabel}>Year</label>
             <FilterSelect
               value={s.tYear}
               options={s.availableYears}
-              disabled={!s.tMachineNo}
               onChange={(v) => {
                 s.setTYear(v);
                 s.setTMonth("");
@@ -102,19 +93,34 @@ export default function TrendTab({ s }: { s: S }) {
               }}
             />
           </div>
+
+          {/* Month — ต้องเลือก Year ก่อน */}
           <div className={filterStyles.filterField}>
             <label className={filterStyles.filterLabel}>Month</label>
             <FilterSelect
               value={s.tMonth}
               options={s.trendMonths.map((m) => ({
                 value: m,
-                label: new Date(m + "-01").toLocaleString("en", {
-                  month: "long",
-                }),
+                label: new Date(m + "-01").toLocaleString("en", { month: "long" }),
               }))}
               disabled={!s.tYear}
               onChange={(v) => {
                 s.setTMonth(v);
+                s.setTApplied(false);
+                s.setTRecords([]);
+              }}
+            />
+          </div>
+
+          {/* Machine No. — ต้องเลือก Year ก่อน */}
+          <div className={filterStyles.filterField}>
+            <label className={filterStyles.filterLabel}>Machine No.</label>
+            <FilterSelect
+              value={s.tMachineNo}
+              options={s.trendMachineOptions}
+              disabled={!s.tYear}
+              onChange={(v) => {
+                s.setTMachineNo(v);
                 s.setTApplied(false);
                 s.setTRecords([]);
               }}
@@ -267,18 +273,33 @@ export default function TrendTab({ s }: { s: S }) {
                         : `${s.tCountOk + s.tCountWarn} in spec`}
                   </span>
                 </div>
-
-                {/* KPI 2: OK / NG */}
+                {/* KPI 2: Warn count */}
                 <div
-                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${s.tCountOoc > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`}
-                  style={{ "--kpi-bg": s.tCountOoc > 0 ? "rgba(220,38,38,.06)" : "rgba(5,150,105,.06)" } as React.CSSProperties}
+                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${s.tCountWarn > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable
+                    }`}
+                  style={{
+                    "--kpi-bg":
+                      s.tCountWarn > 0
+                        ? "rgba(217,119,6,.06)"
+                        : "rgba(5,150,105,.06)",
+                  } as React.CSSProperties}
                 >
-                  <span className={specStyles.kpiLabel}>{s.tCountOoc > 0 ? "NG" : "OK"}</span>
-                  <span className={specStyles.kpiValue} style={{ color: s.tCountOoc > 0 ? "#dc2626" : "#059669" }}>
-                    {s.tCountOoc > 0 ? s.tCountOoc : (s.tCountOk + s.tCountWarn)}
+                  <span className={specStyles.kpiLabel}>Warn</span>
+                  <span
+                    className={specStyles.kpiValue}
+                    style={{ color: s.tCountWarn > 0 ? "#d97706" : "#059669" }}
+                  >
+                    {s.tRecords.length > 0 ? s.tCountWarn : "---"}
                   </span>
-                  <span className={specStyles.kpiSub} style={{ color: s.tCountOoc > 0 ? "#dc2626" : "#059669" }}>
-                    {s.tCountOoc > 0 ? "Out of spec" : "All in spec"}
+                  <span
+                    className={specStyles.kpiSub}
+                    style={{ color: s.tCountWarn > 0 ? "#d97706" : "#059669" }}
+                  >
+                    {s.tRecords.length === 0
+                      ? "No data"
+                      : s.tCountWarn > 0
+                        ? "Near limit"
+                        : "All clear"}
                   </span>
                 </div>
               </div>
@@ -376,43 +397,11 @@ export default function TrendTab({ s }: { s: S }) {
                     </h3>
                     <div className={chartStyles.chartLegend}>
                       {[
-                        {
-                          color: s.colors.accent,
-                          label: "Temp",
-                          dash: false,
-                        },
-                        {
-                          color: s.colors.error,
-                          label: `Spec ${s.trendSpec.max}/${s.trendSpec.min} ${s.trendSpec.unit}`,
-                          dash: true,
-                        },
-                        ...(s.trendSpec.ucl != null
-                          ? [
-                            {
-                              color: s.colors.warning,
-                              label: `UCL ${s.trendSpec.ucl}/LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`,
-                              dash: true,
-                            },
-                          ]
-                          : []),
-                        ...(s.trendSpec.cl != null
-                          ? [
-                            {
-                              color: s.colors.cl,
-                              label: `CL ${s.trendSpec.cl} ${s.trendSpec.unit}`,
-                              dash: false,
-                            },
-                          ]
-                          : []),
+                        { color: s.colors.error, label: `Spec ${s.trendSpec.max}/${s.trendSpec.min} ${s.trendSpec.unit}`, dash: true },
+                        ...(s.trendSpec.ucl != null ? [{ color: s.colors.warning, label: `UCL ${s.trendSpec.ucl}/LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`, dash: true }] : []),
+                        ...(s.trendSpec.cl != null ? [{ color: s.colors.cl, label: `CL ${s.trendSpec.cl} ${s.trendSpec.unit}`, dash: false }] : []),
                       ].map((item, i) => (
-                        <div
-                          key={i}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 5,
-                          }}
-                        >
+                        <div key={i} style={{ display: "flex", alignItems: "center", gap: 5 }}>
                           <span
                             style={{
                               display: "inline-block",
