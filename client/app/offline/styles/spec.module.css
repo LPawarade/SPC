@@ -1,4 +1,4 @@
-/* spec.module.css */
+﻿/* spec.module.css */
 
 /* ── Section layout ── */
 .specSection {
@@ -234,6 +234,10 @@
 
 .specCardKpi.kpiNotCap {
   border-left-color: #dc2626;
+}
+
+.specCardKpi.kpiWarn {
+  border-left-color: #d97706;
 }
 
 .specCardKpi.kpiDefault {

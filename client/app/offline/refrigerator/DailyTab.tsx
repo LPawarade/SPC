@@ -19,8 +19,9 @@ import {
   SkeletonSpecSection,
   SkeletonChartSection,
 } from "@/app/components/SkeletonDashboard";
-import { DailyDot } from "@/app/components/OfflineDot";
+import { OfflineDot } from "@/app/components/OfflineDot";
 import type { DailyShift, RefrigDailyRecord } from "@/app/lib/offlineTypes";
+import { getTempStatus } from "@/app/lib/offlineTypes";
 import { fmtDate, fmtTime } from "@/app/lib/offlineUtils";
 import filterStyles from "../styles/filter.module.css";
 import topbarStyles from "../styles/topbar.module.css";
@@ -270,11 +271,12 @@ export default function DailyTab({ s }: { s: S }) {
                       Temperature Monitoring
                     </h3>
                     <div className={chartStyles.chartLegend}>
-                      {[
-                        { color: "#2563eb", label: "Shift A" },
-                        { color: "#ea580c", label: "Shift B" },
-                        { color: "#7c3aed", label: "Shift C" },
-                      ].map((sh, i) => (
+                      {/* Zone legend — แทน Shift A/B/C */}
+                      {/* {[
+                        { color: "#059669", label: "OK" },
+                        { color: "#d97706", label: "Warn" },
+                        { color: "#dc2626", label: "NG" },
+                      ].map((z, i) => (
                         <div
                           key={i}
                           style={{
@@ -288,7 +290,7 @@ export default function DailyTab({ s }: { s: S }) {
                               width: 8,
                               height: 8,
                               borderRadius: "50%",
-                              background: sh.color,
+                              background: z.color,
                               flexShrink: 0,
                             }}
                           />
@@ -300,7 +302,7 @@ export default function DailyTab({ s }: { s: S }) {
                               fontWeight: 600,
                             }}
                           >
-                            {sh.label}
+                            {z.label}
                           </span>
                         </div>
                       ))}
@@ -311,7 +313,7 @@ export default function DailyTab({ s }: { s: S }) {
                           background: "var(--border-subtle)",
                           margin: "0 4px",
                         }}
-                      />
+                      /> */}
                       {[
                         {
                           color: s.colors.error,
@@ -499,20 +501,24 @@ function _DailyChart({ s }: { s: S }) {
               cx?: number;
               cy?: number;
               payload?: DailyDotPayload;
-            }) => (
-              <DailyDot
-                key={`d-${p.payload?.time}`}
-                cx={p.cx}
-                cy={p.cy}
-                judge={(p.payload?.judge ?? "OK") as "OK" | "NG"}
-                shift={p.payload?.shift ?? "A"}
-                isAdmin={s.isAdmin && !s.isReal}
-                onClick={() => {
-                  const rec = s.dRecords.find((r) => r.id === p.payload?.id);
-                  if (rec) s.setEditDailyRecord(rec);
-                }}
-              />
-            )}
+            }) => {
+              const status = p.payload
+                ? getTempStatus(p.payload.temp, s.dailySpec)
+                : "ok";
+              return (
+                <OfflineDot
+                  key={`d-${p.payload?.time}`}
+                  cx={p.cx}
+                  cy={p.cy}
+                  status={status}
+                  isAdmin={s.isAdmin && !s.isReal}
+                  onClick={() => {
+                    const rec = s.dRecords.find((r) => r.id === p.payload?.id);
+                    if (rec) s.setEditDailyRecord(rec);
+                  }}
+                />
+              );
+            }}
             activeDot={false}
             isAnimationActive={false}
           />
@@ -526,7 +532,6 @@ function _DailyChart({ s }: { s: S }) {
 function _DailyTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
     date: 170,
-    shift: 90,
     temp: 160,
     judge: 160,
     mc: 160,
@@ -597,13 +602,13 @@ function _DailyTable({ s }: { s: S }) {
             minWidth: "max-content",
           }}
         >
+         // Daily Table colgroup
           <colgroup>
             <col style={{ width: widths.date }} />
-            <col style={{ width: widths.shift }} />
             <col style={{ width: widths.temp }} />
             <col style={{ width: widths.judge }} />
             <col style={{ width: widths.mc }} />
-            {s.isAdmin && <col />}
+            {s.isAdmin && !s.isReal && <col style={{ width: widths.actions }} />} 
           </colgroup>
           <thead>
             <tr>
@@ -611,14 +616,6 @@ function _DailyTable({ s }: { s: S }) {
                 Date / Time
                 <ResizeHandle
                   colKey="date"
-                  onResizeStart={onResizeStart}
-                  className={tableStyles.resizeHandle}
-                />
-              </th>
-              <th className={tableStyles.th}>
-                Shift
-                <ResizeHandle
-                  colKey="shift"
                   onResizeStart={onResizeStart}
                   className={tableStyles.resizeHandle}
                 />
@@ -665,11 +662,6 @@ function _DailyTable({ s }: { s: S }) {
               >
                 <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>
                   {fmtDate(r.date)} {fmtTime(r.time)}
-                </td>
-                <td className={tableStyles.td}>
-                  <span className={tableStyles.shiftBadge}>
-                    {r.shift}
-                  </span>
                 </td>
                 <td
                   className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}

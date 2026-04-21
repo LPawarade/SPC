@@ -664,7 +664,7 @@ function _TrendTable({ s }: { s: S }) {
             <col style={{ width: widths.shift }} />
             <col style={{ width: widths.temp }} />
             <col style={{ width: widths.status }} />
-            {s.isAdmin && <col />}
+            {s.isAdmin && !s.isReal && <col />}
           </colgroup>
           <thead>
             <tr>
@@ -772,7 +772,7 @@ function _TrendTable({ s }: { s: S }) {
           </tbody>
         </table>
       </div>
-      {s.isAdmin && !s.isReal && s.showDailyInsert && (
+      {s.isAdmin && !s.isReal && s.showInsert && (
         <div className={tableStyles.insertPanel}>
           <div className={tableStyles.insertPanelHeader}>
             <span className={tableStyles.insertPanelTitle}>+ New Record</span>

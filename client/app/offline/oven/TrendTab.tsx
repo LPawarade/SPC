@@ -163,16 +163,17 @@ export default function TrendTab({ s }: { s: S }) {
                     {s.tRecords.length === 0 ? "No data" : s.tCountOoc > 0 ? "Out of spec" : `${s.tCountOk + s.tCountWarn} in spec`}
                   </span>
                 </div>
+                {/* KPI 2: Warn */}
                 <div
-                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${s.tCountOoc > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`}
-                  style={{ "--kpi-bg": s.tCountOoc > 0 ? "rgba(220,38,38,.06)" : "rgba(5,150,105,.06)" } as React.CSSProperties}
+                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${s.tCountWarn > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`}
+                  style={{ "--kpi-bg": s.tCountWarn > 0 ? "rgba(217,119,6,.06)" : "rgba(5,150,105,.06)" } as React.CSSProperties}
                 >
-                  <span className={specStyles.kpiLabel}>{s.tCountOoc > 0 ? "NG" : "OK"}</span>
-                  <span className={specStyles.kpiValue} style={{ color: s.tCountOoc > 0 ? "#dc2626" : "#059669" }}>
-                    {s.tCountOoc > 0 ? s.tCountOoc : (s.tCountOk + s.tCountWarn)}
+                  <span className={specStyles.kpiLabel}>Warn</span>
+                  <span className={specStyles.kpiValue} style={{ color: s.tCountWarn > 0 ? "#d97706" : "#059669" }}>
+                    {s.tRecords.length > 0 ? s.tCountWarn : "---"}
                   </span>
-                  <span className={specStyles.kpiSub} style={{ color: s.tCountOoc > 0 ? "#dc2626" : "#059669" }}>
-                    {s.tCountOoc > 0 ? "Out of spec" : "All in spec"}
+                  <span className={specStyles.kpiSub} style={{ color: s.tCountWarn > 0 ? "#d97706" : "#059669" }}>
+                    {s.tRecords.length === 0 ? "No data" : s.tCountWarn > 0 ? "Near limit" : "All clear"}
                   </span>
                 </div>
               </div>
@@ -340,14 +341,14 @@ function _TrendTable({ s }: { s: S }) {
       </div>
       <div className={tableStyles.scroll}>
         <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "100%", minWidth: "max-content" }}>
-        <colgroup>
-  <col style={{ width: widths.date }} />
-  <col style={{ width: widths.shift }} />
-  <col />  {/* Lot / MO — flex grow */}
-  <col style={{ width: widths.temp }} />
-  <col style={{ width: widths.status }} />
-  {s.isAdmin && !s.isReal && <col style={{ width: widths.actions }} />}
-</colgroup>
+          <colgroup>
+            <col style={{ width: widths.date }} />
+            <col style={{ width: widths.shift }} />
+            <col />
+            <col style={{ width: widths.temp }} />
+            <col style={{ width: widths.status }} />
+            {s.isAdmin && !s.isReal && <col style={{ width: widths.actions }} />}
+          </colgroup>
           <thead>
             <tr>
               <th className={tableStyles.th}>

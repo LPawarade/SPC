@@ -164,9 +164,9 @@ export default function TempEditModal({
             />
             {outSpec && !invalid && (
               <span className={styles.valWarnText}>
-                {parsed >= spec.max
+                {/* {parsed >= spec.max
                   ? `▲ +${(parsed - spec.max).toFixed(2)}`
-                  : `▼ -${Math.abs(parsed - spec.min).toFixed(2)}`}
+                  : `▼ -${Math.abs(parsed - spec.min).toFixed(2)}`} */}
               </span>
             )}
             {invalid && <span className={styles.valErrorText}>Invalid number</span>}

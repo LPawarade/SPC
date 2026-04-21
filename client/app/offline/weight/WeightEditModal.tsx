@@ -242,9 +242,9 @@ export default function WeightEditModal({
               />
               {outSpec && (
                 <span className={styles.valWarnText}>
-                  {parsed > spec.drawingMax
+                  {/* {parsed > spec.drawingMax
                     ? `▲ +${(parsed - spec.drawingMax).toFixed(3)}`
-                    : `▼ -${Math.abs(parsed - spec.drawingMin).toFixed(3)}`}
+                    : `▼ -${Math.abs(parsed - spec.drawingMin).toFixed(3)}`} */}
                 </span>
               )}
               {/* {outSpec && (

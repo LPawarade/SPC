@@ -9,8 +9,9 @@ import FilterSelect from "@/app/components/FilterSelect";
 import DateInput from "@/app/components/DateInput";
 import TimeInput from "@/app/components/TimeInput";
 import { SkeletonSpecSection, SkeletonChartSection } from "@/app/components/SkeletonDashboard";
-import { DailyDot } from "@/app/components/OfflineDot";
+import { OfflineDot } from "@/app/components/OfflineDot";
 import type { DailyShift, RefrigDailyRecord } from "@/app/lib/offlineTypes";
+import { getTempStatus } from "@/app/lib/offlineTypes";
 import { fmtDate, fmtTime } from "@/app/lib/offlineUtils";
 import filterStyles from "../styles/filter.module.css";
 import topbarStyles from "../styles/topbar.module.css";
@@ -119,10 +120,18 @@ export default function DailyTab({ s }: { s: S }) {
                   <span className={specStyles.kpiValue} style={{ fontSize: "1.5rem", color: s.dNgCnt > 0 ? "#dc2626" : "#059669" }}>{s.dRecords.length > 0 ? s.dAvg.toFixed(2) : "---"}</span>
                   <span className={specStyles.kpiSub} style={{ color: s.dNgCnt > 0 ? "#dc2626" : "#059669" }}>{s.dailySpec.unit}</span>
                 </div>
-                <div className={`${specStyles.specCard} ${specStyles.specCardKpi} ${s.dNgCnt > 0 ? specStyles.kpiNotCap : specStyles.kpiCapable}`} style={{ "--kpi-bg": s.dNgCnt > 0 ? "rgba(220,38,38,.06)" : "rgba(5,150,105,.06)" } as React.CSSProperties}>
-                  <span className={specStyles.kpiLabel}>{s.dNgCnt > 0 ? "NG" : "OK"}</span>
-                  <span className={specStyles.kpiValue} style={{ color: s.dNgCnt > 0 ? "#dc2626" : "#059669" }}>{s.dNgCnt > 0 ? s.dNgCnt : s.dOkCnt}</span>
-                  <span className={specStyles.kpiSub} style={{ color: s.dNgCnt > 0 ? "#dc2626" : "#059669" }}>{s.dNgCnt > 0 ? "Out of spec" : "All in spec"}</span>
+                {/* KPI 2: Warn */}
+                <div
+                  className={`${specStyles.specCard} ${specStyles.specCardKpi} ${s.dWarnCnt > 0 ? specStyles.kpiWarn : specStyles.kpiCapable}`}
+                  style={{ "--kpi-bg": s.dWarnCnt > 0 ? "rgba(217,119,6,.06)" : "rgba(5,150,105,.06)" } as React.CSSProperties}
+                >
+                  <span className={specStyles.kpiLabel}>Warn</span>
+                  <span className={specStyles.kpiValue} style={{ color: s.dWarnCnt > 0 ? "#d97706" : "#059669" }}>
+                    {s.dRecords.length > 0 ? s.dWarnCnt : "---"}
+                  </span>
+                  <span className={specStyles.kpiSub} style={{ color: s.dWarnCnt > 0 ? "#d97706" : "#059669" }}>
+                    {s.dRecords.length === 0 ? "No data" : s.dWarnCnt > 0 ? "Near limit" : "All clear"}
+                  </span>
                 </div>
               </div>
             </section>
@@ -139,31 +148,31 @@ export default function DailyTab({ s }: { s: S }) {
                   <div className={chartStyles.chartHeader}>
                     <h3 className={chartStyles.chartTitle}>Temperature Monitoring</h3>
                     <div className={chartStyles.chartLegend}>
-                      {[
-                        { color: "#2563eb", label: "Shift A" },
-                        { color: "#ea580c", label: "Shift B" },
-                        { color: "#7c3aed", label: "Shift C" },
-                      ].map((sh, i) => (
+                      {/* Zone legend — แทน Shift A/B/C */}
+                      {/* {[
+                        { color: "#059669", label: "OK" },
+                        { color: "#d97706", label: "Warn" },
+                        { color: "#dc2626", label: "NG" },
+                      ].map((z, i) => (
                         <div key={i} style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                          <span style={{ width: 8, height: 8, borderRadius: "50%", background: sh.color, flexShrink: 0 }} />
-                          <span style={{ fontSize: 10, color: "var(--text-400)", fontFamily: "var(--font-sans)", fontWeight: 600 }}>{sh.label}</span>
+                          <span style={{ width: 8, height: 8, borderRadius: "50%", background: z.color, flexShrink: 0 }} />
+                          <span style={{ fontSize: 10, color: "var(--text-400)", fontFamily: "var(--font-sans)", fontWeight: 600 }}>{z.label}</span>
                         </div>
                       ))}
-                      <div style={{ width: 1, height: 12, background: "var(--border-subtle)", margin: "0 4px" }} />
-                      {/* ใน chartHeader — แก้ legend */}
+                      <div style={{ width: 1, height: 12, background: "var(--border-subtle)", margin: "0 4px" }} /> */}
                       {[
                         {
                           color: s.colors.error,
                           label: `Spec ${s.dailySpec.max} / ${s.dailySpec.min} ${s.dailySpec.unit}`,
                           dash: true,
                         },
-                        // ✅ UCL/LCL หรือ I-Max/I-Min ขึ้นกับ process
+                        // UCL/LCL หรือ I-Max/I-Min ขึ้นกับ process
                         ...(s.dailySpec.ucl != null
                           ? [{ color: s.colors.warning, label: `UCL ${s.dailySpec.ucl} / LCL ${s.dailySpec.lcl} ${s.dailySpec.unit}`, dash: true }]
                           : s.dailySpec.iMax != null
                             ? [{ color: s.colors.warning, label: `I-Max ${s.dailySpec.iMax} / I-Min ${s.dailySpec.iMin} ${s.dailySpec.unit}`, dash: true }]
                             : []),
-                        // ✅ CL เฉพาะถ้ามีค่า
+                        // CL เฉพาะถ้ามีค่า
                         ...(s.dailySpec.cl != null
                           ? [{ color: "#16a34a", label: `CL ${s.dailySpec.cl} ${s.dailySpec.unit}`, dash: false }]
                           : []),
@@ -211,11 +220,11 @@ function _DailyChart({ s }: { s: S }) {
           <YAxis domain={s.dDomain} ticks={s.dTicks} interval={0} tick={{ fontSize: 11, fill: s.colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={56} />
           <Tooltip content={<DailyTooltip />} cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }} />
 
-          {/* Spec lines — แดง */}
+          {/* Spec lines */}
           <ReferenceLine y={s.dailySpec.max} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
           <ReferenceLine y={s.dailySpec.min} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
 
-          {/* ✅ Control lines — ถ้ามี UCL/LCL ใช้ UCL/LCL, ถ้าไม่มีใช้ I-Max/I-Min */}
+          {/* Control lines — UCL/LCL หรือ I-Max/I-Min */}
           {s.dailySpec.ucl != null && (
             <ReferenceLine y={s.dailySpec.ucl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
           )}
@@ -229,28 +238,38 @@ function _DailyChart({ s }: { s: S }) {
             <ReferenceLine y={s.dailySpec.iMin} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
           )}
 
-          {/* CL — เขียว เฉพาะถ้ามีค่า */}
-
+          {/* CL */}
           {s.dailySpec.cl != null && (
-            <ReferenceLine
-              y={s.dailySpec.cl}
-              stroke="#16a34a"
-              strokeWidth={1.5}
-              strokeOpacity={0.6}
-            />
+            <ReferenceLine y={s.dailySpec.cl} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.6} />
           )}
 
           <Area type="monotone" dataKey="temp" stroke="none" fill="url(#dGradOven)" dot={false} activeDot={false} legendType="none" isAnimationActive={false} />
-          <Line type="monotone" dataKey="temp" stroke={s.colors.accent} strokeWidth={1.5} strokeOpacity={0.9}
-            dot={(p: { cx?: number; cy?: number; payload?: DailyDotPayload }) => (
-              <DailyDot key={`d-${p.payload?.time}`} cx={p.cx} cy={p.cy}
-                judge={(p.payload?.judge ?? "OK") as "OK" | "NG"}
-                shift={p.payload?.shift ?? "A"}
-                isAdmin={s.isAdmin && !s.isReal}
-                onClick={() => { const rec = s.dRecords.find((r) => r.id === p.payload?.id); if (rec) s.setEditDailyRecord(rec); }}
-              />
-            )}
-            activeDot={false} isAnimationActive={false}
+          <Line
+            type="monotone"
+            dataKey="temp"
+            stroke={s.colors.accent}
+            strokeWidth={1.5}
+            strokeOpacity={0.9}
+            dot={(p: { cx?: number; cy?: number; payload?: DailyDotPayload }) => {
+              const status = p.payload
+                ? getTempStatus(p.payload.temp, s.dailySpec)
+                : "ok";
+              return (
+                <OfflineDot
+                  key={`d-${p.payload?.time}`}
+                  cx={p.cx}
+                  cy={p.cy}
+                  status={status}
+                  isAdmin={s.isAdmin && !s.isReal}
+                  onClick={() => {
+                    const rec = s.dRecords.find((r) => r.id === p.payload?.id);
+                    if (rec) s.setEditDailyRecord(rec);
+                  }}
+                />
+              );
+            }}
+            activeDot={false}
+            isAnimationActive={false}
           />
         </LineChart>
       </ResponsiveContainer>
@@ -261,7 +280,7 @@ function _DailyChart({ s }: { s: S }) {
 /* ── Daily Table ─────────────────────────────────────────────────────── */
 function _DailyTable({ s }: { s: S }) {
   const { widths, onResizeStart } = useColResize({
-    date: 170, shift: 90, lot: 160, temp: 160, judge: 160, mc: 160, actions: 210
+    date: 170, lot: 160, temp: 160, judge: 160, mc: 160, actions: 210,
   });
 
   return (
@@ -289,25 +308,22 @@ function _DailyTable({ s }: { s: S }) {
         )}
       </div>
       <div className={tableStyles.scroll}>
-        <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "100%", minWidth: "max-content" }}>
+        <table
+          className={tableStyles.table}
+          style={{ tableLayout: "fixed", width: "100%", minWidth: "max-content" }}
+        >
           <colgroup>
             <col style={{ width: widths.date }} />
-            <col style={{ width: widths.shift }} />
-            <col />
             <col style={{ width: widths.temp }} />
             <col style={{ width: widths.judge }} />
             <col style={{ width: widths.mc }} />
-            {s.isAdmin && <col style={{ width: widths.actions }} />}
+            {s.isAdmin && !s.isReal && <col style={{ width: widths.actions }} />}
           </colgroup>
           <thead>
             <tr>
               <th className={tableStyles.th}>
                 Date / Time
                 <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
-              </th>
-              <th className={tableStyles.th}>
-                Shift
-                <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={tableStyles.th}>
                 Lot / MO
@@ -337,11 +353,6 @@ function _DailyTable({ s }: { s: S }) {
             {s.dRecords.map((r: RefrigDailyRecord, i: number) => (
               <tr key={r.id} className={`${tableStyles.row} ${i % 2 === 1 ? tableStyles.rowEven : ""} ${r.judge === "NG" ? tableStyles.rowOoc : ""}`} onClick={() => s.setConfirmDelDailyId(null)} onDoubleClick={() => s.isAdmin && !s.isReal && s.setEditDailyRecord(r)}>
                 <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{fmtDate(r.date)} {fmtTime(r.time)}</td>
-                <td className={tableStyles.td}>
-                  <span className={tableStyles.shiftBadge}>
-                    {r.shift}
-                  </span>
-                </td>
                 <td className={`${tableStyles.td} ${tableStyles.tdUpper} ${tableStyles.tdMono}`} style={{ fontSize: "0.8rem" }}>{r.lotMO ?? "—"}</td>
                 <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>{r.temp.toFixed(2)}</td>
                 <td className={tableStyles.td}>

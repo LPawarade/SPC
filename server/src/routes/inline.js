@@ -123,7 +123,7 @@ router.get('/filters/models', async (req, res) => {
     const recordsets = await getSpecRecordsets()
     let rows = recordsets[1]
     if (typeId) rows = rows.filter(r => r.ModelTypeID === typeId)
-    const data = deduplicateByKey(rows, 'FullModelName', r => ({
+    const data = deduplicateByKey(rows, 'ModelCoreID', r => ({
       FullModelID: r.ModelCoreID,
       FullModelName: r.FullModelName,
     }))
@@ -192,18 +192,24 @@ router.get('/filters/machines', async (req, res) => {
     // การแก้ SP ต้องทดสอบ regression กับทุก consumer — ทำแยก ticket
     // ความเสี่ยง: ถ้ามีใครแก้ SP และลำดับ row เปลี่ยน ข้อมูล Machine จะสลับมั่ว
     // ไม่มี error ที่จับได้ — ต้องรู้จากข้อมูลผิดเพี้ยนเท่านั้น
+    const specMap = new Map(recordsets[3].map(s => [s.ID, s]))
+
     const data = recordsets[2]
-      .map((p, i) => ({ ...p, SpecInlineID: recordsets[3][i]?.ID ?? null }))
       .filter(r =>
         r.ModelCoreID === modelId &&
         r.ProcessName === process &&
         r.Parameter === parameter
       )
-      .map(r => ({
-        ProcessID: r.ID,
-        Machine: r.Machine,
-        SpecInlineID: r.SpecInlineID,
-      }))
+      .map(r => {
+        const spec = specMap.get(r.ID)
+        if (!spec) return null
+        return {
+          ProcessID: r.ID,
+          Machine: r.Machine,
+          SpecInlineID: spec.ID,
+        }
+      })
+      .filter(Boolean)
 
     res.json({ success: true, data })
   } catch (err) {
@@ -299,14 +305,15 @@ router.get('/specs', async (req, res) => {
     )
 
     // ⚠️ FRAGILE JOIN — ดู comment ใน /filters/machines
+    // ✅ แก้ /specs
+    const specMap = new Map(recordsets[3].map(s => [s.ID, s]))
+
     const data = recordsets[2]
-      .map((proc, i) => {
-        const spec = recordsets[3][i]
+      .filter(proc => modelIds.has(proc.ModelCoreID))
+      .map(proc => {
+        const spec = specMap.get(proc.ID)
         if (!spec) return null
-        if (!modelIds.has(proc.ModelCoreID)) return null
-
         const model = recordsets[1].find(m => m.ModelCoreID === proc.ModelCoreID)
-
         return {
           SpecInlineID: spec.ID,
           TypeName: type.Type,

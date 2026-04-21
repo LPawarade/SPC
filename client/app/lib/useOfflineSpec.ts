@@ -101,51 +101,87 @@ export function useOfflineSpec(process: OfflineProcess) {
     [types],
   )
 
-  // ── modelOptions ───────────────────────────────────────────────────────
-  // WHY: filter models ตาม selectedTypeId ก่อน
-  // ถ้าไม่ได้เลือก type → แสดง models ทั้งหมด (unique โดย fullModelName)
-  // dedup ด้วย Map เพื่อป้องกัน model ซ้ำในกรณีที่มีหลาย machine ต่อ model
-  const modelOptions = useMemo(() => {
-    const filtered = selectedTypeId
-      ? allModels.filter(m => m.modelTypeId === selectedTypeId)
-      : allModels
-    const unique = [...new Map(filtered.map(m => [m.fullModelName, m])).values()]
-    return [
-      // { value: 'ALL', label: 'All Models' },
-      ...unique.map(m => ({ value: m.fullModelName, label: m.fullModelName })),
-    ]
-  }, [allModels, selectedTypeId])
+  // ── modelOptions ───────────────────────────────────────────────────────────
+const modelOptions = useMemo(() => {
+  const filtered = selectedTypeId
+    ? allModels.filter(m => m.modelTypeId === selectedTypeId)
+    : allModels
+  // WHY: deduplicate ด้วย modelCoreId แทน fullModelName
+  // X3439L และ X3439R มี modelCoreId เดียวกัน → แสดงแค่ 1 row
+  const unique = [...new Map(filtered.map(m => [m.modelCoreId, m])).values()]
+  return unique.map(m => ({
+    value: String(m.modelCoreId),  // ← ส่ง coreId เป็น value ไม่ใช่ชื่อ
+    label: m.fullModelName,
+  }))
+}, [allModels, selectedTypeId])
 
-  // ── filteredSpecs ──────────────────────────────────────────────────────
-  // WHY: กรอง specs ตาม selectedTypeId และ selectedModel
-  // ใช้สำหรับ machineOptions ใน page — แสดงเฉพาะ machines ที่ตรงกับ filter
-  //
-  // Type matching: เปรียบเทียบ spec.Type กับ label ของ type ที่เลือก
-  //   เพราะ spec.Type เป็น string (เช่น "ALL", "POM") ไม่ใช่ ID
-  //   และ recordsets[4] (specs list) ไม่มี TypeID column
-  //
-  // Model matching: เปรียบเทียบ spec.ModelCoreName กับ selectedModel
-  const filteredSpecs = useMemo(() => {
-    return specs.filter(s => {
-      // ถ้า ModelCoreName === 'ALL' หมายถึง spec นี้ใช้ได้กับทุก model/type
-      // ให้ผ่านเสมอ ไม่ต้อง filter ตาม type
-      const isUniversalSpec = s.ModelCoreName === 'ALL' || !s.ModelCoreName
+// ── filteredSpecs ──────────────────────────────────────────────────────────
+const filteredSpecs = useMemo(() => {
+  const selectedCoreId = selectedModel && selectedModel !== 'ALL'
+    ? Number(selectedModel)
+    : null
+
+  const coreIdByName = new Map<string, number>()
+  for (const m of allModels) {
+    if (!coreIdByName.has(m.fullModelName)) {
+      coreIdByName.set(m.fullModelName, m.modelCoreId)
+    }
+  }
+
+  // ↓ เพิ่มตรงนี้ หลังสร้าง coreIdByName เสร็จ
+  console.log('[coreIdByName]', [...coreIdByName.entries()])
+  console.log('[specs ModelCoreNames]', specs.map(s => s.ModelCoreName))
+  console.log('[selectedModel]', selectedModel, '→ selectedCoreId:', selectedCoreId)
+
+  function getCoreIdForSpec(modelCoreName: string): number | null {
+    if (!modelCoreName) return null
   
-      const typeOk = !selectedTypeId 
-        || isUniversalSpec  // ← spec ที่เป็น ALL ให้แสดงเสมอ
-        || allModels.some(
-            m => m.modelTypeId === selectedTypeId 
-              && m.fullModelName === s.ModelCoreName
+    // 1. exact match
+    if (coreIdByName.has(modelCoreName)) return coreIdByName.get(modelCoreName)!
+  
+    // WHY: เรียง entries จากชื่อยาวสุดก่อน
+    // ป้องกัน "X3296" match ก่อน "X3296_X3466L" เมื่อ spec = "X3296_X3466"
+    const sortedEntries = [...coreIdByName.entries()]
+      .sort((a, b) => b[0].length - a[0].length)
+  
+    // 2. หา model ที่ fullModelName เริ่มด้วย modelCoreName (strip L/R suffix)
+    //    เช่น spec="X3439" → model="X3439L" ✅
+    //    เช่น spec="X3296_X3466" → model="X3296_X3466L" ✅ (ยาวกว่า X3296 จึงเจอก่อน)
+    for (const [name, id] of sortedEntries) {
+      if (name.startsWith(modelCoreName)) return id
+    }
+  
+    // 3. หา model ที่ modelCoreName เริ่มด้วย fullModelName
+    //    เช่น model="X3296" แต่ spec="X3296_X3466" → ไม่ควร match
+    //    ข้ามกรณีนี้เพราะ spec ที่มี underscore ไม่ใช่ L/R variant ของ model อื่น
+    if (!modelCoreName.includes('_')) {
+      for (const [name, id] of sortedEntries) {
+        if (modelCoreName.startsWith(name)) return id
+      }
+    }
+  
+    return null
+  }
+
+  return specs.filter(s => {
+    const isUniversalSpec = s.ModelCoreName === 'ALL' || !s.ModelCoreName
+
+    const typeOk = !selectedTypeId
+      || isUniversalSpec
+      || (() => {
+          const coreId = getCoreIdForSpec(s.ModelCoreName)
+          return coreId != null && allModels.some(
+            m => m.modelCoreId === coreId && m.modelTypeId === selectedTypeId
           )
-  
-      const modelOk = !selectedModel 
-        || selectedModel === 'ALL' 
-        || isUniversalSpec  // ← spec ที่เป็น ALL ให้แสดงเสมอ
-        || s.ModelCoreName === selectedModel
-  
-      return typeOk && modelOk
-    })
-  }, [specs, selectedTypeId, selectedModel, allModels])
+        })()
+
+    const modelOk = !selectedCoreId
+      || isUniversalSpec
+      || getCoreIdForSpec(s.ModelCoreName) === selectedCoreId
+
+    return typeOk && modelOk
+  })
+}, [specs, selectedTypeId, selectedModel, allModels])
 
   // ── machineOptions ─────────────────────────────────────────────────────
   // WHY: expose machineOptions จาก hook โดยตรง

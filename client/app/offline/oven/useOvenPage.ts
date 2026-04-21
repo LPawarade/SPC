@@ -524,6 +524,7 @@ export function useOvenPage() {
   const dAvg = useMemo(() => getAvgTemp(dRecords), [dRecords]);
   const dOkCnt = dRecords.filter((r) => r.judge === "OK").length;
   const dNgCnt = dRecords.filter((r) => r.judge === "NG").length;
+  const dWarnCnt = dRecords.filter((r) => getTempStatus(r.temp, dailySpec) === "warn").length; 
   const initials = user ? user.slice(0, 2).toUpperCase() : "??";
 
   return {
@@ -556,7 +557,7 @@ export function useOvenPage() {
     dApplied, setDApplied, dLoading, dRecords, setDRecords,
     handleDailyApply, dailySpec, showDailySkeleton,
     dChartData, dDomain, dTicks, dTickInterval,
-    dAvg, dOkCnt, dNgCnt,
+    dAvg, dOkCnt, dNgCnt, dWarnCnt,
     showDailyTable, setShowDailyTable,
     confirmDelDailyId, setConfirmDelDailyId,
     editDailyRecord, setEditDailyRecord,
