@@ -39,9 +39,8 @@ export function OvenTooltip({ active, payload, spec }: {
         <span style={{
           fontSize: 20, fontWeight: 800, fontVariantNumeric: "tabular-nums",
           color: isOoc ? "#dc2626" : isWarn ? "#d97706" : "#059669",
-        }}>{d.temp != null ? d.temp.toFixed(2) : '—'}</span>
+        }}>{d.temp != null ? Number(d.temp).toFixed(2) : '—'}</span>
       </div>
-      {/* ✅ ตัด spec limits section ออก */}
     </div>
   );
 }
@@ -81,9 +80,8 @@ export function DailyTooltip({ active, payload }: {
         <span style={{
           fontSize: 22, fontWeight: 800,
           // ✅ สีตรงกับโซน
-          color: isNG ? "#dc2626" : isWarn ? "#d97706" : "#059669",
           fontVariantNumeric: "tabular-nums",
-        }}>{d.temp != null ? d.temp.toFixed(2) : '—'}</span>
+        }}>{d.temp != null ? Number(d.temp).toFixed(2) : '—'}</span>
       </div>
     </div>
   );

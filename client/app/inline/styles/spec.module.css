@@ -1,4 +1,4 @@
-﻿/* spec.module.css */
+/* spec.module.css */
 
 /* ── Section layout ── */
 .specSection {
@@ -91,11 +91,8 @@
   transition: background var(--dur-fast) var(--ease-out);
 }
 .specCell:hover { background: var(--surface-1); }
-.specCell:nth-child(3),
-.specCell:nth-child(6) { border-right: none; }
-.specCell:nth-child(4),
-.specCell:nth-child(5),
-.specCell:nth-child(6) { border-bottom: none; }
+.specCell:nth-child(3n) { border-right: none; }
+.specCell:nth-child(n+7) { border-bottom: none; }
 
 .specCellLabel {
   font-family: var(--font-sans);
@@ -255,8 +252,9 @@
 @media (max-width: 600px) {
   .specCardSide       { flex-direction: column; }
   .specLimitsTable    { grid-template-columns: 1fr 1fr; }
-  .specCell:nth-child(2),
-  .specCell:nth-child(4),
-  .specCell:nth-child(6) { border-right: none; }
-  .specCell:nth-child(3) { border-right: 1px solid var(--border-subtle); }
+  .specCell:nth-child(2n) { border-right: none; }
+  .specCell:nth-child(3),
+  .specCell:nth-child(5),
+  .specCell:nth-child(7) { border-right: 1px solid var(--border-subtle); }
+  .specCell:nth-child(n+9) { border-bottom: none; }
 }

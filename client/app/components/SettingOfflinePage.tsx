@@ -34,18 +34,21 @@ interface OfflineSpecRow {
   ProcessName: string
   Machine: string
   MaxVal: number
-  UCL: number
-  CL: number
-  LCL: number
+  UCL: number | null
+  CL: number | null
+  LCL: number | null
   MinVal: number
-  I_Max: number
-  I_Min: number
-  MR_Max: number
-  MR_Min: number
+  R_UCL: number | null
+  R_CL:  number | null
+  R_LCL: number | null
+  // New DB Columns
+  I_Max: number | null
+  I_Min: number | null
+  MR_Max: number | null
+  MR_Min: number | null
   Unit: string
   Frequency: string
-  // ID from machines endpoint — populated via specId lookup
-  SpecOfflineID?: number
+  SpecOfflineID: number
 }
 
 // Row that has been resolved with an ID (for editing)
@@ -59,6 +62,8 @@ interface EditForm {
   UCL: string
   CL: string
   LCL: string
+  R_UCL: string
+  R_LCL: string
   I_Max: string
   I_Min: string
   MR_Max: string
@@ -116,11 +121,6 @@ async function fetchOfflineTypes(process: OfflineProcess, signal?: AbortSignal):
 }
 
 async function updateOfflineSpec(specId: number, form: EditForm, process: OfflineProcess): Promise<void> {
-  const toNum = (v: string) => {
-    const n = parseFloat(v)
-    return isNaN(n) ? null : n
-  }
-
   const res = await fetch(`${config.apiServer}/api/offline/spec/${specId}`, {
     method: 'PUT',
     headers: authHeaders(),
@@ -130,6 +130,8 @@ async function updateOfflineSpec(specId: number, form: EditForm, process: Offlin
       UCL: toNum(form.UCL),
       CL: toNum(form.CL),
       LCL: toNum(form.LCL),
+      R_UCL: toNum(form.R_UCL),
+      R_LCL: toNum(form.R_LCL),
       I_Max: toNum(form.I_Max),
       I_Min: toNum(form.I_Min),
       MR_Max: toNum(form.MR_Max),
@@ -148,64 +150,67 @@ async function updateOfflineSpec(specId: number, form: EditForm, process: Offlin
 //  HELPERS — กำหนด process ที่ไม่มี UCL/CL/LCL
 // ============================================================
 
-/** Process ที่ไม่มี UCL / CL / LCL (Oven, Adh, Oil) */
+/** Process ที่มี UCL / CL / LCL (Frige, Adh, Oil) */
 function hasControlLimits(process: OfflineProcess): boolean {
-  return process !== 'Oven' && process !== 'Adh' && process !== 'Oil'
+  return process !== 'Oven'
 }
 
-// ============================================================
-//  VALIDATION
-// ============================================================
+/** Helper: แปลง string จาก input เป็น number หรือ null */
+function toNum(v: string): number | null {
+  const n = parseFloat(v)
+  return isNaN(n) ? null : n
+}
 
-// function validateForm(form: Omit<EditForm, 'Reason'>, process: OfflineProcess): ValidationResult[] {
-//   const n = (k: keyof Omit<EditForm, 'Reason'>) => parseFloat(form[k])
-//   const [min, max] = [n('MinVal'), n('MaxVal')]
-//   const [lcl, cl, ucl] = [n('LCL'), n('CL'), n('UCL')]
-//   const [iMin, iMax] = [n('I_Min'), n('I_Max')]
-//   const [mrMin, mrMax] = [n('MR_Min'), n('MR_Max')]
 
-//   const showControlLimits = hasControlLimits(process)
+function validateForm(form: Omit<EditForm, 'Reason'>, process: OfflineProcess): ValidationResult[] {
+  const n = (k: keyof Omit<EditForm, 'Reason'>) => {
+    const val = parseFloat(form[k])
+    return isNaN(val) ? null : val
+  }
+  
+  const min = n('MinVal')
+  const max = n('MaxVal')
+  const ucl = n('UCL')
+  const cl = n('CL')
+  const lcl = n('LCL')
+  const r_ucl = n('R_UCL')
+  const r_lcl = n('R_LCL')
 
-//   return [
-//     // Min/Max — required
-//     isNaN(min) || isNaN(max)
-//       ? { rule: 'Min < Max', status: 'error', detail: 'Min and Max are required' }
-//       : min < max
-//         ? { rule: 'Min < Max', status: 'ok', detail: `${min} < ${max}` }
-//         : { rule: 'Min < Max', status: 'error', detail: 'Min must be less than Max' },
+  const results: ValidationResult[] = []
 
-//     // UCL/CL/LCL — only validate if process has them
-//     !showControlLimits || isNaN(lcl) || isNaN(cl) || isNaN(ucl)
-//       ? { rule: 'LCL < CL < UCL', status: 'ok', detail: 'Not applicable (null)' }
-//       : lcl < cl && cl < ucl
-//         ? { rule: 'LCL < CL < UCL', status: 'ok', detail: `${lcl} < ${cl} < ${ucl}` }
-//         : { rule: 'LCL < CL < UCL', status: 'error', detail: 'Control limits must be ordered: LCL < CL < UCL' },
+  // 1. Min < Max (Drawing Specs)
+  if (min === null || max === null) {
+    results.push({ rule: 'Spec Limits', status: 'error', detail: 'Max and Min are required' })
+  } else if (min >= max) {
+    results.push({ rule: 'Spec Limits', status: 'error', detail: 'Min must be less than Max' })
+  } else {
+    results.push({ rule: 'Spec Limits', status: 'ok', detail: `${min} < ${max}` })
+  }
 
-//     // I-Min/I-Max — nullable
-//     isNaN(iMin) || isNaN(iMax)
-//       ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: 'Not applicable (null)' }
-//       : iMin <= iMax
-//         ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: `${iMin} ≤ ${iMax}` }
-//         : { rule: 'I-Min ≤ I-Max', status: 'error', detail: 'I-Min must not exceed I-Max' },
+  // 2. Control Limits (UCL / CL / LCL)
+  if (hasControlLimits(process)) {
+    if (lcl !== null && cl !== null && ucl !== null) {
+      if (lcl < cl && cl < ucl) {
+        results.push({ rule: 'Control Limits', status: 'ok', detail: `${lcl} < ${cl} < ${ucl}` })
+      } else {
+        results.push({ rule: 'Control Limits', status: 'error', detail: 'Order error: LCL < CL < UCL' })
+      }
+    }
+  }
 
-//     // MR-Max — nullable
-//     isNaN(mrMax)
-//       ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: 'Not applicable (null)' }
-//       : mrMax >= 0
-//         ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: `MR-Max = ${mrMax}` }
-//         : { rule: 'MR-Max ≥ 0', status: 'warn', detail: 'MR-Max is negative' },
+  // 3. Range Limits (R-UCL / R-LCL)
+  const isWeight = process === 'Adh' || process === 'Oil'
+  if (isWeight) {
+    if (r_ucl !== null && r_lcl !== null) {
+      if (r_lcl <= r_ucl) {
+        results.push({ rule: 'Range Limits', status: 'ok', detail: `${r_lcl} <= ${r_ucl}` })
+      } else {
+        results.push({ rule: 'Range Limits', status: 'error', detail: 'Max must be >= Min' })
+      }
+    }
+  }
 
-//     // MR-Min — nullable
-//     isNaN(mrMin)
-//       ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: 'Not applicable (null)' }
-//       : mrMin >= 0
-//         ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: `MR-Min = ${mrMin}` }
-//         : { rule: 'MR-Min ≥ 0', status: 'warn', detail: 'MR-Min is typically 0 or positive' },
-//   ]
-// }
-
-function validateForm(_form: Omit<EditForm, 'Reason'>, _process: OfflineProcess): ValidationResult[] {
-  return []
+  return results
 }
 
 // ============================================================
@@ -225,7 +230,7 @@ function MachineBadge({ name }: { name: string }) {
   )
 }
 
-function NumCell({ value, color }: { value: number; color?: string }) {
+function NumCell({ value, color }: { value: number | null; color?: string }) {
   return (
     <span style={{
       fontFamily: 'var(--font-mono)', fontSize: '0.8rem', fontWeight: 600,
@@ -260,8 +265,8 @@ const DEFAULT_COL_WIDTHS: Record<string, number> = {
   type: 100, model: 130, process: 120, machine: 80,
   max: 75, min: 75,
   ucl: 75, cl: 75, lcl: 75,
-  imax: 75, imin: 75,
-  mrmax: 75, mrmin: 75,
+  i_max: 75, i_min: 75, mr_max: 75, mr_min: 75,
+  r_ucl: 75, r_cl: 75, r_lcl: 75,
   unit: 55, frequency: 130,
   action: 72,
 }
@@ -451,10 +456,12 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
     UCL: row.UCL !== null ? String(row.UCL) : '',
     CL: row.CL !== null ? String(row.CL) : '',
     LCL: row.LCL !== null ? String(row.LCL) : '',
-    I_Max: String(row.I_Max ?? ''),
-    I_Min: String(row.I_Min ?? ''),
-    MR_Max: String(row.MR_Max ?? ''),
-    MR_Min: String(row.MR_Min ?? ''),
+    R_UCL: row.R_UCL !== null ? String(row.R_UCL) : '',
+    R_LCL: row.R_LCL !== null ? String(row.R_LCL) : '',
+    I_Max: row.I_Max !== null ? String(row.I_Max) : '',
+    I_Min: row.I_Min !== null ? String(row.I_Min) : '',
+    MR_Max: row.MR_Max !== null ? String(row.MR_Max) : '',
+    MR_Min: row.MR_Min !== null ? String(row.MR_Min) : '',
     Unit: row.Unit ?? '',
     Frequency: row.Frequency ?? '',
     Reason: '',
@@ -492,13 +499,15 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
       ...row,
       MaxVal: parseFloat(form.MaxVal),
       MinVal: parseFloat(form.MinVal),
-      UCL: parseFloat(form.UCL),
-      CL: parseFloat(form.CL),
-      LCL: parseFloat(form.LCL),
-      I_Max: parseFloat(form.I_Max),
-      I_Min: parseFloat(form.I_Min),
-      MR_Max: parseFloat(form.MR_Max),
-      MR_Min: parseFloat(form.MR_Min),
+      UCL: toNum(form.UCL),
+      CL: toNum(form.CL),
+      LCL: toNum(form.LCL),
+      R_UCL: toNum(form.R_UCL),
+      R_LCL: toNum(form.R_LCL),
+      I_Max: toNum(form.I_Max),
+      I_Min: toNum(form.I_Min),
+      MR_Max: toNum(form.MR_Max),
+      MR_Min: toNum(form.MR_Min),
       Unit: form.Unit,
       Frequency: form.Frequency,
     }
@@ -515,25 +524,30 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
 
   const processColor = PROCESS_OPTIONS.find(p => p.value === process)?.color ?? '#1a56db'
 
-  // ── จำนวนคอลัมน์ใน Current Values grid ──
-  // showCL=true → 11 cols (+ UCL, CL, LCL), false → 8 cols
-  const currentValsCols = showCL ? 'repeat(11, 1fr)' : 'repeat(8, 1fr)'
+  // showCL=true → 10 cols (+ UCL, CL, LCL), false → 5 cols
+  const isWeight = process === 'Adh' || process === 'Oil'
+  const currentValsCols = showCL ? (isWeight ? 'repeat(10, 1fr)' : 'repeat(7, 1fr)') : 'repeat(4, 1fr)'
 
   // ── รายการ current value cells ──
   const currentValCells = [
-    { label: 'MAX',    value: row.MaxVal,  color: '#be123c' },
-    { label: 'MIN',    value: row.MinVal,  color: '#be123c' },
+    { label: 'USL',    value: row.MaxVal,  color: '#be123c' },
     ...(showCL ? [
-      { label: 'UCL', value: row.UCL, color: '#b45309' },
-      { label: 'CL',  value: row.CL,  color: 'var(--accent-700)' },
-      { label: 'LCL', value: row.LCL, color: '#b45309' },
+      { label: 'UCL',  value: row.UCL,     color: '#d97706' },
+      { label: 'CL',   value: row.CL,      color: '#059669' },
+      { label: 'LCL',  value: row.LCL,     color: '#d97706' },
     ] : []),
-    { label: 'I-Max',  value: row.I_Max,  color: '#7c3aed' },
-    { label: 'I-Min',  value: row.I_Min,  color: '#7c3aed' },
-    { label: 'MR-Max', value: row.MR_Max, color: '#059669' },
-    { label: 'MR-Min', value: row.MR_Min, color: '#059669' },
-    { label: 'Unit',   value: null as unknown as number, color: 'var(--text-500)', isText: true, text: row.Unit },
-    { label: 'Freq',   value: null as unknown as number, color: 'var(--text-400)', isText: true, text: row.Frequency },
+    { label: 'LSL',    value: row.MinVal,  color: '#be123c' },
+    { label: 'I-MAX',  value: row.I_Max,    color: '#7c3aed' },
+    { label: 'I-MIN',  value: row.I_Min,    color: '#7c3aed' },
+    ...(isWeight ? [
+      { label: process === 'Adh' ? 'MR-MAX' : 'R-UCL', value: row.R_UCL,   color: '#be123c' },
+      { label: process === 'Adh' ? 'MR-CL'  : 'R-CL',  value: row.R_CL,    color: '#059669' },
+      { label: process === 'Adh' ? 'MR-MIN' : 'R-LCL', value: row.R_LCL,   color: '#be123c' },
+    ] : [
+      { label: 'MR-MAX', value: row.MR_Max,   color: '#0891b2' },
+      { label: 'MR-MIN', value: row.MR_Min,   color: '#0891b2' },
+    ]),
+    { label: 'Unit',   value: null as any, color: 'var(--text-500)', isText: true, text: row.Unit },
   ]
 
   return (
@@ -602,33 +616,53 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
           </div>
 
           {/* ── Spec Limits ── */}
-          <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#be123c', marginBottom: 8 }}>Spec Limits</div>
+          <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#be123c', marginBottom: 8 }}>Spec Limits (Drawing)</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
-            <ModalNumInput label="MAX" value={form.MaxVal} onChange={set('MaxVal')} accent="#be123c" disabled={saving} />
-            <ModalNumInput label="MIN" value={form.MinVal} onChange={set('MinVal')} accent="#be123c" disabled={saving} />
+            <ModalNumInput label="USL" value={form.MaxVal} onChange={set('MaxVal')} accent="#be123c" disabled={saving} />
+            <ModalNumInput label="LSL" value={form.MinVal} onChange={set('MinVal')} accent="#be123c" disabled={saving} />
           </div>
 
-          {/* ── Control Limits — ซ่อนสำหรับ Oven / Adh / Oil ── */}
+          {/* ── Control Limits ── */}
           {showCL && (
             <>
-              <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#b45309', marginBottom: 8 }}>Control Limits</div>
+              <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#d97706', marginBottom: 8 }}>
+                Control Limits (I-Chart)
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 14 }}>
-                <ModalNumInput label="UCL" value={form.UCL} onChange={set('UCL')} accent="#b45309" disabled={saving} />
-                <ModalNumInput label="CL"  value={form.CL}  onChange={set('CL')}  accent="#1a56db" disabled={saving} />
-                <ModalNumInput label="LCL" value={form.LCL} onChange={set('LCL')} accent="#b45309" disabled={saving} />
+                <ModalNumInput label="UCL" value={form.UCL} onChange={set('UCL')} accent="#d97706" disabled={saving} />
+                <ModalNumInput label="CL"  value={form.CL}  onChange={set('CL')}  accent="#059669" disabled={saving} />
+                <ModalNumInput label="LCL" value={form.LCL} onChange={set('LCL')} accent="#d97706" disabled={saving} />
               </div>
             </>
           )}
 
-          {/* ── I-Chart & MR Limits ── */}
-          <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#7c3aed', marginBottom: 8 }}>I-Chart &amp; MR Limits</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 4px 1fr 1fr', gap: 10, alignItems: 'end', marginBottom: 14 }}>
-            <ModalNumInput label="I-Max"  value={form.I_Max}  onChange={set('I_Max')}  accent="#7c3aed" disabled={saving} />
-            <ModalNumInput label="I-Min"  value={form.I_Min}  onChange={set('I_Min')}  accent="#7c3aed" disabled={saving} />
-            <div style={{ height: 32, alignSelf: 'flex-end', background: 'var(--border-subtle)', borderRadius: 1 }} />
-            <ModalNumInput label="MR-Max" value={form.MR_Max} onChange={set('MR_Max')} accent="#059669" disabled={saving} />
-            <ModalNumInput label="MR-Min" value={form.MR_Min} onChange={set('MR_Min')} accent="#059669" disabled={saving} />
-          </div>
+          {/* ── Target Limits (Oven / Frige) ── */}
+          {!isWeight && (
+            <>
+              <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#7c3aed', marginBottom: 8 }}>
+                Target Limits (I-Max / I-Min)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 10, marginBottom: 14 }}>
+                <ModalNumInput label="I-MAX" value={form.I_Max} onChange={set('I_Max')} accent="#7c3aed" disabled={saving} />
+                <ModalNumInput label="I-MIN" value={form.I_Min} onChange={set('I_Min')} accent="#7c3aed" disabled={saving} />
+                <ModalNumInput label="MR-MAX" value={form.MR_Max} onChange={set('MR_Max')} accent="#0891b2" disabled={saving} />
+                <ModalNumInput label="MR-MIN" value={form.MR_Min} onChange={set('MR_Min')} accent="#0891b2" disabled={saving} />
+              </div>
+            </>
+          )}
+
+          {/* ── Range Limits (Adh / Oil) ── */}
+          {isWeight && (
+            <>
+              <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#059669', marginBottom: 8 }}>
+                Range Limits ({process === 'Adh' ? 'MR-Chart' : 'R-Chart'})
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
+                <ModalNumInput label={process === 'Adh' ? 'MR-MAX' : 'R-UCL'} value={form.R_UCL} onChange={set('R_UCL')} accent="#be123c" disabled={saving} />
+                <ModalNumInput label={process === 'Adh' ? 'MR-MIN' : 'R-LCL'} value={form.R_LCL} onChange={set('R_LCL')} accent="#be123c" disabled={saving} />
+              </div>
+            </>
+          )}
 
           {/* ── Meta ── */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 14 }}>
@@ -851,9 +885,11 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
 
   const colKeys = [
     'type', 'model', 'process', 'machine',
-    'max', 'min',
+    'max',
     ...(showCL ? ['ucl', 'cl', 'lcl'] : []),
-    'imax', 'imin', 'mrmax', 'mrmin',
+    'min',
+    'i_max', 'i_min', 'mr_max', 'mr_min',
+    ...(isWeight ? ['r_ucl', 'r_cl', 'r_lcl'] : []),
     'unit', 'frequency', 'action',
   ]
 
@@ -994,7 +1030,6 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
                     <TH colKey="process"   align="left">Process</TH>
                     <TH colKey="machine"   align="left">Machine</TH>
                     <TH colKey="max">MAX</TH>
-                    <TH colKey="min">MIN</TH>
                     {showCL && (
                       <>
                         <TH colKey="ucl">UCL</TH>
@@ -1002,10 +1037,18 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
                         <TH colKey="lcl">LCL</TH>
                       </>
                     )}
-                    <TH colKey="imax">I-Max</TH>
-                    <TH colKey="imin">I-Min</TH>
-                    <TH colKey="mrmax">MR-Max</TH>
-                    <TH colKey="mrmin">MR-Min</TH>
+                    <TH colKey="min">MIN</TH>
+                    <TH colKey="i_max">I-MAX</TH>
+                    <TH colKey="i_min">I-MIN</TH>
+                    <TH colKey="mr_max">MR-MAX</TH>
+                    <TH colKey="mr_min">MR-MIN</TH>
+                    {isWeight && (
+                      <>
+                        <TH colKey="r_ucl">{selectedProcess === 'Adh' ? 'MR-MAX' : 'R-UCL'}</TH>
+                        <TH colKey="r_cl">{selectedProcess === 'Adh' ? 'MR-CL' : 'R-CL'}</TH>
+                        <TH colKey="r_lcl">{selectedProcess === 'Adh' ? 'MR-MIN' : 'R-LCL'}</TH>
+                      </>
+                    )}
                     <TH colKey="unit"      align="center">Unit</TH>
                     <TH colKey="frequency" align="left">Frequency</TH>
                     <TH colKey="action"    align="center">Action</TH>
@@ -1051,18 +1094,25 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
                           <MachineBadge name={row.Machine} />
                         </td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MaxVal} color="#be123c" /></td>
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MinVal} color="#be123c" /></td>
                         {showCL && (
                           <>
-                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.UCL} color="#b45309" /></td>
-                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.CL}  color="var(--accent-700)" /></td>
-                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.LCL} color="#b45309" /></td>
+                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.UCL} color="#d97706" /></td>
+                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.CL}  color="#059669" /></td>
+                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.LCL} color="#d97706" /></td>
                           </>
                         )}
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_Max}  color="#7c3aed" /></td>
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_Min}  color="#7c3aed" /></td>
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_Max} color="#059669" /></td>
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_Min} color="#059669" /></td>
+                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MinVal} color="#be123c" /></td>
+                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_Max} color="#7c3aed" /></td>
+                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_Min} color="#7c3aed" /></td>
+                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_Max} color="#0891b2" /></td>
+                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_Min} color="#0891b2" /></td>
+                        {isWeight && (
+                          <>
+                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_UCL} color="#be123c" /></td>
+                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_CL}  color="#059669" /></td>
+                            <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_LCL} color="#be123c" /></td>
+                          </>
+                        )}
                         <td style={{ ...td, textAlign: 'center' }}>
                           <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-700)', background: 'rgba(26,86,219,.06)', padding: '1px 6px', borderRadius: 4 }}>{row.Unit}</span>
                         </td>

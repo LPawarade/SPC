@@ -178,7 +178,7 @@ export default function WeightContent({ s }: { s: S }) {
       </section>
 
       {s.showSkeleton ? (
-        <SkeletonSpecSection labels={["USL", "UCL", "CL", "LCL", "LSL", "MR-UCL"]} kpiLabels={["CPK", "Status"]} />
+        <SkeletonSpecSection labels={["Max", "UCL", "CL", "LCL", "Min", s.isOil ? "R-UCL" : "MR-Max"]} kpiLabels={["CPK", "Status"]} />
       ) : (
         s.applied && (
           <section className={specStyles.specSection}>
@@ -204,8 +204,9 @@ export default function WeightContent({ s }: { s: S }) {
                     s.spec.cl !== null && s.spec.cl !== 0 ? { label: "CL", value: s.spec.cl, color: "#059669" } : null,
                     s.spec.lcl !== null && s.spec.lcl !== 0 ? { label: "I-Min", value: s.spec.lcl, color: "#7c3aed" } : null,
                     { label: "Min", value: s.spec.drawingMin, color: "#be123c" },
-                    s.spec.mrUcl !== 0 ? { label: "MR-Max", value: s.spec.mrUcl, color: "#0891b2" } : null,
-                    s.spec.mrCl !== 0 ? { label: "MR-Min", value: s.spec.mrCl, color: "#0891b2" } : null,
+                    s.spec.rUcl !== 0 ? { label: s.isOil ? "R-UCL" : "MR-Max", value: s.spec.rUcl, color: "#0891b2" } : null,
+                    s.spec.rCl !== 0 ? { label: s.isOil ? "R-CL" : "MR-CL", value: s.spec.rCl, color: "#0891b2" } : null,
+                    s.spec.rLcl !== 0 ? { label: s.isOil ? "R-LCL" : "MR-Min", value: s.spec.rLcl, color: "#0891b2" } : null,
                   ] as const
                 )
                   .filter((c): c is { label: string; value: number; color: string } => c !== null)
@@ -213,7 +214,7 @@ export default function WeightContent({ s }: { s: S }) {
                     <div key={cell.label} className={specStyles.specCell}>
                       <span className={specStyles.specCellLabel}>{cell.label}</span>
                       <span className={specStyles.specCellValue} style={{ color: cell.color }}>
-                        {cell.value != null ? cell.value.toFixed(3) : "—"}
+                        {cell.value != null ? Number(cell.value).toFixed(3) : "—"}
                       </span>
                     </div>
                   ))}
@@ -273,7 +274,7 @@ export default function WeightContent({ s }: { s: S }) {
                             : "#dc2626",
                   }}
                 >
-                  {s.records.length > 0 ? s.cpk.toFixed(2) : "---"}
+                  {s.records.length > 0 ? Number(s.cpk).toFixed(2) : "---"}
                 </span>
                 <span
                   className={specStyles.kpiSub}
@@ -336,7 +337,7 @@ export default function WeightContent({ s }: { s: S }) {
                         color: "var(--accent-600)",
                       }}
                     >
-                      {s.records.length > 0 ? s.avgI.toFixed(3) : "---"}
+                      {s.records.length > 0 ? Number(s.avgI).toFixed(3) : "---"}
                     </span>
                     <span style={{ fontSize: "0.6rem", color: "var(--text-300)" }}>{s.spec.unit}</span>
                   </div>
@@ -369,7 +370,7 @@ export default function WeightContent({ s }: { s: S }) {
                         color: "#0891b2",
                       }}
                     >
-                      {s.records.length > 1 ? s.avgMR.toFixed(3) : "---"}
+                      {s.records.length > 1 ? Number(s.avgMR).toFixed(3) : "---"}
                     </span>
                     <span style={{ fontSize: "0.6rem", color: "var(--text-300)" }}>{s.spec.unit}</span>
                   </div>
@@ -536,11 +537,11 @@ function _MRChart({ s }: { s: S }) {
               borderTop: `2px dashed ${s.colors.error}`,
               opacity: 0.9
             }} />
-            <span style={{ fontSize: 10, color: "var(--text-500)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>MR-Max {s.spec.mrUcl}</span>
+            <span style={{ fontSize: 10, color: "var(--text-500)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>{s.isOil ? "R-UCL" : "MR-Max"} {s.spec.rUcl}</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
             <span style={{ display: "inline-block", width: 22, height: 0, borderTop: "2px solid #16a34a", opacity: 0.9 }} />
-            <span style={{ fontSize: 10, color: "var(--text-500)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>CL {s.spec.mrCl}</span>
+            <span style={{ fontSize: 10, color: "var(--text-500)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>CL {s.spec.rCl}</span>
           </div>
         </div>
       </div>
@@ -558,13 +559,13 @@ function _MRChart({ s }: { s: S }) {
             <YAxis domain={s.mrDomain} ticks={s.mrTicks} interval={0} tick={{ fontSize: 11, fill: s.colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(3)} width={58} />
             <Tooltip content={<MRTooltip spec={s.spec} />} cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }} />
             <ReferenceLine
-              y={s.spec.mrUcl}
+              y={s.spec.rUcl}
               stroke={s.colors.error}
               strokeDasharray="5 3"
               strokeWidth={1.5}
               strokeOpacity={0.85}
             />
-            <ReferenceLine y={s.spec.mrCl} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.55} />
+            <ReferenceLine y={s.spec.rCl} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.55} />
             <ReferenceLine y={0} stroke={s.colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
             <Area type="monotone" dataKey="mr" stroke="none" fill="url(#mrGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.chartData.length < 200} />
             <Line type="monotone" dataKey="mr" stroke="#0891b2" strokeWidth={2.5} strokeOpacity={0.95}

@@ -803,14 +803,14 @@ function SpecEditModal({ row, onClose, onSaved }: SpecEditModalProps) {
           >
             {[
               { label: "MAX", value: row.MaxVal, color: "#be123c" },
-              { label: "AVG", value: row.AvgVal, color: "var(--accent-700)" },
+              { label: "AVG", value: row.AvgVal, color: "#059669" },
               { label: "MIN", value: row.MinVal, color: "#be123c" },
-              { label: "UCL", value: row.UCL, color: "#b45309" },
-              { label: "CL", value: row.CL, color: "var(--accent-700)" },
-              { label: "LCL", value: row.LCL, color: "#b45309" },
-              { label: "R-UCL", value: row.R_UCL, color: "#059669" },
+              { label: "UCL", value: row.UCL, color: "#d97706" },
+              { label: "CL", value: row.CL, color: "#059669" },
+              { label: "LCL", value: row.LCL, color: "#d97706" },
+              { label: "R-UCL", value: row.R_UCL, color: "#be123c" },
               { label: "R-CL", value: row.R_CL, color: "#059669" },
-              { label: "R-LCL", value: row.R_LCL, color: "#059669" },
+              { label: "R-LCL", value: row.R_LCL, color: "#be123c" },
             ].map((c, i) => (
               <div
                 key={c.label}
@@ -2013,31 +2013,28 @@ export default function SettingPage({ onBack }: SettingPageProps) {
                           <NumCell value={row.MaxVal} color="#be123c" />
                         </td>
                         <td style={{ ...td, textAlign: "right" }}>
-                          <NumCell
-                            value={row.AvgVal}
-                            color="var(--accent-700)"
-                          />
+                          <NumCell value={row.AvgVal} color="#059669" />
                         </td>
                         <td style={{ ...td, textAlign: "right" }}>
                           <NumCell value={row.MinVal} color="#be123c" />
                         </td>
                         <td style={{ ...td, textAlign: "right" }}>
-                          <NumCell value={row.UCL} color="#b45309" />
+                          <NumCell value={row.UCL} color="#d97706" />
                         </td>
                         <td style={{ ...td, textAlign: "right" }}>
-                          <NumCell value={row.CL} color="var(--accent-700)" />
+                          <NumCell value={row.CL} color="#059669" />
                         </td>
                         <td style={{ ...td, textAlign: "right" }}>
-                          <NumCell value={row.LCL} color="#b45309" />
+                          <NumCell value={row.LCL} color="#d97706" />
                         </td>
                         <td style={{ ...td, textAlign: "right" }}>
-                          <NumCell value={row.R_UCL} color="#059669" />
+                          <NumCell value={row.R_UCL} color="#be123c" />
                         </td>
                         <td style={{ ...td, textAlign: "right" }}>
                           <NumCell value={row.R_CL} color="#059669" />
                         </td>
                         <td style={{ ...td, textAlign: "right" }}>
-                          <NumCell value={row.R_LCL} color="#059669" />
+                          <NumCell value={row.R_LCL} color="#be123c" />
                         </td>
                         <td style={{ ...td, textAlign: "center" }}>
                           <span

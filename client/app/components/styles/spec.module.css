@@ -91,6 +91,7 @@
 }
 .specCell:hover { background: var(--surface-1); }
 .specCell:nth-child(3n) { border-right: none; }
+.specCell:nth-last-child(-n+3) { border-bottom: none; }
 
 .specCellLabel {
   font-family: var(--font-sans);

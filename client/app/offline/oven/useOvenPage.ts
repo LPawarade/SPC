@@ -470,7 +470,7 @@ const machineOptions = useMemo(
   const tTableData = useMemo(() =>
     tRecords.map((r) => ({
       label: formatChartLabel(r.date, r.time), temp: r.temp,
-      status: getTempStatus(r.temp, trendSpec), rawDate: r.date, rawTime: r.time, id: r.id,
+      status: trendSpec ? getTempStatus(r.temp, trendSpec) : "ok", rawDate: r.date, rawTime: r.time, id: r.id,
       lotMO: r.lotMO ?? null,
     })), [tRecords, trendSpec]);
 
@@ -480,6 +480,7 @@ const tChartData = useMemo(() =>
   [tTableData])
 
   const tDomain = useMemo((): [number, number] => {
+    if (!trendSpec) return [0, 100];
     const specMin = trendSpec.min; const specMax = trendSpec.max;
     const range = Math.abs(specMax - specMin) || 10; const pad = range * 0.15;
     const allVals = [specMin, specMax, trendSpec.ucl, trendSpec.lcl, trendSpec.cl, ...tChartData.map((d) => d.temp)]
@@ -489,6 +490,7 @@ const tChartData = useMemo(() =>
   }, [tChartData, trendSpec]);
 
   const tTicks = useMemo(() => {
+    if (!trendSpec) return [];
     const vals = [trendSpec.max, trendSpec.min, trendSpec.ucl, trendSpec.lcl, trendSpec.cl,
       trendSpec.ucl == null ? trendSpec.iMax : null,
       trendSpec.ucl == null ? trendSpec.iMin : null,
@@ -504,7 +506,7 @@ const tChartData = useMemo(() =>
       shift: r.shift,
       judge: r.judge,
       id: r.id,
-      status: getTempStatus(r.temp, dailySpec),
+      status: dailySpec ? getTempStatus(r.temp, dailySpec) : "ok",
       lotMO: r.lotMO ?? null,  // ← เพิ่ม
     })), [dRecords, dailySpec]);
 
@@ -514,6 +516,7 @@ const dChartData = useMemo(() =>
   [dTableData])
     
   const dDomain = useMemo((): [number, number] => {
+    if (!dailySpec) return [0, 100];
     const specMin = dailySpec.min; const specMax = dailySpec.max;
     const range = Math.abs(specMax - specMin) || 10; const pad = range * 0.15;
     const allVals = [specMin, specMax, dailySpec.ucl, dailySpec.lcl, dailySpec.cl, dailySpec.iMax, dailySpec.iMin, ...dChartData.map((d) => d.temp)]
@@ -524,6 +527,7 @@ const dChartData = useMemo(() =>
   }, [dChartData, dailySpec]);
 
   const dTicks = useMemo(() => {
+    if (!dailySpec) return [];
     const vals = [dailySpec.max, dailySpec.min, dailySpec.ucl, dailySpec.lcl, dailySpec.cl,
       dailySpec.ucl == null ? dailySpec.iMax : null,
       dailySpec.ucl == null ? dailySpec.iMin : null,
@@ -533,13 +537,13 @@ const dChartData = useMemo(() =>
 
   const tTickInterval = tChartData.length > 20 ? Math.ceil(tChartData.length / 20) - 1 : 0;
   const dTickInterval = dChartData.length > 30 ? Math.ceil(dChartData.length / 24) - 1 : 0;
-  const tCountOk = tRecords.filter((r) => getTempStatus(r.temp, trendSpec) === "ok").length;
-  const tCountWarn = tRecords.filter((r) => getTempStatus(r.temp, trendSpec) === "warn").length;
-  const tCountOoc = tRecords.filter((r) => getTempStatus(r.temp, trendSpec) === "ooc").length;
+  const tCountOk = tRecords.filter((r) => trendSpec ? getTempStatus(r.temp, trendSpec) === "ok" : true).length;
+  const tCountWarn = tRecords.filter((r) => trendSpec ? getTempStatus(r.temp, trendSpec) === "warn" : false).length;
+  const tCountOoc = tRecords.filter((r) => trendSpec ? getTempStatus(r.temp, trendSpec) === "ooc" : false).length;
   const dAvg = useMemo(() => getAvgTemp(dRecords), [dRecords]);
   const dOkCnt = dRecords.filter((r) => r.judge === "OK").length;
   const dNgCnt = dRecords.filter((r) => r.judge === "NG").length;
-  const dWarnCnt = dRecords.filter((r) => getTempStatus(r.temp, dailySpec) === "warn").length; 
+  const dWarnCnt = dRecords.filter((r) => dailySpec ? getTempStatus(r.temp, dailySpec) === "warn" : false).length; 
   const initials = user ? user.slice(0, 2).toUpperCase() : "??";
 
   return {

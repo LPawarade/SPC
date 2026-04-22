@@ -29,16 +29,18 @@ export interface OfflineSpec {
   ProcessName: string
   Machine: string
   MaxVal: number
-  // WHY: Oven ไม่มี UCL/CL/LCL ใน DB → nullable
-  // ถ้า null แปลว่า process นี้ไม่ใช้ control limits
   UCL: number | null
   CL: number | null
   LCL: number | null
   MinVal: number
-  I_Max: number
-  I_Min: number
-  MR_Max: number
-  MR_Min: number
+  R_UCL: number | null
+  R_CL: number | null
+  R_LCL: number | null
+  // Database columns from SP result
+  I_Max?: number | null
+  I_Min?: number | null
+  MR_Max?: number | null
+  MR_Min?: number | null
   Unit: string
   Frequency: string
   SpecOfflineID: number
@@ -61,10 +63,10 @@ export interface TempSpec {
   lcl: number | null
   min: number
   unit: string
-  iMax: number | null   // ← เพิ่ม
-  iMin: number | null   // ← เพิ่ม
-  mrMax: number | null  // ← เพิ่ม
-  mrMin: number | null  // ← เพิ่ม
+  iMax: number | null
+  iMin: number | null
+  mrMax: number | null
+  mrMin: number | null
 }
 
 export interface TempRecord {
@@ -90,7 +92,7 @@ export function getTempStatus(temp: number, spec: TempSpec): TempStatus {
   // OOC — เกินขอบ spec
   if (temp >= spec.max || temp <= spec.min) return 'ooc'
 
-  // Warn — ใช้ UCL/LCL ถ้ามี, fallback ไป I-Max/I-Min ถ้าไม่มี (เช่น Oven)
+  // Warn — ใช้ UCL/LCL ถ้ามี, fallback ไป iMax/iMin ถ้าไม่มี (เช่น Oven)
   const warnUpper = spec.ucl !== null ? spec.ucl : spec.iMax
   const warnLower = spec.lcl !== null ? spec.lcl : spec.iMin
 
@@ -100,7 +102,8 @@ export function getTempStatus(temp: number, spec: TempSpec): TempStatus {
 
   return 'ok'
 }
-// ── Weight ────────────────────────────────────────────────────────────────
+
+// ── Weight (Adh / Oil) ────────────────────────────────────────────────────
 export type WeightShift = 'A' | 'B' | 'C'
 export type WeightJudgement = 'OK' | 'NG'
 export type WeightStatus = 'ok' | 'warn' | 'ooc'
@@ -117,8 +120,13 @@ export interface WeightSpec {
   ucl: number | null
   cl: number | null
   lcl: number | null
-  mrUcl: number
-  mrCl: number
+  // WHY: เปลี่ยนจาก mrUcl/mrCl เป็น rUcl/rCl/rLcl
+  // Oil  → R-UCL / R-CL / R-LCL
+  // Adh  → MR-Max / MR-CL / MR-Min
+  // Backend normalize ทั้งสองเป็นชุดเดียวกันแล้วใน /api/offline/specs
+  rUcl: number
+  rCl: number
+  rLcl: number
   unit: string
   frequency: string
 }
@@ -171,7 +179,7 @@ export interface OfflineDataRow {
   avg: number | null
 }
 
-// ── Refrigerator Daily / Shift ──────────────────────────────────────────────────
+// ── Refrigerator Daily / Shift ─────────────────────────────────────────────
 export type DailyShift = 'A' | 'B' | 'C'
 
 interface ShiftRange { label: DailyShift; startH: number; startM: number; endH: number; endM: number }
@@ -222,13 +230,13 @@ export function getAvgTemp(records: RefrigDailyRecord[]): number {
   return records.reduce((s, r) => s + r.temp, 0) / records.length
 }
 
-// เพิ่มต่อท้ายไฟล์ offlineTypes.ts
+// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * WHY: แต่ละ process มี spec limits ต่างกัน
  * - Frige: Max, UCL, CL, LCL, Min, Avg
  * - Oven:  Max, Min, Avg  (ไม่มี UCL/CL/LCL)
- * - Adh/Oil: DrawingMax, I-Max, CL, I-Min, DrawingMin, MR-Max, MR-Min
+ * - Adh/Oil: DrawingMax, R_UCL, CL, R_LCL, DrawingMin, R-CL
  * ฟังก์ชันนี้คืนเฉพาะ cells ที่มีค่า (ไม่ null) เพื่อให้ UI แสดงเฉพาะส่วนที่มีข้อมูล
  */
 export interface SpecCell {
@@ -240,17 +248,22 @@ export interface SpecCell {
 export function getTempSpecCells(spec: TempSpec, avg: number | null): SpecCell[] {
   const cells: SpecCell[] = []
 
+  // Row 1: Drawing & Control
   cells.push({ label: 'USL', value: spec.max, color: '#be123c' })
-  if (spec.ucl !== null) cells.push({ label: 'UCL', value: spec.ucl, color: '#b45309' })
-  if (spec.cl !== null)  cells.push({ label: 'CL',  value: spec.cl,  color: '#059669' })
-  if (spec.lcl !== null) cells.push({ label: 'LCL', value: spec.lcl, color: '#b45309' })
+  cells.push({ label: 'UCL', value: spec.ucl, color: '#b45309' })
+  cells.push({ label: 'CL',  value: spec.cl,  color: '#059669' })
+  
+  // Row 2: Control & Target
+  cells.push({ label: 'LCL', value: spec.lcl, color: '#b45309' })
   cells.push({ label: 'LSL', value: spec.min, color: '#be123c' })
+  cells.push({ label: 'I-Max', value: spec.iMax, color: '#7c3aed' })
+  
+  // Row 3: Measurement/Range
+  cells.push({ label: 'I-Min', value: spec.iMin, color: '#7c3aed' })
+  cells.push({ label: 'MR-Max', value: spec.mrMax, color: '#0891b2' })
+  cells.push({ label: 'MR-Min', value: spec.mrMin, color: '#0891b2' })
 
-  if (spec.iMax !== null && spec.iMax !== 0) cells.push({ label: 'I-Max', value: spec.iMax, color: '#7c3aed' })
-  if (spec.iMin !== null && spec.iMin !== 0) cells.push({ label: 'I-Min', value: spec.iMin, color: '#7c3aed' })
-  if (spec.mrMax !== null && spec.mrMax !== 0) cells.push({ label: 'MR-Max', value: spec.mrMax, color: '#0891b2' })
-  if (spec.mrMin !== null && spec.mrMin !== 0) cells.push({ label: 'MR-Min', value: spec.mrMin, color: '#0891b2' })
-
-  cells.push({ label: 'Avg', value: avg, color: 'var(--accent-600)' })
+  // WHY: Always return exactly 9 fields for a consistent 3x3 layout.
+  // We remove Avg as it belongs to the statistics, not the specification definition.
   return cells
 }

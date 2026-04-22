@@ -221,7 +221,7 @@ export default function TrendTab({ s }: { s: S }) {
                         { color: s.colors.accent, label: "Temp", dash: false },
                         {
                           color: s.colors.error,
-                          label: `Spec ${s.trendSpec.max}/${s.trendSpec.min} ${s.trendSpec.unit}`,
+                          label: s.trendSpec ? `Spec ${s.trendSpec.max}/${s.trendSpec.min} ${s.trendSpec.unit}` : "---",
                           dash: true,
                         },
                         // ✅ UCL/LCL หรือ I-Max/I-Min ขึ้นกับ process — ไม่แสดง CL
@@ -280,19 +280,19 @@ function _TrendChart({ s }: { s: S }) {
           <XAxis dataKey="label" stroke={s.colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: s.colors.axis }} tickLine={false} axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={s.tTickInterval} height={80} />
           <YAxis domain={s.tDomain} ticks={s.tTicks} interval={0} tick={{ fontSize: 11, fill: s.colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={52} />
           <Tooltip content={<OvenTooltip spec={s.trendSpec} />} cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }} />
-          <ReferenceLine y={s.trendSpec.max} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-          <ReferenceLine y={s.trendSpec.min} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-          {s.trendSpec.ucl != null && <ReferenceLine y={s.trendSpec.ucl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-          {s.trendSpec.lcl != null && <ReferenceLine y={s.trendSpec.lcl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-          {s.trendSpec.ucl == null && s.trendSpec.iMax != null && <ReferenceLine y={s.trendSpec.iMax} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-          {s.trendSpec.ucl == null && s.trendSpec.iMin != null && <ReferenceLine y={s.trendSpec.iMin} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-          {s.trendSpec.cl != null && (
-            <ReferenceLine
-              y={s.trendSpec.cl}
-              stroke={s.colors.cl}
-              strokeWidth={1.5}
-              strokeOpacity={0.6}
-            />
+          
+          {s.trendSpec && (
+            <>
+              <ReferenceLine y={s.trendSpec.max}  stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+              <ReferenceLine y={s.trendSpec.min}  stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
+              {s.trendSpec.ucl != null && <ReferenceLine y={s.trendSpec.ucl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+              {s.trendSpec.lcl != null && <ReferenceLine y={s.trendSpec.lcl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+              {s.trendSpec.ucl == null && s.trendSpec.iMax != null && <ReferenceLine y={s.trendSpec.iMax} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+              {s.trendSpec.lcl == null && s.trendSpec.iMin != null && <ReferenceLine y={s.trendSpec.iMin} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+              {s.trendSpec.cl != null && (
+                <ReferenceLine y={s.trendSpec.cl} stroke={s.colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />
+              )}
+            </>
           )}
           <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.tChartData.length < 200} />
           <Line type="monotone" dataKey="temp" stroke={s.colors.accent} strokeWidth={2.5} strokeOpacity={0.95}

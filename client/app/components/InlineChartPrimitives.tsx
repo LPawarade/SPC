@@ -161,8 +161,8 @@ export function XBarTooltip({ active, payload, spec }: TooltipProps) {
   const isWarn = status === 'warn'
 
   const warningMsg =
-    d.Avg > (spec.MaxVal ?? Infinity) ? `▲ Exceeds USL ${spec.MaxVal?.toFixed(2) ?? '—'}`
-      : d.Avg < (spec.MinVal ?? -Infinity) ? `▼ Below LSL ${spec.MinVal?.toFixed(2) ?? '—'}`
+    d.Avg > (spec.MaxVal ?? Infinity) ? `▲ Exceeds MAX ${spec.MaxVal?.toFixed(2) ?? '—'}`
+      : d.Avg < (spec.MinVal ?? -Infinity) ? `▼ Below MIN ${spec.MinVal?.toFixed(2) ?? '—'}`
         : d.Avg > (spec.UCL ?? Infinity) ? `▲ Above UCL ${spec.UCL?.toFixed(2) ?? '—'}`
           : d.Avg < (spec.LCL ?? -Infinity) ? `▼ Below LCL ${spec.LCL?.toFixed(2) ?? '—'}`
             : null

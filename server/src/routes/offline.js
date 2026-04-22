@@ -22,15 +22,6 @@ const {
 router.use(attachAuth)
 
 // ─── VALID PROCESS KEYWORDS ───────────────────────────────────────────────────
-
-// WHY: SPEC_PROCESSES ใช้กับ sp_Spec_SPC_Offline โดยตรง
-// DATA_PROCESSES ใช้กับ sp_SPC_Offline_Data_F_Get
-// ALL_SPEC_PROCESSES ใช้กับ route validation ที่รองรับ Adh/Oil ด้วย
-//
-// Adh/Oil เป็น sub-process ของ Weight:
-//   - sp_Spec_SPC_Offline รับแค่ Weight (ไม่รู้จัก Adh/Oil)
-//   - ต้องแปลง Adh/Oil → Weight ก่อนเรียก SP
-//   - แต่ sp_SPC_Offline_Data_F_Get รับ Adh/Oil โดยตรง
 const SPEC_PROCESSES = ['Oven', 'Frige', 'Weight']
 const DATA_PROCESSES = ['Frige', 'Adh', 'Oil', 'Oven']
 const ALL_SPEC_PROCESSES = ['Oven', 'Frige', 'Weight', 'Adh', 'Oil']
@@ -38,35 +29,17 @@ const ALL_SPEC_PROCESSES = ['Oven', 'Frige', 'Weight', 'Adh', 'Oil']
 // ─── CACHE ────────────────────────────────────────────────────────────────────
 const specCache = createCache('offline-spec')
 
-// ─── NORMALIZE RECORDSETS ─────────────────────────────────────────────────────
-// WHY: sp_Spec_SPC_Offline คืน recordsets ต่างกันตาม process
-//
-// Frige/Oven  → 5 recordsets: [Types, Models, Machines, Spec, Specs]
-// Weight(Adh/Oil) → 3 recordsets: [Machines, Spec, Specs]
-//   → ไม่มี Types/Models เพราะ Weight ไม่มี Type filter ใน UI
-//
-// WHY pad เป็น 5 sets: ให้ทุก handler ใช้ index [0..4] เหมือนกันได้เลย
-// ไม่ต้อง if/else ใน handler แต่ละตัว
-// function normalizeRecordsets(process, recordsets) {
-//   if (process === 'Adh' || process === 'Oil') {
-//     return [
-//       [],                  // [0] Types   — ไม่มีใน Weight SP
-//       [],                  // [1] Models  — ไม่มีใน Weight SP
-//       recordsets[0] ?? [], // [2] Machines
-//       recordsets[1] ?? [], // [3] Spec (single row by ID)
-//       recordsets[2] ?? [], // [4] Specs (full list)
-//     ]
-//   }
-//   return recordsets
-// }
-
+// ─── GET OFFLINE RECORDSETS ───────────────────────────────────────────────────
 async function getOfflineRecordsets(process) {
-  const CACHE_KEY = `sp_Spec_SPC_Offline_${process}`
-  const cached = specCache.get(CACHE_KEY)
-  if (cached) return cached
+  // WHY: Map internal process keys to exact DB expected strings
+  const dbProcess = process === 'Oven' ? 'Baking Oven' : (process === 'Frige' ? 'Refrigerator' : process)
+  
+  const CACHE_KEY = `sp_Spec_SPC_Offline_${dbProcess}`
+  // const cached = specCache.get(CACHE_KEY)
+  // if (cached) return cached
 
   const result = await masterPool.request()
-    .input('Process', sql.NVarChar(100), process)
+    .input('Process', sql.NVarChar(100), dbProcess)
     .execute('dbo.sp_Spec_SPC_Offline')
 
   const raw = result.recordsets
@@ -75,21 +48,30 @@ async function getOfflineRecordsets(process) {
   if (raw.length === 5) {
     // Frige / Oven → [Types, Models, Machines, Spec, Specs]
     normalized = raw
-  } else if (raw.length === 3) {
-    // Weight → [Machines, Spec, Specs]
+  } else if (raw.length === 4) {
+    // Oil / Adh / Weight (New SP) → [Models, Machines, Spec, Specs]
     normalized = [
-      [],          // [0] Types
-      [],          // [1] Models
+      [],           // [0] Types
+      raw[0] ?? [], // [1] Models
+      raw[1] ?? [], // [2] Machines
+      raw[2] ?? [], // [3] Spec
+      raw[3] ?? [], // [4] Specs
+    ]
+  } else if (raw.length === 3) {
+    // Weight (Old SP) → [Machines, Spec, Specs]
+    normalized = [
+      [],           // [0] Types
+      [],           // [1] Models
       raw[0] ?? [], // [2] Machines
       raw[1] ?? [], // [3] Spec
       raw[2] ?? [], // [4] Specs
     ]
   } else if (raw.length === 2) {
-    // Adh / Oil → [Spec, Specs]  (SP รู้จัก Adh/Oil โดยตรง ไม่มี Machines)
+    // Adh / Oil (Minimal SP) → [Spec, Specs]
     normalized = [
-      [],          // [0] Types
-      [],          // [1] Models
-      [],          // [2] Machines
+      [],           // [0] Types
+      [],           // [1] Models
+      [],           // [2] Machines
       raw[0] ?? [], // [3] Spec
       raw[1] ?? [], // [4] Specs
     ]
@@ -103,20 +85,17 @@ async function getOfflineRecordsets(process) {
 
 // ─── VALIDATION SCHEMAS ───────────────────────────────────────────────────────
 const specUpdateSchema = z.object({
-  MaxVal: z.number({ invalid_type_error: 'MaxVal must be a number' }).optional(),
-  MinVal: z.number({ invalid_type_error: 'MinVal must be a number' }).optional(),
+  MaxVal:    z.number({ invalid_type_error: 'MaxVal must be a number' }).optional(),
+  MinVal:    z.number({ invalid_type_error: 'MinVal must be a number' }).optional(),
   // WHY: UCL/CL/LCL nullable เพราะ Oven ไม่มีใน DB
-  UCL: z.number({ invalid_type_error: 'UCL must be a number' }).nullable().optional(),
-  CL: z.number({ invalid_type_error: 'CL must be a number' }).nullable().optional(),
-  LCL: z.number({ invalid_type_error: 'LCL must be a number' }).nullable().optional(),
-  I_Max: z.number({ invalid_type_error: 'I_Max must be a number' }).optional(),
-  I_Min: z.number({ invalid_type_error: 'I_Min must be a number' }).optional(),
-  MR_Max: z.number({ invalid_type_error: 'MR_Max must be a number' }).optional(),
-  MR_Min: z.number({ invalid_type_error: 'MR_Min must be a number' }).optional(),
-  Unit: z.string().max(10).optional(),
+  UCL:       z.number({ invalid_type_error: 'UCL must be a number' }).nullable().optional(),
+  CL:        z.number({ invalid_type_error: 'CL must be a number' }).nullable().optional(),
+  LCL:       z.number({ invalid_type_error: 'LCL must be a number' }).nullable().optional(),
+  R_UCL:     z.number({ invalid_type_error: 'R_UCL must be a number' }).optional(),
+  R_LCL:     z.number({ invalid_type_error: 'R_LCL must be a number' }).optional(),
+  Unit:      z.string().max(5).optional(),
   Frequency: z.string().max(50).optional(),
-  Reason: z.string().min(1, 'Reason for change is required').max(2000),
-  // WHY: เพิ่ม Adh/Oil เพราะ WeightPage ส่ง process=Adh หรือ Oil ตอน PUT
+  Reason:    z.string().min(1, 'Reason for change is required').max(2000),
   process: z.enum(['Oven', 'Frige', 'Weight', 'Adh', 'Oil'], {
     errorMap: () => ({ message: `process must be one of: ${ALL_SPEC_PROCESSES.join(', ')}` }),
   }),
@@ -128,9 +107,6 @@ const specUpdateSchema = z.object({
 router.get('/filters/types', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
 
-  // WHY: เปลี่ยนเป็น ALL_SPEC_PROCESSES
-  // Adh/Oil จะได้ [] กลับไปเพราะ recordsets[0] = [] จาก normalize
-  // ไม่ return 400 เพราะ frontend อาจถามได้และรับ empty array ได้
   if (!ALL_SPEC_PROCESSES.includes(process))
     return res.status(400).json({
       success: false,
@@ -155,8 +131,6 @@ router.get('/filters/models', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
   const typeId = sanitizeNumber(req.query.typeId, 1, 99999)
 
-  // WHY: เปลี่ยนเป็น ALL_SPEC_PROCESSES
-  // Adh/Oil จะได้ [] กลับไปเพราะ recordsets[1] = [] จาก normalize
   if (!ALL_SPEC_PROCESSES.includes(process))
     return res.status(400).json({
       success: false,
@@ -169,11 +143,11 @@ router.get('/filters/models', async (req, res) => {
     let rows = recordsets[1] ?? []
     if (typeId) rows = rows.filter(r => r.ModelTypeID === typeId)
 
-      const data = deduplicateByKey(rows, 'ModelCoreID', r => ({
-        ModelTypeID: r.ModelTypeID,
-        ModelCoreID: r.ModelCoreID,
-        FullModelName: r.FullModelName,
-      }))
+    const data = deduplicateByKey(rows, 'ModelCoreID', r => ({
+      ModelTypeID:   r.ModelTypeID,
+      ModelCoreID:   r.ModelCoreID,
+      FullModelName: r.FullModelName,
+    }))
     res.json({ success: true, data })
   } catch (err) {
     handleServerError(res, err, 'GET /offline/filters/models')
@@ -184,8 +158,6 @@ router.get('/filters/models', async (req, res) => {
 router.get('/filters/machines', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
 
-  // WHY: เปลี่ยนเป็น ALL_SPEC_PROCESSES
-  // Adh/Oil มี Machines recordset (index 2 หลัง normalize) → ต้องดึงได้
   if (!ALL_SPEC_PROCESSES.includes(process))
     return res.status(400).json({
       success: false,
@@ -197,9 +169,9 @@ router.get('/filters/machines', async (req, res) => {
     const recordsets = await getOfflineRecordsets(process)
     const data = (recordsets[2] ?? []).map(r => ({
       SpecOfflineID: r.ID,
-      ModelCoreID: r.ModelCoreID,  
-      ProcessName: r.ProcessName,
-      Machine: r.Machine,
+      ModelCoreID:   r.ModelCoreID,
+      ProcessName:   r.ProcessName,
+      Machine:       r.Machine,
     }))
     res.json({ success: true, data })
   } catch (err) {
@@ -212,7 +184,7 @@ router.get('/filters/machines', async (req, res) => {
 // GET /api/offline/spec?process=Oven&specId=4
 router.get('/spec', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
-  const specId = sanitizeNumber(req.query.specId, 1, 99999)
+  const specId  = sanitizeNumber(req.query.specId, 1, 99999)
 
   if (!ALL_SPEC_PROCESSES.includes(process))
     return res.status(400).json({
@@ -224,7 +196,6 @@ router.get('/spec', async (req, res) => {
 
   try {
     logAudit(req, 'GET_OFFLINE_SPEC', `process: ${process}, specId: ${specId}`)
-    // WHY: ส่ง process ตรงๆ — ไม่ต้องแปลง Adh/Oil → Weight
     const recordsets = await getOfflineRecordsets(process)
     const raw = (recordsets[3] ?? []).find(r => r.ID === specId)
     if (!raw)
@@ -234,18 +205,18 @@ router.get('/spec', async (req, res) => {
       success: true,
       data: {
         SpecOfflineID: raw.ID,
-        ProcessName: raw.ProcessName,
-        MaxVal: raw.Max,
-        UCL: raw.UCL ?? null,
-        CL: raw.CL ?? null,
-        LCL: raw.LCL ?? null,
-        MinVal: raw.Min,
-        I_Max: raw['I-Max'],
-        I_Min: raw['I-Min'],
-        MR_Max: raw['MR-Max'],
-        MR_Min: raw['MR-Min'],
-        Unit: raw.Unit,
-        Frequency: raw.Frequency,
+        ProcessName:   raw.ProcessName,
+        MaxVal:        raw.Max  ?? raw.MaxVal ?? null,
+        MinVal:        raw.Min  ?? raw.MinVal ?? null,
+        UCL:           raw.UCL  ?? null,
+        CL:            raw.CL   ?? null,
+        LCL:           raw.LCL  ?? null,
+        IMax:          raw['I-Max']  ?? null,
+        IMin:          raw['I-Min']  ?? null,
+        MRMax:         raw['MR-Max'] ?? null,
+        MRMin:         raw['MR-Min'] ?? null,
+        Unit:          raw.Unit      ?? '',
+        Frequency:     raw.Frequency ?? '',
       },
     })
   } catch (err) {
@@ -265,30 +236,26 @@ router.get('/specs', async (req, res) => {
 
   try {
     logAudit(req, 'GET_OFFLINE_SPECS', `process: ${process}`)
-    // WHY: ส่ง process ตรงๆ — SP รู้จัก Adh/Oil/Weight/Oven/Frige ทั้งหมด
     const recordsets = await getOfflineRecordsets(process)
-
-    // console.log(`[specs] process=${process} recordsets.length=${recordsets.length}`)
-    // console.log(`[specs] recordsets[4] length=${recordsets[4]?.length ?? 'undefined'}`)
-    // console.log(`[specs] first row keys:`, recordsets[4]?.[0] ? Object.keys(recordsets[4][0]) : 'empty')
 
     const data = (recordsets[4] ?? []).map(r => ({
       SpecOfflineID: r.ID,
-      Type: r.Type,
+      Type:          r.Type,
       ModelCoreName: r.ModelCoreName ?? r.ModelName ?? r.Model ?? null,
-      ProcessName: r.ProcessName,
-      Machine: r.Machine,
-      MaxVal: r.Max,
-      UCL: r.UCL ?? null,
-      CL: r.CL ?? null,
-      LCL: r.LCL ?? null,
-      MinVal: r.Min,
-      I_Max: r['I-Max'],
-      I_Min: r['I-Min'],
-      MR_Max: r['MR-Max'],
-      MR_Min: r['MR-Min'],
-      Unit: r.Unit,
-      Frequency: r.Frequency,
+      ProcessName:   r.ProcessName,
+      Machine:       r.Machine,
+      MaxVal:        r.Max  ?? r.MaxVal ?? null,
+      MinVal:        r.Min  ?? r.MinVal ?? null,
+      UCL:           r.UCL  ?? null,
+      CL:            r.CL   ?? null,
+      LCL:           r.LCL  ?? null,
+      // WHY: SP column อาจเป็น R-UCL / MR-Max / I-Max → map เป็น R_UCL/R_CL/R_LCL
+      I_Max:         r.I_Max     ?? null,
+      I_Min:         r.I_Min     ?? null,
+      MR_Max:        r.MR_Max    ?? null,
+      MR_Min:        r.MR_Min    ?? null,
+      Unit:          r.Unit      ?? '',
+      Frequency:     r.Frequency ?? '',
     }))
     res.json({ success: true, data })
   } catch (err) {
@@ -310,7 +277,7 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
     return res.status(400).json({ success: false, message })
   }
 
-  const body = parsed.data
+  const body   = parsed.data
   const userId = getUserId(req)
 
   if (body.MaxVal !== undefined && body.MinVal !== undefined && body.MinVal >= body.MaxVal)
@@ -322,37 +289,38 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
       return res.status(422).json({ success: false, message: 'Control limits must be ordered: LCL < CL < UCL' })
   }
 
+  // WHY: R_UCL ต้องมากกว่า 0 ถ้าส่งมา
+  if (body.R_UCL !== undefined && body.R_UCL <= 0)
+    return res.status(422).json({ success: false, message: 'R_UCL must be greater than 0' })
+
   try {
     logAudit(req, 'PUT_OFFLINE_SPEC_CONFIG', `specId: ${specId}, process: ${body.process}, reason: ${body.Reason}`)
 
     const result = await masterPool.request()
-      .input('SpecOfflineID', sql.Int, specId)
-      .input('NewMax', sql.Decimal(6, 3), body.MaxVal ?? null)
-      .input('NewMin', sql.Decimal(6, 3), body.MinVal ?? null)
-      .input('NewUCL', sql.Decimal(6, 3), body.UCL ?? null)
-      .input('NewCL', sql.Decimal(6, 3), body.CL ?? null)
-      .input('NewLCL', sql.Decimal(6, 3), body.LCL ?? null)
-      .input('NewI_Max', sql.Decimal(6, 3), body.I_Max ?? null)
-      .input('NewI_Min', sql.Decimal(6, 3), body.I_Min ?? null)
-      .input('NewMR_Max', sql.Decimal(6, 3), body.MR_Max ?? null)
-      .input('NewMR_Min', sql.NVarChar(6), body.MR_Min != null ? String(body.MR_Min) : null)  // ← nvarchar ใน SP!
-      .input('NewUnit', sql.NVarChar(10), body.Unit ?? null)
-      .input('NewFrequency', sql.NVarChar(100), body.Frequency ?? null)
-      .input('Reason', sql.NVarChar(sql.MAX), body.Reason ?? null)
-      .input('UpdateDate', sql.DateTime2(0), new Date())
-      .input('UpdateBy', sql.Int, userId)
+      .input('SpecOfflineID', sql.Int,          specId)
+      .input('NewMax',        sql.Decimal(6, 3), body.MaxVal    ?? null)
+      .input('NewMin',        sql.Decimal(6, 3), body.MinVal    ?? null)
+      .input('NewUCL',        sql.Decimal(6, 3), body.UCL       ?? null)
+      .input('NewCL',         sql.Decimal(6, 3), body.CL        ?? null)
+      .input('NewLCL',        sql.Decimal(6, 3), body.LCL       ?? null)
+      // Map to SP parameter names (@NewI_Max, @NewI_Min, etc)
+      .input('NewI_Max',      sql.Decimal(6, 3), body.I_Max     ?? null)
+      .input('NewI_Min',      sql.Decimal(6, 3), body.I_Min     ?? null)
+      .input('NewMR_Max',     sql.Decimal(6, 3), body.MR_Max    ?? null)
+      .input('NewMR_Min',     sql.NVarChar(6),   body.MR_Min    ?? null)
+      .input('NewUnit',       sql.NVarChar(10),  body.Unit      ?? null)
+      .input('NewFrequency',  sql.NVarChar(100), body.Frequency ?? null)
+      .input('Reason',        sql.NVarChar(sql.MAX), body.Reason ?? null)
+      .input('UpdateDate',    sql.DateTime2(0),  new Date())
+      .input('UpdateBy',      sql.Int,           userId)
       .execute('dbo.sp_Spec_SPC_Offline_Config_Update')
 
     // WHY: clear cache ตาม process ที่แก้
     // Adh/Oil share SP เดียวกับ Weight → ต้อง clear ทั้งคู่
     specCache.delete(`sp_Spec_SPC_Offline_${body.process}`)
-
     if (body.process === 'Adh' || body.process === 'Oil') {
-      // WHY: Adh/Oil ใช้ SP เดียวกับ Weight
-      // แก้ Adh → Weight SP data เปลี่ยน → clear Weight cache ด้วย
       specCache.delete('sp_Spec_SPC_Offline_Weight')
     } else if (body.process === 'Weight') {
-      // WHY: แก้ Weight → Adh และ Oil ที่ใช้ SP เดียวกันก็เปลี่ยนด้วย
       specCache.delete('sp_Spec_SPC_Offline_Adh')
       specCache.delete('sp_Spec_SPC_Offline_Oil')
     }
@@ -374,7 +342,6 @@ router.post('/data', requireAdmin, async (req, res) => {
 
   const avgOrValue = avg ?? value
 
-  // อย่างน้อยต้องมีค่าใดค่าหนึ่ง
   if (!process || !specId || !dateTime || (avg == null && value == null && x1 == null))
     return res.status(400).json({ success: false, message: 'process, specId, dateTime, and at least one value/avg/x1 required' })
 
@@ -388,18 +355,18 @@ router.post('/data', requireAdmin, async (req, res) => {
     logAudit(req, 'POST_OFFLINE_DATA', `process: ${process}, specId: ${specId}`)
 
     const result = await qcPool.request()
-      .input('Process', sql.NVarChar(50), process)
-      .input('DateTime', sql.NVarChar(30), dateTime)
-      .input('LotMO', sql.NVarChar(100), lotMO ?? null)
-      .input('Shift', sql.NVarChar(3), shift ?? null)
-      .input('SpecOfflineID', sql.Int, specId)
-      .input('Head', sql.NVarChar(3), head ?? null)
-      .input('X1', sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
-      .input('X2', sql.Decimal(7, 4), x2 != null ? Number(x2) : null)
-      .input('X3', sql.Decimal(7, 4), x3 != null ? Number(x3) : null)
-      .input('X4', sql.Decimal(7, 4), x4 != null ? Number(x4) : null)
-      .input('X5', sql.Decimal(7, 4), x5 != null ? Number(x5) : null)
-      .input('AvgOrValue', sql.Decimal(7, 4), Number(avgOrValue))
+      .input('Process',       sql.NVarChar(50),  process)
+      .input('DateTime',      sql.NVarChar(30),  dateTime)
+      .input('LotMO',         sql.NVarChar(100), lotMO ?? null)
+      .input('Shift',         sql.NVarChar(3),   shift ?? null)
+      .input('SpecOfflineID', sql.Int,           specId)
+      .input('Head',          sql.NVarChar(3),   head ?? null)
+      .input('X1',            sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
+      .input('X2',            sql.Decimal(7, 4), x2 != null ? Number(x2) : null)
+      .input('X3',            sql.Decimal(7, 4), x3 != null ? Number(x3) : null)
+      .input('X4',            sql.Decimal(7, 4), x4 != null ? Number(x4) : null)
+      .input('X5',            sql.Decimal(7, 4), x5 != null ? Number(x5) : null)
+      .input('AvgOrValue',    sql.Decimal(7, 4), Number(avgOrValue))
       .execute('dbo.sp_SPC_Offline_Data_F_Insert')
 
     const row = result.recordset?.[0] ?? null
@@ -429,7 +396,6 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
       message: `process required and must be one of: ${DATA_PROCESSES.join(', ')}`,
     })
 
-  // อย่างน้อยต้องมีค่าใดค่าหนึ่ง
   if (avg === undefined && value === undefined && x1 === undefined)
     return res.status(400).json({ success: false, message: 'At least one of avg, value, x1-x5 required' })
 
@@ -437,16 +403,16 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
     logAudit(req, 'PUT_OFFLINE_DATA', `id: ${recordId}, process: ${process}`)
 
     const result = await qcPool.request()
-      .input('ID', sql.Int, recordId)
-      .input('Process', sql.NVarChar(50), process)
-      .input('Head', sql.NVarChar(50), head ?? null)
-      .input('X1', sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
-      .input('X2', sql.Decimal(7, 4), x2 != null ? Number(x2) : null)
-      .input('X3', sql.Decimal(7, 4), x3 != null ? Number(x3) : null)
-      .input('X4', sql.Decimal(7, 4), x4 != null ? Number(x4) : null)
-      .input('X5', sql.Decimal(7, 4), x5 != null ? Number(x5) : null)
-      .input('Avg', sql.Decimal(7, 4), avg != null ? Number(avg) : null)
-      .input('Value', sql.Decimal(7, 4), value != null ? Number(value) : null)
+      .input('ID',      sql.Int,           recordId)
+      .input('Process', sql.NVarChar(50),  process)
+      .input('Head',    sql.NVarChar(50),  head ?? null)
+      .input('X1',      sql.Decimal(7, 4), x1    != null ? Number(x1)    : null)
+      .input('X2',      sql.Decimal(7, 4), x2    != null ? Number(x2)    : null)
+      .input('X3',      sql.Decimal(7, 4), x3    != null ? Number(x3)    : null)
+      .input('X4',      sql.Decimal(7, 4), x4    != null ? Number(x4)    : null)
+      .input('X5',      sql.Decimal(7, 4), x5    != null ? Number(x5)    : null)
+      .input('Avg',     sql.Decimal(7, 4), avg   != null ? Number(avg)   : null)
+      .input('Value',   sql.Decimal(7, 4), value != null ? Number(value) : null)
       .execute('dbo.sp_SPC_Offline_Data_F_Update')
 
     if (!result.recordset?.length)
@@ -479,45 +445,40 @@ router.delete('/data/:id', requireAdmin, async (req, res) => {
 
 // ─── SECTION 3: DATA ──────────────────────────────────────────────────────────
 
-// WHY: แยก adapter function ออกมาจาก .map() ใน handler
-// SP แต่ละ process คืน column ชื่อต่างกัน (Avg vs Value)
-// TODO: แก้ SP ให้คืน column ชื่อเดียวกันทุก process แล้วลบ adapter นี้
 function normalizeDataRow(s) {
   return {
-    id: s.ID ?? s.id ?? null,
-    dateTime: s.DateTime ?? s.dateTime ?? null,
-    lotMOID: s.LotMOID ?? s.lotMOID ?? null,
-    lotMO: s.LotMO ?? s.lotMO ?? s.Lot ?? s.lot ?? null,
-    shift: s.Shift ?? s.shift ?? null,
+    id:            s.ID          ?? s.id          ?? null,
+    dateTime:      s.DateTime    ?? s.dateTime    ?? null,
+    lotMOID:       s.LotMOID     ?? s.lotMOID     ?? null,
+    lotMO:         s.LotMO       ?? s.lotMO       ?? s.Lot ?? s.lot ?? null,
+    shift:         s.Shift       ?? s.shift       ?? null,
     specOfflineID: s.SpecOfflineID ?? s.specOfflineID ?? null,
-    head: s.Head ?? s.head ?? null,
-    x1: s.X1 ?? s.x1 ?? null,
-    x2: s.X2 ?? s.x2 ?? null,
-    x3: s.X3 ?? s.x3 ?? null,
-    x4: s.X4 ?? s.x4 ?? null,
-    x5: s.X5 ?? s.x5 ?? null,
-    avg: s.Avg ?? s.avg ?? s.Value ?? s.value ?? s.Temp ?? s.temp ?? s.Temperature ?? s.temperature ?? null,
+    head:          s.Head        ?? s.head        ?? null,
+    x1:            s.X1          ?? s.x1          ?? null,
+    x2:            s.X2          ?? s.x2          ?? null,
+    x3:            s.X3          ?? s.x3          ?? null,
+    x4:            s.X4          ?? s.x4          ?? null,
+    x5:            s.X5          ?? s.x5          ?? null,
+    avg:           s.Avg         ?? s.avg         ?? s.Value ?? s.value
+                   ?? s.Temp     ?? s.temp        ?? s.Temperature ?? s.temperature ?? null,
   }
 }
 
 // GET /api/offline/data?process=Weight&specId=1&startDate=2026-03-01&endDate=2026-03-31
 router.get('/data', async (req, res) => {
-  const process = sanitizeString(req.query.process, 20)
-  const specId = sanitizeNumber(req.query.specId, 1, 99999)
-  const monthlyOrDaily = req.query.monthlyOrDaily
-    ? sanitizeString(req.query.monthlyOrDaily, 50)
-    : null
-  const startDate = req.query.startDate ? sanitizeString(req.query.startDate, 10) : null
-  const endDate = req.query.endDate ? sanitizeString(req.query.endDate, 10) : null
-  const month = req.query.month ? sanitizeNumber(req.query.month, 1, 12) : null
-  const year = req.query.year ? sanitizeNumber(req.query.year, 2000, 2100) : null
-  const shift = req.query.shift ? sanitizeString(req.query.shift, 10) : null
-  const head = req.query.head ? sanitizeString(req.query.head, 50) : null
-  const useReal = req.query.useReal === 'true'
-  const model = req.query.model ? sanitizeString(req.query.model, 100) : null
+  const process        = sanitizeString(req.query.process, 20)
+  const specId         = sanitizeNumber(req.query.specId, 1, 99999)
+  const monthlyOrDaily = req.query.monthlyOrDaily ? sanitizeString(req.query.monthlyOrDaily, 50) : null
+  const startDate      = req.query.startDate ? sanitizeString(req.query.startDate, 10) : null
+  const endDate        = req.query.endDate   ? sanitizeString(req.query.endDate,   10) : null
+  const month          = req.query.month  ? sanitizeNumber(req.query.month,  1,    12)   : null
+  const year           = req.query.year   ? sanitizeNumber(req.query.year,   2000, 2100) : null
+  const shift          = req.query.shift  ? sanitizeString(req.query.shift,  10)         : null
+  const head           = req.query.head   ? sanitizeString(req.query.head,   50)         : null
+  const useReal        = req.query.useReal === 'true'
+  const model          = req.query.model  ? sanitizeString(req.query.model,  100)        : null
 
   // ─── VALIDATION ─────────────────────────────────────────────────────────────
-
   if (!DATA_PROCESSES.includes(process))
     return res.status(400).json({
       success: false,
@@ -532,68 +493,29 @@ router.get('/data', async (req, res) => {
   if (endDate && !isValidDate(endDate))
     return res.status(400).json({ success: false, message: 'Invalid endDate format. Use YYYY-MM-DD' })
 
-  // Frige → ต้องมี monthlyOrDaily
   if (process === 'Frige') {
     if (!monthlyOrDaily || !['Daily', 'Monthly'].includes(monthlyOrDaily))
-      return res.status(400).json({
-        success: false,
-        message: 'monthlyOrDaily required for Frige: "Daily" or "Monthly"',
-      })
-    if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
-      return res.status(400).json({
-        success: false,
-        message: 'startDate and endDate required for Frige Daily',
-      })
+      return res.status(400).json({ success: false, message: 'monthlyOrDaily required for Frige: "Daily" or "Monthly"' })
+    if (monthlyOrDaily === 'Daily'   && (!startDate || !endDate))
+      return res.status(400).json({ success: false, message: 'startDate and endDate required for Frige Daily' })
     if (monthlyOrDaily === 'Monthly' && (!month || !year))
-      return res.status(400).json({
-        success: false,
-        message: 'month and year required for Frige Monthly',
-      })
+      return res.status(400).json({ success: false, message: 'month and year required for Frige Monthly' })
   }
 
-  // Adh / Oil (Weight sub-process) → ต้องมี month + year
   if (process === 'Adh' || process === 'Oil') {
     if (!month || !year)
-      return res.status(400).json({
-        success: false,
-        message: 'month and year required for Adh/Oil process',
-      })
+      return res.status(400).json({ success: false, message: 'month and year required for Adh/Oil process' })
   }
 
-  // Oven → แยก validation ตาม useReal และ monthlyOrDaily
   if (process === 'Oven') {
     if (!monthlyOrDaily || !['Daily', 'Monthly'].includes(monthlyOrDaily))
-      return res.status(400).json({
-        success: false,
-        message: 'monthlyOrDaily required for Oven: "Daily" or "Monthly"',
-      })
-
-    if (useReal) {
-      if (monthlyOrDaily === 'Monthly' && (!month || !year))
-        return res.status(400).json({
-          success: false,
-          message: 'month and year required for Oven Monthly real data',
-        })
-      if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
-        return res.status(400).json({
-          success: false,
-          message: 'startDate and endDate required for Oven Daily real data',
-        })
-    } else {
-      if (monthlyOrDaily === 'Monthly' && (!month || !year))
-        return res.status(400).json({
-          success: false,
-          message: 'month and year required for Oven Monthly fake data',
-        })
-      if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
-        return res.status(400).json({
-          success: false,
-          message: 'startDate and endDate required for Oven Daily fake data',
-        })
-    }
+      return res.status(400).json({ success: false, message: 'monthlyOrDaily required for Oven: "Daily" or "Monthly"' })
+    if (monthlyOrDaily === 'Monthly' && (!month || !year))
+      return res.status(400).json({ success: false, message: 'month and year required for Oven Monthly' })
+    if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
+      return res.status(400).json({ success: false, message: 'startDate and endDate required for Oven Daily' })
   }
 
-  // Permission check สำหรับ real data
   if (useReal && !['admin', 'supervisor'].includes(req.auth?.role))
     return res.status(403).json({ success: false, message: 'Permission denied for real data.' })
 
@@ -612,43 +534,40 @@ router.get('/data', async (req, res) => {
       if (process === 'Oven') {
         result = await qcPool.request()
           .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily)
-          .input('Month', sql.Int, month ?? null)
-          .input('Year', sql.Int, year ?? null)
-          .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
-          .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
-          .input('SpecOfflineID', sql.Int, specId)
+          .input('Month',          sql.Int,          month ?? null)
+          .input('Year',           sql.Int,          year  ?? null)
+          .input('StartDate',      sql.DateTime,     startDate ? new Date(startDate) : null)
+          .input('EndDate',        sql.DateTime,     endDate   ? new Date(endDate)   : null)
+          .input('SpecOfflineID',  sql.Int,          specId)
           .execute('dbo.sp_SPC_Offline_Data_R_Oven_Get')
-    
+
       } else if (process === 'Oil') {
         result = await qcPool.request()
-          .input('SpecOfflineID', sql.Int, specId)
-          .input('Month', sql.Int, month)
-          .input('Year', sql.Int, year)
-          .input('Head', sql.NVarChar(50), head ?? null)
+          .input('SpecOfflineID', sql.Int,          specId)
+          .input('Month',         sql.Int,          month)
+          .input('Year',          sql.Int,          year)
+          .input('Head',          sql.NVarChar(50), head ?? null)
           .execute('dbo.sp_SPC_Offline_Data_R_Oil_Get')
 
-          // console.log('[R_Oil_Get] rowCount:', result.recordset?.length)
-          // console.log('[R_Oil_Get] first row keys:', result.recordset?.[0] ? Object.keys(result.recordset[0]) : 'empty')
-          // console.log('[R_Oil_Get] first row:', result.recordset?.[0])
-    
       } else if (process === 'Frige') {
         result = await qcPool.request()
           .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
-          .input('Month', sql.Int, month ?? null)
-          .input('Year', sql.Int, year ?? null)
-          .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
-          .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
+          .input('Month',          sql.Int,          month ?? null)
+          .input('Year',           sql.Int,          year  ?? null)
+          .input('StartDate',      sql.DateTime,     startDate ? new Date(startDate) : null)
+          .input('EndDate',        sql.DateTime,     endDate   ? new Date(endDate)   : null)
           .execute('dbo.sp_SPC_Offline_Data_R_Freezer_Get')
-    
+
       } else if (process === 'Adh') {
-        if (!model) return res.status(400).json({ success: false, message: 'model required for Adh real data' })
-    
+        if (!model)
+          return res.status(400).json({ success: false, message: 'model required for Adh real data' })
+
         result = await qcPool.request()
           .input('Model', sql.NVarChar(100), model)
-          .input('Month', sql.Int, month)
-          .input('Year', sql.Int, year)
+          .input('Month', sql.Int,           month)
+          .input('Year',  sql.Int,           year)
           .execute('dbo.sp_SPC_Offline_Data_R_ADH_Get')
-    
+
         result.recordset = result.recordset.filter(r =>
           new RegExp(`^${model}[LR]?$`).test(r.Model ?? '') &&
           r.Value != null &&
@@ -656,32 +575,29 @@ router.get('/data', async (req, res) => {
           r.Lot !== 'NP'
         )
       }
-    
+
     } else {
       // Fake Data
       result = await qcPool.request()
-        .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
-        .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
-        .input('SpecOfflineID', sql.Int, specId)
-        .input('Process', sql.NVarChar(50), process)
+        .input('StartDate',      sql.DateTime,    startDate ? new Date(startDate) : null)
+        .input('EndDate',        sql.DateTime,    endDate   ? new Date(endDate)   : null)
+        .input('SpecOfflineID',  sql.Int,         specId)
+        .input('Process',        sql.NVarChar(50), process)
         .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
-        .input('Month', sql.Int, month ?? null)
-        .input('Year', sql.Int, year ?? null)
-        .input('Shift', sql.NVarChar(10), shift ?? null)
-        .input('Head', sql.NVarChar(50), head ?? null)
+        .input('Month',          sql.Int,          month ?? null)
+        .input('Year',           sql.Int,          year  ?? null)
+        .input('Shift',          sql.NVarChar(10), shift ?? null)
+        .input('Head',           sql.NVarChar(50), head  ?? null)
         .execute('dbo.sp_SPC_Offline_Data_F_Get')
     }
 
-    // WHY: ไม่ใช้ pagination — ข้อมูล offline ถูก scope โดย month/date/shift อยู่แล้ว
-    // volume ต่อ query ไม่มากพอที่จะต้อง paginate (ไม่เกิน ~500 records/เดือน)
-    // การ paginate ทำให้ record ใหม่ที่เพิ่ง insert ถูกตัดออกจาก result → Chart ไม่อัพเดท
     const data = result.recordset.map(r => normalizeDataRow(serializeRow(r)))
 
     res.json({
       success: true,
       data,
       isReal: useReal,
-      count: data.length,
+      count:  data.length,
     })
   } catch (err) {
     handleServerError(res, err, 'GET /offline/data')
