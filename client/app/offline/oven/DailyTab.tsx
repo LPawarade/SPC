@@ -136,7 +136,7 @@ export default function DailyTab({ s }: { s: S }) {
               </div>
             </section>
 
-            {s.dChartData.length > 0 && (
+            {s.dTableData.length > 0 && (
               <section className={chartStyles.chartSection}>
                 <div className={chartStyles.chartSectionToolbar}>
                   <div className={chartStyles.chartSectionMeta}>
@@ -193,7 +193,7 @@ export default function DailyTab({ s }: { s: S }) {
                 </div>
               </section>
             )}
-            {s.dApplied && s.dChartData.length === 0 && !s.dLoading && (
+            {s.dApplied && s.dTableData.length === 0 && !s.dLoading && (
               <div className={layoutStyles.emptyState}><p>No records found for {fmtDate(s.dDate)}{s.dShift !== "ALL" ? ` Shift ${s.dShift}` : ""}</p></div>
             )}
           </>
@@ -220,11 +220,8 @@ function _DailyChart({ s }: { s: S }) {
           <YAxis domain={s.dDomain} ticks={s.dTicks} interval={0} tick={{ fontSize: 11, fill: s.colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={56} />
           <Tooltip content={<DailyTooltip />} cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }} />
 
-          {/* Spec lines */}
           <ReferenceLine y={s.dailySpec.max} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
           <ReferenceLine y={s.dailySpec.min} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-
-          {/* Control lines — UCL/LCL หรือ I-Max/I-Min */}
           {s.dailySpec.ucl != null && (
             <ReferenceLine y={s.dailySpec.ucl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
           )}
@@ -237,8 +234,6 @@ function _DailyChart({ s }: { s: S }) {
           {s.dailySpec.ucl == null && s.dailySpec.iMin != null && (
             <ReferenceLine y={s.dailySpec.iMin} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />
           )}
-
-          {/* CL */}
           {s.dailySpec.cl != null && (
             <ReferenceLine y={s.dailySpec.cl} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.6} />
           )}
@@ -251,12 +246,14 @@ function _DailyChart({ s }: { s: S }) {
             strokeWidth={1.5}
             strokeOpacity={0.9}
             dot={(p: { cx?: number; cy?: number; payload?: DailyDotPayload }) => {
+              if (!p.payload?.id && !p.payload?.label) return <g key="empty" />;
+              if ((p.payload?.lotMO ?? '').trim().toUpperCase() === 'NP') return <g key="np" />;
               const status = p.payload
                 ? getTempStatus(p.payload.temp, s.dailySpec)
                 : "ok";
               return (
                 <OfflineDot
-                  key={`d-${p.payload?.time}`}
+                  key={`d-${p.payload?.id}`}
                   cx={p.cx}
                   cy={p.cy}
                   status={status}

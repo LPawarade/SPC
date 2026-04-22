@@ -114,6 +114,15 @@ const STATUS_META = {
   ooc: { label: 'Out of Control', dotColor: '#dc2626' },
 }
 
+function isNPRow(d: ChartDataPoint): boolean {
+  const lot = (d.LotMO ?? '').trim().toUpperCase()
+  if (lot !== 'NP') return false
+  // ถ้า LotMO = NP แต่มีข้อมูลจริง → ไม่ใช่ NP จริงๆ
+  const hasData = [d.X1, d.X2, d.X3, d.X4, d.X5]
+    .some(v => v != null && Number.isFinite(v) && v !== 0)
+  return !hasData
+}
+
 function formatThaiDateTime(raw: string | undefined): string {
   if (!raw) return ''
   const d = new Date(raw)
@@ -190,6 +199,7 @@ export default function SPCDataTable({
   const [draft, setDraft] = useState<InsertDraft>(EMPTY_DRAFT)
   const [inserting, setInserting] = useState(false)
   const [insertError, setInsertError] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<number | null>(null)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const tbodyRef = useRef<HTMLTableSectionElement>(null)
@@ -300,44 +310,51 @@ export default function SPCDataTable({
   }, [confirmDelId, onDeleted])
 
   const handleInsert = useCallback(async () => {
-    // FIX: guard ป้องกัน insert เมื่อ real data (defensive)
     if (!draftValid || isReal) return
 
     const dateTime = buildDateTime(draft.date, draft.time)
-    if (!dateTime) {
-      setInsertError('Invalid date/time — please fill both fields')
-      return
-    }
-    if (derivedShift === '—') {
-      setInsertError('Cannot determine shift from the entered time')
-      return
-    }
+    if (!dateTime) { setInsertError('Invalid date/time'); return }
+    if (derivedShift === '—') { setInsertError('Cannot determine shift'); return }
 
     setInserting(true)
     setInsertError(null)
 
     try {
-      await insertInlineRow({
-        specId,
-        dateTime,
-        lotMO: (draft.lotMO ?? '').trim().toUpperCase(),
-        shift: derivedShift,
-        x1: draftParsed[0],
-        x2: draftParsed[1],
-        x3: draftParsed[2],
-        x4: draftParsed[3],
-        x5: draftParsed[4],
-      })
+      if (editingId !== null) {
+        // NP edit mode → PUT เพื่ออัพเดท row เดิม
+        const { updateInlineRow } = await import('@/app/lib/api')
+        await updateInlineRow(editingId, {
+          lotMO: (draft.lotMO ?? '').trim().toUpperCase(),
+          x1: draftParsed[0],
+          x2: draftParsed[1],
+          x3: draftParsed[2],
+          x4: draftParsed[3],
+          x5: draftParsed[4],
+        })
+      } else {
+        // Insert mode → POST row ใหม่
+        await insertInlineRow({
+          specId,
+          dateTime,
+          lotMO: (draft.lotMO ?? '').trim().toUpperCase(),
+          shift: derivedShift,
+          x1: draftParsed[0],
+          x2: draftParsed[1],
+          x3: draftParsed[2],
+          x4: draftParsed[3],
+          x5: draftParsed[4],
+        })
+      }
       await onInserted?.()
       setDraft(EMPTY_DRAFT)
       setShowInsert(false)
+      setEditingId(null)
     } catch (e) {
-      console.error('insertInlineRow error:', e)
-      setInsertError(e instanceof Error ? e.message : 'Insert failed')
+      setInsertError(e instanceof Error ? e.message : 'Save failed')
     } finally {
       setInserting(false)
     }
-  }, [draftValid, isReal, draft, draftParsed, derivedShift, specId, onInserted])
+  }, [draftValid, isReal, draft, draftParsed, derivedShift, specId, onInserted, editingId])
 
   const activeRowId = focusedIdx !== null ? `${tableId}-row-${focusedIdx}` : undefined
 
@@ -379,7 +396,12 @@ export default function SPCDataTable({
             <span className={styles.hintCount}>{data.length.toLocaleString()} rows</span>
             <button
               className={`${styles.insertBtn} ${showInsert ? styles.insertBtnActive : ''}`}
-              onClick={() => { setShowInsert(p => !p); setInsertError(null) }}
+              onClick={() => {
+                setShowInsert(p => !p)
+                setInsertError(null)
+                setEditingId(null)  // ← เพิ่ม
+                setDraft(EMPTY_DRAFT)
+              }}
               type="button"
             >
               <Plus size={11} />
@@ -469,6 +491,7 @@ export default function SPCDataTable({
               const val = isXBar ? d.Avg : d.r
               const isDeleting = deletingId === d.ID
               const isConfirm = confirmDelId === d.ID
+              const isNP = isNPRow(d)
 
               return (
                 <tr
@@ -481,9 +504,11 @@ export default function SPCDataTable({
                   className={[
                     styles.row,
                     vRow.index % 2 === 1 ? styles.rowEven : '',
-                    status === 'ooc' ? styles.rowOoc : '',
-                    status === 'warn' ? styles.rowWarn : '',
+                    // NP row ไม่แสดงสี ooc/warn
+                    !isNP && status === 'ooc' ? styles.rowOoc : '',
+                    !isNP && status === 'warn' ? styles.rowWarn : '',
                     focused ? styles.rowFocused : '',
+                    isNP ? styles.rowNP : '',   // ← class สำหรับ NP (เพิ่มใน CSS)
                   ].filter(Boolean).join(' ')}
                   onClick={() => { navigateTo(vRow.index); setConfirmDelId(null) }}
                   onDoubleClick={() => { if (isAdmin && onEdit) onEdit(d) }}
@@ -497,8 +522,9 @@ export default function SPCDataTable({
                   </td>
 
                   {([1, 2, 3, 4, 5] as const).map(i => {
-                    const xVal = d[`X${i}` as keyof ChartDataPoint] as number
-                    const outSpec = xVal > spec.MaxVal || xVal < spec.MinVal
+                    const xVal = d[`X${i}` as keyof ChartDataPoint] as number | null
+                    const hasVal = xVal != null && Number.isFinite(xVal)
+                    const outSpec = hasVal && (xVal! > spec.MaxVal || xVal! < spec.MinVal)
                     return (
                       <td
                         key={i}
@@ -507,22 +533,36 @@ export default function SPCDataTable({
                           styles.td, styles.tdNum, styles.tdMono,
                           outSpec ? styles.tdViolation : '',
                         ].filter(Boolean).join(' ')}
-                        title={outSpec ? (xVal > spec.MaxVal ? '▲ Above USL' : '▼ Below LSL') : undefined}
+                        title={outSpec ? (xVal! > spec.MaxVal ? '▲ Above USL' : '▼ Below LSL') : undefined}
                       >
-                        {xVal.toFixed(2)}
+                        {hasVal ? xVal!.toFixed(2) : (
+                          <span style={{ color: 'var(--text-300)', fontWeight: 400 }}>—</span>
+                        )}
                       </td>
                     )
                   })}
-
-                  <td className={`${styles.td} ${styles.tdNum} ${styles.tdMono} ${styles.tdPrimary}`}>
-                    {val.toFixed(2)}
+                  <td
+                    className={`${styles.td} ${styles.tdNum} ${styles.tdMono} ${styles.tdPrimary}`}
+                  >
+                    {isNP ? (
+                      <span style={{ color: 'var(--text-300)', fontWeight: 400 }}>—</span>
+                    ) : (
+                      val.toFixed(2)
+                    )}
                   </td>
 
                   <td className={styles.td} role="gridcell">
-                    <span className={`${styles.statusBadge} ${styles[`status_${status}`]}`}>
-                      <span className={styles.statusDot} style={{ background: meta.dotColor }} />
-                      {meta.label}
-                    </span>
+                    {isNP ? (
+                      <span className={styles.npBadge}>
+                        <span className={styles.statusDot} style={{ background: '#6b7280' }} />
+                        NP
+                      </span>
+                    ) : (
+                      <span className={`${styles.statusBadge} ${styles[`status_${status}`]}`}>
+                        <span className={styles.statusDot} style={{ background: meta.dotColor }} />
+                        {meta.label}
+                      </span>
+                    )}
                   </td>
 
                   {isAdmin && (
@@ -531,7 +571,25 @@ export default function SPCDataTable({
                         {onEdit && (
                           <button
                             className={styles.editBtn}
-                            onClick={() => onEdit(d)}
+                            onClick={() => {
+                              if (isNP) {
+                                // NP row → เปิด insert panel พร้อม pre-fill
+                                const dt = d.label ?? ''
+                                const datePart = dt.split('T')[0] ?? ''
+                                const timePart = dt.split('T')[1]?.slice(0, 5) ?? ''
+                                setDraft({
+                                  date: datePart,
+                                  time: timePart,
+                                  lotMO: '',
+                                  x1: '', x2: '', x3: '', x4: '', x5: '',
+                                })
+                                setEditingId(d.ID)
+                                setShowInsert(true)
+                                setInsertError(null)
+                              } else {
+                                onEdit(d)
+                              }
+                            }}
                             type="button"
                           >
                             Edit
@@ -561,7 +619,6 @@ export default function SPCDataTable({
                 </tr>
               )
             })}
-
             {virtualRows.length > 0 && (
               <tr aria-hidden="true" style={{
                 height: totalHeight - virtualRows[virtualRows.length - 1].end,
@@ -651,7 +708,11 @@ export default function SPCDataTable({
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
                   className={styles.clearInsertBtn}
-                  onClick={() => { setDraft(EMPTY_DRAFT); setInsertError(null) }}
+                  onClick={() => {
+                    setDraft(EMPTY_DRAFT)
+                    setInsertError(null)
+                    setEditingId(null)  // ← เพิ่ม
+                  }}
                   disabled={inserting}
                   type="button"
                 >

@@ -186,6 +186,7 @@ export async function fetchInlineData(
 
 export interface UpsertPayload {
   x1: number; x2: number; x3: number; x4: number; x5: number
+  lotMO?: string
 }
 
 export async function updateInlineRow(id: number, values: UpsertPayload): Promise<RawDataPoint> {

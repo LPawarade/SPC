@@ -659,13 +659,13 @@ function _TrendTable({ s }: { s: S }) {
             minWidth: "max-content",
           }}
         >
-          <colgroup>
-            <col style={{ width: widths.date }} />
-            <col style={{ width: widths.shift }} />
-            <col style={{ width: widths.temp }} />
-            <col style={{ width: widths.status }} />
-            {s.isAdmin && !s.isReal && <col />}
-          </colgroup>
+         <colgroup>
+  <col style={{ width: widths.date }} />
+  <col style={{ width: widths.shift }} />
+  <col style={{ width: widths.temp }} />
+  <col style={{ width: widths.status }} />
+  {s.isAdmin && !s.isReal && <col style={{ width: widths.actions }} />}
+</colgroup>
           <thead>
             <tr>
               <th className={tableStyles.th}>

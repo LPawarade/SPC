@@ -39,11 +39,13 @@ export interface DotRendererProps {
   isAdmin?: boolean
   onClick?: (point: ChartDataPoint) => void
 }
-
 export function DotRenderer({
   cx, cy, payload, spec, valueKey, isAdmin, onClick,
 }: DotRendererProps) {
   if (!cx || !cy || !payload || !spec) return null
+
+  // ← เพิ่ม: ซ่อน dot ถ้าเป็น fallback point (ID === 0 และ label ว่าง)
+  if (payload.ID === 0 && !payload.label) return null
 
   const status: SPCStatus = valueKey === 'avg'
     ? getXBarStatus(payload.Avg, spec)
@@ -54,7 +56,7 @@ export function DotRenderer({
   const cfg = {
     ooc: { fill: '#dc2626', r: 6, pulse: true },
     warn: { fill: '#d97706', r: 4.5, pulse: false },
-    ok:   { fill: '#059669', r: 4,   pulse: false },
+    ok: { fill: '#059669', r: 4, pulse: false },
   }[status]
 
   return (
@@ -109,7 +111,7 @@ function XValueRows({
               fontVariantNumeric: 'tabular-nums',
               color: outSpec ? '#dc2626' : 'var(--text-600)',
             }}>
-              {xVal.toFixed(2)}
+              {xVal != null ? xVal.toFixed(2) : '—'}
             </span>
           </div>
         )
@@ -159,11 +161,11 @@ export function XBarTooltip({ active, payload, spec }: TooltipProps) {
   const isWarn = status === 'warn'
 
   const warningMsg =
-    d.Avg > spec.MaxVal ? `▲ Exceeds USL ${spec.MaxVal.toFixed(2)}`
-    : d.Avg < spec.MinVal ? `▼ Below LSL ${spec.MinVal.toFixed(2)}`
-    : d.Avg > spec.UCL   ? `▲ Above UCL ${spec.UCL.toFixed(2)}`
-    : d.Avg < spec.LCL   ? `▼ Below LCL ${spec.LCL.toFixed(2)}`
-    : null
+    d.Avg > (spec.MaxVal ?? Infinity) ? `▲ Exceeds USL ${spec.MaxVal?.toFixed(2) ?? '—'}`
+      : d.Avg < (spec.MinVal ?? -Infinity) ? `▼ Below LSL ${spec.MinVal?.toFixed(2) ?? '—'}`
+        : d.Avg > (spec.UCL ?? Infinity) ? `▲ Above UCL ${spec.UCL?.toFixed(2) ?? '—'}`
+          : d.Avg < (spec.LCL ?? -Infinity) ? `▼ Below LCL ${spec.LCL?.toFixed(2) ?? '—'}`
+            : null
 
   return (
     <div style={{

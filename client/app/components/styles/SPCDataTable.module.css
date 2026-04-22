@@ -485,5 +485,30 @@
 .clearInsertBtn:disabled             { opacity: .4; cursor: not-allowed; }
 [data-theme='dark'] .clearInsertBtn  { background: var(--surface-1); border-color: var(--border-subtle); color: var(--text-400); }
 
+
+/* ── NP row ── */
+.npBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+  background: var(--surface-2);
+  border: 1px solid var(--border-default);
+  color: var(--text-400);
+}
+[data-theme='dark'] .npBadge {
+  background: rgba(255,255,255,.06);
+  border-color: rgba(255,255,255,.12);
+  color: var(--text-300);
+}
+
 /* ── Footer (removed — kept for reference) ── */
 .footer { display: none; }
+

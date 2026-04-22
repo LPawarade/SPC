@@ -602,7 +602,6 @@ function _DailyTable({ s }: { s: S }) {
             minWidth: "max-content",
           }}
         >
-         // Daily Table colgroup
           <colgroup>
             <col style={{ width: widths.date }} />
             <col style={{ width: widths.temp }} />

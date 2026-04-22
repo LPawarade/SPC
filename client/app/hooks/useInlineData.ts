@@ -83,7 +83,7 @@ export function useInlineData(
         ),
       ])
       setSpec(freshSpec)
-      setRawData(dataResult.data)
+      setRawData([...dataResult.data])
 
       setApplied(true)
       appliedRef.current = true
@@ -115,7 +115,7 @@ export function useInlineData(
         shift: f.shift || undefined,
         useReal: isRealRef.current,
       })
-      setRawData(dataResult.data)
+      setRawData([...dataResult.data])
     } catch (e) {
       if ((e as Error).name === 'AbortError') return
       console.error('refetchData failed:', e)

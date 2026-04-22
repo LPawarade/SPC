@@ -179,7 +179,7 @@ export default function TrendTab({ s }: { s: S }) {
               </div>
             </section>
 
-            {s.tChartData.length > 0 && (
+            {s.tTableData.length > 0 && (
               <>
                 <div className={chartStyles.chartSectionToolbar}>
                   <div className={chartStyles.chartSectionMeta}>
@@ -252,7 +252,7 @@ export default function TrendTab({ s }: { s: S }) {
                 </div>
               </>
             )}
-            {s.tApplied && s.tChartData.length === 0 && !s.tLoading && (
+            {s.tApplied && s.tTableData.length === 0 && !s.tLoading && (
               <div className={layoutStyles.emptyState}>
                 <p>No records found for {formatMonthDisplay(s.tMonth)}.</p>
               </div>
@@ -296,9 +296,11 @@ function _TrendChart({ s }: { s: S }) {
           )}
           <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.tChartData.length < 200} />
           <Line type="monotone" dataKey="temp" stroke={s.colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
-            dot={(p: { cx?: number; cy?: number; payload?: OvenDotPayload }) => (
-              <OfflineDot key={`o-${p.payload?.id}`} cx={p.cx} cy={p.cy} status={p.payload?.status ?? "ok"} isAdmin={s.isAdmin && !s.isReal} onClick={() => p.payload && s.handleDotClick(p.payload.id)} />
-            )}
+           dot={(p: { cx?: number; cy?: number; payload?: OvenDotPayload }) => {
+            if (!p.payload?.id && !p.payload?.label) return <g key="empty" />;
+            if ((p.payload?.lotMO ?? '').trim().toUpperCase() === 'NP') return <g key="np" />;
+            return <OfflineDot key={`o-${p.payload?.id}`} cx={p.cx} cy={p.cy} status={p.payload?.status ?? "ok"} isAdmin={s.isAdmin && !s.isReal} onClick={() => p.payload && s.handleDotClick(p.payload.id)} />;
+          }}
             activeDot={false} isAnimationActive={s.tChartData.length < 200}
           />
         </LineChart>

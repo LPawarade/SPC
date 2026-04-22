@@ -383,8 +383,7 @@ export default function WeightContent({ s }: { s: S }) {
       {s.showSkeleton ? (
         <SkeletonChartSection variant="i-mr" />
       ) : (
-        s.applied &&
-        s.chartData.length > 0 && (
+        s.applied && s.tableData.length > 0 && (
           <>
             <div className={chartStyles.chartSectionToolbar}>
               <div className={chartStyles.chartSectionMeta}>
@@ -429,11 +428,11 @@ export default function WeightContent({ s }: { s: S }) {
             {/* I-Chart or Table */}
             <div className={chartStyles.chartCard}>
               <div className={chartStyles.chartHeader}>
-                <h3 className={chartStyles.chartTitle}>I-Chart (Individual)</h3>
+              <h3 className={chartStyles.chartTitle}>{s.isOil ? "X-Bar Chart" : "I-Chart"}</h3>
                 <div className={chartStyles.chartLegend}>
                   {!s.showTable &&
                     [
-                      { color: s.colors.error, label: `USL ${s.spec.drawingMax} / LSL ${s.spec.drawingMin} ${s.spec.unit}`, dashed: true },
+                      // { color: s.colors.error, label: `USL ${s.spec.drawingMax} / LSL ${s.spec.drawingMin} ${s.spec.unit}`, dashed: true },
                       ...(s.spec.ucl != null ? [{ color: s.colors.warning, label: `I-Max ${s.spec.ucl} / I-Min ${s.spec.lcl} ${s.spec.unit}`, dashed: true }] : []),
                       { color: s.colors.cl, label: `CL ${s.spec.cl ?? "—"} ${s.spec.unit}`, dashed: false },
                     ].map((item, i) => (
@@ -478,7 +477,7 @@ export default function WeightContent({ s }: { s: S }) {
         )
       )}
 
-      {s.applied && s.chartData.length === 0 && !s.loading && (
+      {s.applied && s.tableData.length === 0 && !s.loading && (
         <div className={layoutStyles.emptyState}>
           <p>No records found for {formatMonthDisplay(s.tMonth)}</p>
         </div>
@@ -512,9 +511,11 @@ function _IChart({ s }: { s: S }) {
           {s.spec.cl != null && <ReferenceLine y={s.spec.cl} stroke={s.colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />}
           <Area type="monotone" dataKey="value" stroke="none" fill="url(#iGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.chartData.length < 200} />
           <Line type="monotone" dataKey="value" stroke={s.colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
-            dot={(p: { cx?: number; cy?: number; payload?: IChartPoint }) => (
-              <OfflineDot key={`i-${p.payload?.id}`} cx={p.cx} cy={p.cy} status={p.payload?.status ?? "ok"} isAdmin={s.isAdmin && !s.isReal} onClick={() => p.payload && s.handleDotClick(p.payload.id)} />
-            )}
+           dot={(p: { cx?: number; cy?: number; payload?: IChartPoint }) => {
+            if (!p.payload?.id && !p.payload?.label) return <g key="empty" />;
+            if ((p.payload?.lot ?? '').trim().toUpperCase() === 'NP') return <g key="np" />;
+            return <OfflineDot key={`i-${p.payload?.id}`} cx={p.cx} cy={p.cy} status={p.payload?.status ?? "ok"} isAdmin={s.isAdmin && !s.isReal} onClick={() => p.payload && s.handleDotClick(p.payload.id)} />;
+          }}
             activeDot={false} isAnimationActive={s.chartData.length < 200}
           />
         </LineChart>
@@ -527,7 +528,7 @@ function _MRChart({ s }: { s: S }) {
   return (
     <div className={chartStyles.chartCard}>
       <div className={chartStyles.chartHeader}>
-        <h3 className={chartStyles.chartTitle}>MR-Chart (Moving Range)</h3>
+      <h3 className={chartStyles.chartTitle}>{s.isOil ? "R-Chart" : "MR-Chart"}</h3>
         <div className={chartStyles.chartLegend}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
             <span style={{
@@ -567,9 +568,11 @@ function _MRChart({ s }: { s: S }) {
             <ReferenceLine y={0} stroke={s.colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
             <Area type="monotone" dataKey="mr" stroke="none" fill="url(#mrGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.chartData.length < 200} />
             <Line type="monotone" dataKey="mr" stroke="#0891b2" strokeWidth={2.5} strokeOpacity={0.95}
-              dot={(p: { cx?: number; cy?: number; payload?: IChartPoint }) => (
-                <OfflineDot key={`mr-${p.payload?.id}`} cx={p.cx} cy={p.cy} status={p.payload?.mrStatus ?? "ok"} isAdmin={s.isAdmin && !s.isReal} onClick={() => p.payload && s.handleDotClick(p.payload.id)} />
-              )}
+             dot={(p: { cx?: number; cy?: number; payload?: IChartPoint }) => {
+              if (!p.payload?.id && !p.payload?.label) return <g key="empty" />;
+              if ((p.payload?.lot ?? '').trim().toUpperCase() === 'NP') return <g key="np" />;
+              return <OfflineDot key={`mr-${p.payload?.id}`} cx={p.cx} cy={p.cy} status={p.payload?.mrStatus ?? "ok"} isAdmin={s.isAdmin && !s.isReal} onClick={() => p.payload && s.handleDotClick(p.payload.id)} />;
+            }}
               activeDot={false} isAnimationActive={s.chartData.length < 200}
             />
           </LineChart>
@@ -590,7 +593,7 @@ function _TrendTable({ s }: { s: S }) {
     <div className={tableStyles.wrap} style={{ width: "100%" }}>
       <div className={tableStyles.summary}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, flexWrap: "wrap" }}>
-          <span className={tableStyles.summaryTotal}>{s.records.length} records</span>
+        <span className={tableStyles.summaryTotal}>{s.tableData.length} records</span>
           <span className={tableStyles.summarySep} />
           {s.countOk + s.countWarn > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}><span className={tableStyles.summaryDot} style={{ background: "#059669" }} />{s.countOk + s.countWarn} OK</span>}
           {s.countOoc > 0 && <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}><span className={tableStyles.summaryDot} style={{ background: "#dc2626" }} />{s.countOoc} NG</span>}
@@ -671,7 +674,7 @@ function _TrendTable({ s }: { s: S }) {
             </tr>
           </thead>
           <tbody>
-            {s.records.map((rec, i) => {
+          {s.tableData.map((rec, i) => {
               const st = getIStatus(rec.value, s.spec);
               const isDeleting = s.deletingId === rec.id;
               const isConfirm = s.confirmDelId === rec.id;

@@ -327,7 +327,7 @@ export function useWeightPage() {
     if (rec) setEditRecord(rec);
   }, [isAdmin, isReal, records]);
 
-  const chartData = useMemo((): IChartPoint[] =>
+  const chartPoints = useMemo((): IChartPoint[] =>
     records.map((rec) => ({
       label: formatChartLabel(rec.date, rec.time),
       value: rec.value,
@@ -347,8 +347,14 @@ export function useWeightPage() {
       x4: rec.x4,
       x5: rec.x5,
     })),
-    [records, spec]);
-
+    [records, spec])
+  
+  // WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
+  // NP = No Production — ไม่ควร plot กราฟ
+  const chartData = useMemo(() =>
+    chartPoints.filter(r => (r.lot ?? '').trim().toUpperCase() !== 'NP'),
+    [chartPoints])
+    
   const cpk = useMemo(() => computeWeightCpk(records, spec), [records, spec]);
   const avgI = useMemo(() => records.length > 0 ? records.reduce((s, r) => s + r.value, 0) / records.length : 0, [records]);
   const avgMR = useMemo(() => records.length > 1 ? records.slice(1).reduce((s, r) => s + r.mr, 0) / (records.length - 1) : 0, [records]);
@@ -413,7 +419,7 @@ export function useWeightPage() {
     handleApply, spec,
     inserting, insertError, setInsertError, draftValid, draftValueParsed, derivedShift,
     draft, setDraft, showInsert, setShowInsert, handleInsert, isX2867, is3Points,
-    chartData, records, setRecords, iDomain, iTicks, mrDomain, mrTicks, tickInterval,
+    chartData, tableData: records, records, setRecords, iDomain, iTicks, mrDomain, mrTicks, tickInterval,
     countOk, countWarn, countOoc,
     editRecord, setEditRecord, handleSaved,
     deletingId, confirmDelId, setConfirmDelId, handleDeleteRow,

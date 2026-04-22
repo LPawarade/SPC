@@ -71,7 +71,10 @@ const postDataSchema = z.object({
   ...measurementFields,
 })
 
-const putDataSchema = z.object(measurementFields)
+const putDataSchema = z.object({
+  ...measurementFields,
+  lotMO: z.string().max(100).optional(),
+})
 
 const dateRangeSchema = z.object({
   startDate: z.string().min(1, 'startDate is required'),
@@ -264,23 +267,23 @@ router.get('/spec', async (req, res) => {
     const raw = recordsets[3].find(r => r.ID === specId)
     if (!raw) return res.status(404).json({ success: false, message: 'Spec not found' })
 
-    res.json({
-      success: true,
-      data: {
-        SpecInlineID: raw.ID,
-        MaxVal: raw.Max,
-        AvgVal: raw.Avg,
-        MinVal: raw.Min,
-        UCL: raw.UCL,
-        CL: raw.CL,
-        LCL: raw.LCL,
-        R_UCL: raw['R-UCL'],
-        R_CL: raw['R-CL'],
-        R_LCL: raw['R-LCL'],
-        Unit: raw.Unit,
-        Frequency: raw.Frequency,
-      },
-    })
+      res.json({
+        success: true,
+        data: {
+          SpecInlineID: raw.ID,
+          MaxVal:  raw.Max    ?? 0,
+          AvgVal:  raw.Avg    ?? 0,
+          MinVal:  raw.Min    ?? 0,
+          UCL:     raw.UCL    ?? 0,
+          CL:      raw.CL     ?? 0,
+          LCL:     raw.LCL    ?? 0,
+          R_UCL:   raw['R-UCL'] ?? 0,
+          R_CL:    raw['R-CL']  ?? 0,
+          R_LCL:   raw['R-LCL'] ?? 0,
+          Unit:      raw.Unit      ?? '',
+          Frequency: raw.Frequency ?? '',
+        },
+      })
   } catch (err) {
     handleServerError(res, err, 'GET /spec')
   }
@@ -497,6 +500,7 @@ router.post('/data', requireAdmin, async (req, res) => {
       .input('X3', sql.Decimal(10, 4), body.x3)
       .input('X4', sql.Decimal(10, 4), body.x4)
       .input('X5', sql.Decimal(10, 4), body.x5)
+      .input('LotMO', sql.NVarChar(100), body.lotMO ?? null)
       .execute('dbo.sp_SPC_Inline_Data_F_Insert')
 
     // WHY: ไม่ clear specCache เพราะ cache เก็บ Spec Config (limits, unit, frequency)

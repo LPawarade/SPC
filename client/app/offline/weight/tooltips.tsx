@@ -86,7 +86,7 @@ export function ITooltip({
               <div key={f.label} style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
                 <span style={{ color: "var(--text-400)", fontWeight: 700 }}>{f.label}</span>
                 <span style={{ color: "var(--text-600)", fontVariantNumeric: "tabular-nums" }}>
-                  {f.val!.toFixed(3)}
+                {f.val != null ? f.val.toFixed(3) : '—'}
                 </span>
               </div>
             ))}
@@ -110,7 +110,7 @@ export function ITooltip({
           fontVariantNumeric: "tabular-nums",
           color: isOoc ? "#dc2626" : isWarn ? "#d97706" : "#059669",
         }}>
-          {d.value.toFixed(3)}
+         {d.value != null ? d.value.toFixed(3) : '—'}
         </span>
       </div>
     </div>
@@ -187,7 +187,7 @@ export function MRTooltip({
             fontSize: 14,
           }}
         >
-          {d.mr.toFixed(3)}
+         {d.mr != null ? d.mr.toFixed(3) : '—'}
         </span>
       </div>
       {/* <div style={{ color: "var(--text-300)", fontSize: 10, marginTop: 6 }}>

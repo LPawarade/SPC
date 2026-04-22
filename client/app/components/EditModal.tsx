@@ -133,7 +133,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
               <div key={cell.label} className={styles.specStripCell}>
                 <span className={styles.specStripLabel}>{cell.label}</span>
                 <span className={`${styles.specStripValue} ${cell.cls}`}>
-                  {cell.value.toFixed(2)}
+                {cell.value != null ? cell.value.toFixed(2) : '—'}
                 </span>
               </div>
             ))}

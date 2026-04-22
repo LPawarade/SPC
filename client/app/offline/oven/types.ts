@@ -29,6 +29,7 @@ export type OvenDotPayload = {
   temp: number;
   label: string;
   id: number;
+  lotMO?: string | null;  
 };
 
 export type DailyDotPayload = {
@@ -38,7 +39,8 @@ export type DailyDotPayload = {
   temp: number;
   label: string;
   id: number;
-  status: TempStatus; 
+  status: TempStatus;
+  lotMO?: string | null;  
 };
 
 export type TabMode = "trend" | "daily";

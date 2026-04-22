@@ -359,9 +359,9 @@ export default function InlinePage() {
   }, [router]);
 
   const handleEditSaved = useCallback(() => {
-    setEditPoint(null);
-    refetchData();
-  }, [refetchData]);
+    setEditPoint(null)
+    refetchData()
+  }, [refetchData])
 
   const handleDeleteRow = useCallback(() => {
     setEditPoint(null);
@@ -391,7 +391,21 @@ export default function InlinePage() {
   }, [applyFilters, appliedRef, filtersRef]);
 
   // ── Derived data ──────────────────────────────────────────────────────────
-  const chartData = useMemo(() => rawData.map(toChartPoint), [rawData]);
+  // WHY: แยก chartData และ tableData
+  // NP = No Production — ไม่ plot กราฟ แต่ยังแสดงในตาราง
+  const tableData = useMemo(() => rawData.map(toChartPoint), [rawData])
+
+  const chartData = useMemo(() =>
+    tableData.filter(r => {
+      const lot = (r.LotMO ?? '').trim().toUpperCase()
+      if (lot !== 'NP') return true
+      // NP ที่มีข้อมูลจริง → plot กราฟด้วย
+      return [r.X1, r.X2, r.X3, r.X4, r.X5]
+        .some(v => v != null && Number.isFinite(v) && v !== 0)
+    }),
+    [tableData]
+  )
+
   const cpk = useMemo(
     () => (spec ? computeCpk(chartData, spec) : null),
     [chartData, spec],
@@ -417,24 +431,41 @@ export default function InlinePage() {
   }, [spec]);
 
   const xBarDomain = useMemo((): [number, number] => {
-    if (!spec || chartData.length === 0) return [0, 1];
-    const allY = chartData.map((d) => d.Avg);
-    const minY = Math.min(spec.MinVal, spec.LCL, ...allY);
-    const maxY = Math.max(spec.MaxVal, spec.UCL, ...allY);
-    const range = maxY - minY || 1;
-    const pad = range * 0.15;
+    if (!spec) return [0, 1]
+    const allY = chartData.map((d) => d.Avg)
+    const minY = Math.min(spec.MinVal, spec.LCL, ...(allY.length ? allY : [spec.CL]))
+    const maxY = Math.max(spec.MaxVal, spec.UCL, ...(allY.length ? allY : [spec.CL]))
+    const range = maxY - minY || 1
+    const pad = range * 0.15
     return [
       Math.floor((minY - pad) * 100) / 100,
       Math.ceil((maxY + pad) * 100) / 100,
-    ];
-  }, [spec, chartData]);
+    ]
+  }, [spec, chartData])
 
   const rDomain = useMemo((): [number, number] => {
-    if (!spec || chartData.length === 0) return [0, 1];
-    const maxR = Math.max(spec.R_UCL, ...chartData.map((d) => d.r));
-    const pad = maxR * 0.1;
-    return [0, Math.ceil((maxR + pad) * 100) / 100];
-  }, [spec, chartData]);
+    if (!spec) return [0, 1]
+    const maxR = Math.max(spec.R_UCL, ...(chartData.length ? chartData.map((d) => d.r) : [0]))
+    const pad = maxR * 0.1
+    return [0, Math.ceil((maxR + pad) * 100) / 100]
+  }, [spec, chartData])
+
+
+  const xBarChartData = useMemo(() => {
+    if (chartData.length > 0) return chartData;
+    if (!spec) return [];
+    return [{ label: '', Avg: spec.CL, r: spec.R_CL,
+              X1: null, X2: null, X3: null, X4: null, X5: null,
+              LotMO: '', ID: 0 } as any];
+  }, [chartData, spec]);
+  
+  const rChartData = useMemo(() => {
+    if (chartData.length > 0) return chartData;
+    if (!spec) return [];
+    return [{ label: '', Avg: spec.CL, r: spec.R_CL,
+              X1: null, X2: null, X3: null, X4: null, X5: null,
+              LotMO: '', ID: 0 } as any];
+  }, [chartData, spec]);
 
   const tickInterval =
     chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0;
@@ -666,7 +697,7 @@ export default function InlinePage() {
                         className={specStyles.specCellValue}
                         style={{ color: cell.color }}
                       >
-                        {cell.value.toFixed(2)}
+                        {cell.value != null ? cell.value.toFixed(2) : "—"}
                       </span>
                     </div>
                   ))}
@@ -780,9 +811,7 @@ export default function InlinePage() {
         {showSkeleton && !error ? (
           <SkeletonChartSection />
         ) : (
-          applied &&
-          spec &&
-          chartData.length > 0 && (
+          applied && spec && tableData.length > 0 && xBarChartData.length > 0 && (
             <section className={chartStyles.chartSection}>
               <div className={chartStyles.chartSectionToolbar}>
                 <div className={chartStyles.chartSectionMeta}>
@@ -811,17 +840,17 @@ export default function InlinePage() {
                       items={[
                         {
                           color: colors.error,
-                          label: `USL ${spec.MaxVal.toFixed(2)} / LSL ${spec.MinVal.toFixed(2)}`,
+                          label: `USL ${spec.MaxVal?.toFixed(2) ?? '—'} / LSL ${spec.MinVal?.toFixed(2) ?? '—'}`,
                           dashed: true,
                         },
                         {
                           color: colors.warning,
-                          label: `UCL ${spec.UCL.toFixed(2)} / LCL ${spec.LCL.toFixed(2)}`,
+                          label: `UCL ${spec.UCL?.toFixed(2) ?? '—'} / LCL ${spec.LCL?.toFixed(2) ?? '—'}`,
                           dashed: true,
                         },
                         {
                           color: colors.cl,
-                          label: `CL ${spec.CL.toFixed(2)}`,
+                          label: `CL ${spec.CL?.toFixed(2) ?? '—'}`,
                           solid: true,
                         },
                       ]}
@@ -837,25 +866,22 @@ export default function InlinePage() {
                 </div>
                 {showXBarTable ? (
                   <SPCDataTable
-                  data={chartData}
-                  spec={spec}
-                  specId={filters.specId!}
-                  mode="xbar"
-                  isAdmin={isPrivileged(role) && !isReal}
-                  isReal={isReal}   // FIX: เพิ่มบรรทัดนี้
-                  onEdit={
-                    isPrivileged(role) && !isReal ? handleDotClick : undefined
-                  }
-                  onDeleted={handleDeleteRow}
-                  onInserted={handleInsertedRow}
-                />                
+                    data={tableData}
+                    spec={spec}
+                    specId={filters.specId!}
+                    mode="xbar"
+                    isAdmin={isPrivileged(role) && !isReal}
+                    isReal={isReal}
+                    onEdit={
+                      isPrivileged(role) && !isReal ? handleDotClick : undefined
+                    }
+                    onDeleted={handleDeleteRow}
+                    onInserted={handleInsertedRow}
+                  />
                 ) : (
                   <div className={chartStyles.chartWrap}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart
-                        data={chartData}
-                        margin={{ top: 16, right: 56, left: 0, bottom: 80 }}
-                      >
+                      <LineChart data={xBarChartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
                         <defs>
                           <linearGradient
                             id="xbarGrad"
@@ -909,6 +935,7 @@ export default function InlinePage() {
                           axisLine={false}
                           tickFormatter={(v: number) => v.toFixed(2)}
                           width={52}
+                          allowDataOverflow={false}  // ← เพิ่ม
                         />
                         <Tooltip
                           content={<XBarTooltip spec={spec} />}
@@ -919,40 +946,11 @@ export default function InlinePage() {
                             opacity: 0.5,
                           }}
                         />
-                        <ReferenceLine
-                          y={spec.MaxVal}
-                          stroke={colors.error}
-                          strokeDasharray="7 4"
-                          strokeWidth={1.5}
-                          strokeOpacity={0.85}
-                        />
-                        <ReferenceLine
-                          y={spec.MinVal}
-                          stroke={colors.error}
-                          strokeDasharray="7 4"
-                          strokeWidth={1.5}
-                          strokeOpacity={0.85}
-                        />
-                        <ReferenceLine
-                          y={spec.UCL}
-                          stroke={colors.warning}
-                          strokeDasharray="5 3"
-                          strokeWidth={1.2}
-                          strokeOpacity={0.85}
-                        />
-                        <ReferenceLine
-                          y={spec.LCL}
-                          stroke={colors.warning}
-                          strokeDasharray="5 3"
-                          strokeWidth={1.2}
-                          strokeOpacity={0.85}
-                        />
-                        <ReferenceLine
-                          y={spec.CL}
-                          stroke={colors.cl}
-                          strokeWidth={1.5}
-                          strokeOpacity={0.55}
-                        />
+                        <ReferenceLine y={spec.MaxVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} ifOverflow="extendDomain" />
+                        <ReferenceLine y={spec.MinVal} stroke={colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} ifOverflow="extendDomain" />
+                        <ReferenceLine y={spec.UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} ifOverflow="extendDomain" />
+                        <ReferenceLine y={spec.LCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} ifOverflow="extendDomain" />
+                        <ReferenceLine y={spec.CL} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.55} ifOverflow="extendDomain" />
                         <Area
                           type="monotone"
                           dataKey="Avg"
@@ -997,12 +995,12 @@ export default function InlinePage() {
                       items={[
                         {
                           color: colors.warning,
-                          label: `R-UCL ${spec.R_UCL.toFixed(2)}`,
+                          label: `R-UCL ${spec.R_UCL?.toFixed(2) ?? '—'}`,
                           dashed: true,
                         },
                         {
                           color: colors.rCl,
-                          label: `R-CL ${spec.R_CL.toFixed(2)}`,
+                          label: `R-CL ${spec.R_CL?.toFixed(2) ?? '—'}`,
                           solid: true,
                         },
                       ]}
@@ -1017,26 +1015,23 @@ export default function InlinePage() {
                   </div>
                 </div>
                 {showRTable ? (
-                 <SPCDataTable
-                 data={chartData}
-                 spec={spec}
-                 specId={filters.specId!}
-                 mode="r"
-                 isAdmin={isPrivileged(role) && !isReal}
-                 isReal={isReal}   // FIX: เพิ่มบรรทัดนี้
-                 onEdit={
-                   isPrivileged(role) && !isReal ? handleDotClick : undefined
-                 }
-                 onDeleted={handleDeleteRow}
-                 onInserted={handleInsertedRow}
-               />
+                  <SPCDataTable
+                    data={tableData}
+                    spec={spec}
+                    specId={filters.specId!}
+                    mode="r"
+                    isAdmin={isPrivileged(role) && !isReal}
+                    isReal={isReal}   // FIX: เพิ่มบรรทัดนี้
+                    onEdit={
+                      isPrivileged(role) && !isReal ? handleDotClick : undefined
+                    }
+                    onDeleted={handleDeleteRow}
+                    onInserted={handleInsertedRow}
+                  />
                 ) : (
                   <div className={chartStyles.chartWrap}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart
-                        data={chartData}
-                        margin={{ top: 16, right: 56, left: 0, bottom: 80 }}
-                      >
+                      <LineChart data={rChartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
                         <defs>
                           <linearGradient
                             id="rGrad"
@@ -1089,6 +1084,7 @@ export default function InlinePage() {
                           axisLine={false}
                           tickFormatter={(v: number) => v.toFixed(2)}
                           width={62}
+                          allowDataOverflow={false}
                         />
                         <Tooltip
                           content={<RTooltip spec={spec} />}
@@ -1099,26 +1095,9 @@ export default function InlinePage() {
                             opacity: 0.5,
                           }}
                         />
-                        <ReferenceLine
-                          y={spec.R_UCL}
-                          stroke={colors.warning}
-                          strokeDasharray="5 3"
-                          strokeWidth={1.5}
-                          strokeOpacity={0.85}
-                        />
-                        <ReferenceLine
-                          y={spec.R_CL}
-                          stroke={colors.rCl}
-                          strokeWidth={1.5}
-                          strokeOpacity={0.55}
-                        />
-                        <ReferenceLine
-                          y={0}
-                          stroke={colors.axis}
-                          strokeDasharray="2 2"
-                          strokeWidth={1}
-                          strokeOpacity={0.3}
-                        />
+                        <ReferenceLine y={spec.R_UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} ifOverflow="extendDomain" />
+                        <ReferenceLine y={spec.R_CL} stroke={colors.rCl} strokeWidth={1.5} strokeOpacity={0.55} ifOverflow="extendDomain" />
+                        <ReferenceLine y={0} stroke={colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} ifOverflow="extendDomain" />
                         <Area
                           type="monotone"
                           dataKey="r"
@@ -1157,7 +1136,7 @@ export default function InlinePage() {
           )
         )}
 
-        {applied && spec && chartData.length === 0 && !loading && (
+        {applied && spec && tableData.length === 0 && !loading && (
           <div className={layoutStyles.emptyState}>
             <p>No data found for the selected filters.</p>
           </div>

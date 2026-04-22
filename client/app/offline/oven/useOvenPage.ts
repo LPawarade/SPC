@@ -177,10 +177,11 @@ export function useOvenPage() {
     };
   }, [findSpec, dMachineNo]);
 
-  const machineOptions = useMemo(
-    () => filteredSpecs.map((s) => ({ value: s.Machine, label: s.Machine })),
-    [filteredSpecs],
-  );
+ // ── machineOptions จาก hook โดยตรง ไม่ต้อง filter ตาม model ──────────────
+const machineOptions = useMemo(
+  () => specs.map((s) => ({ value: s.Machine, label: s.Machine })),
+  [specs],
+)
 
   const showTrendSkeleton = tLoading || !tApplied;
   const showDailySkeleton = dLoading || !dApplied;
@@ -221,16 +222,18 @@ export function useOvenPage() {
   useEffect(() => {
     if (!ready) return;
     syncUrl({
-      tab, tYear, tMonth,
-      typeId: selectedTypeId ?? undefined,
-      model: selectedModel !== 'ALL' ? selectedModel : undefined,
-      tMachineNo, dDate,
+      tab,
+      tYear,
+      tMonth,
+      tMachineNo,
+      dDate,
       dShift: dShift && dShift !== "ALL" ? dShift : undefined,
       dMachineNo,
       tApplied: tApplied ? "true" : undefined,
       dApplied: dApplied ? "true" : undefined,
     });
-  }, [tab, tYear, tMonth, selectedTypeId, selectedModel, tMachineNo, dDate, dShift, dMachineNo, tApplied, dApplied, ready]);
+    // WHY: ลบ typeId และ model ออก เพราะ Oven ไม่มี Type/Model filter
+  }, [tab, tYear, tMonth, tMachineNo, dDate, dShift, dMachineNo, tApplied, dApplied, ready]);
 
   useEffect(() => {
     if (!hasMountedRef.current) return;
@@ -464,11 +467,17 @@ export function useOvenPage() {
   }, [tRecords, trendSpec, tMonth]);
 
   // ── Derived ───────────────────────────────────────────────────────────
-  const tChartData = useMemo(() =>
+  const tTableData = useMemo(() =>
     tRecords.map((r) => ({
       label: formatChartLabel(r.date, r.time), temp: r.temp,
       status: getTempStatus(r.temp, trendSpec), rawDate: r.date, rawTime: r.time, id: r.id,
+      lotMO: r.lotMO ?? null,
     })), [tRecords, trendSpec]);
+
+// WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
+const tChartData = useMemo(() =>
+  tTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP'),
+  [tTableData])
 
   const tDomain = useMemo((): [number, number] => {
     const specMin = trendSpec.min; const specMax = trendSpec.max;
@@ -487,7 +496,7 @@ export function useOvenPage() {
     return [...new Set(vals)].sort((a, b) => a - b);
   }, [trendSpec]);
 
-  const dChartData = useMemo(() =>
+  const dTableData = useMemo(() =>
     dRecords.map((r) => ({
       label: fmtTime(r.time),
       temp: r.temp,
@@ -495,8 +504,14 @@ export function useOvenPage() {
       shift: r.shift,
       judge: r.judge,
       id: r.id,
-      status: getTempStatus(r.temp, dailySpec), // ✅ เพิ่ม
+      status: getTempStatus(r.temp, dailySpec),
+      lotMO: r.lotMO ?? null,  // ← เพิ่ม
     })), [dRecords, dailySpec]);
+
+// WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
+const dChartData = useMemo(() =>
+  dTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP'),
+  [dTableData])
     
   const dDomain = useMemo((): [number, number] => {
     const specMin = dailySpec.min; const specMax = dailySpec.max;
@@ -542,7 +557,7 @@ export function useOvenPage() {
     availableYears, availMonths, machineOptions,
     tApplied, setTApplied, tLoading, tRecords, setTRecords,
     handleTrendApply, trendSpec, showTrendSkeleton,
-    tChartData, tDomain, tTicks, tTickInterval,
+    tChartData, tTableData, tDomain, tTicks, tTickInterval,
     tCountOk, tCountWarn, tCountOoc,
     editRecord, setEditRecord, handleSaved,
     showInsert, setShowInsert,
@@ -556,7 +571,7 @@ export function useOvenPage() {
     dDate, setDDate, dShift, setDShift, dMachineNo, setDMachineNo,
     dApplied, setDApplied, dLoading, dRecords, setDRecords,
     handleDailyApply, dailySpec, showDailySkeleton,
-    dChartData, dDomain, dTicks, dTickInterval,
+    dChartData, dTableData, dDomain, dTicks, dTickInterval,
     dAvg, dOkCnt, dNgCnt, dWarnCnt,
     showDailyTable, setShowDailyTable,
     confirmDelDailyId, setConfirmDelDailyId,

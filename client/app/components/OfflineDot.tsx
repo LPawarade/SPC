@@ -56,9 +56,8 @@ const DOT_STYLE: Record<DotStatus, { fill: string; r: number; pulse: boolean }> 
  * ทำให้ import ชัดเจนและ tree-shaking ทำงานได้ดีกว่า
  */
 export function OfflineDot({ cx, cy, status, isAdmin, onClick }: OfflineDotProps) {
-  // WHY: early return ก่อน render ป้องกัน SVG elements ที่ position เป็น NaN
-  // Recharts ส่ง cx/cy เป็น undefined ระหว่าง animation หรือถ้า data point นอก domain
   if (cx == null || cy == null) return null
+
 
   const cfg = DOT_STYLE[status]
 
