@@ -106,7 +106,8 @@ function formatDateTime(raw: string | undefined): string {
 }
 
 function computeR(d: ChartDataPoint): number {
-  return Math.max(d.X1, d.X2, d.X3, d.X4, d.X5) - Math.min(d.X1, d.X2, d.X3, d.X4, d.X5)
+  const vals = [d.X1 ?? 0, d.X2 ?? 0, d.X3 ?? 0, d.X4 ?? 0, d.X5 ?? 0]
+  return Math.max(...vals) - Math.min(...vals)
 }
 
 function getXBarStatus(avg: number, spec: InlineSpec): 'ok' | 'warn' | 'ooc' {
@@ -127,7 +128,7 @@ function computeCpk(data: ChartDataPoint[], spec: InlineSpec): number {
   if (data.length === 0) return 0
   const xBarBar = data.reduce((s, d) => s + d.Avg, 0) / data.length
   const sValues = data.map(d => {
-    const vals = [d.X1, d.X2, d.X3, d.X4, d.X5]
+    const vals = [d.X1 ?? 0, d.X2 ?? 0, d.X3 ?? 0, d.X4 ?? 0, d.X5 ?? 0]
     const mean = vals.reduce((a, b) => a + b, 0) / 5
     const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / 4
     return Math.sqrt(variance)
@@ -596,7 +597,7 @@ export async function exportSPCReport(opts: SPCReportOptions): Promise<void> {
   rx++
 
   data.forEach((d, idx) => {
-    const vals = [d.X1, d.X2, d.X3, d.X4, d.X5]
+    const vals = [d.X1 ?? 0, d.X2 ?? 0, d.X3 ?? 0, d.X4 ?? 0, d.X5 ?? 0]
     const mean = vals.reduce((a, b) => a + b, 0) / 5
     const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / 4
     const stdDev = Math.sqrt(variance)

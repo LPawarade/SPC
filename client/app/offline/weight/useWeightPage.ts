@@ -404,7 +404,7 @@ export function useWeightPage() {
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0;
 
   const mrTicks = useMemo(() => {
-    const vals = [spec.rUcl, spec.rCl, spec.rLcl, 0]
+    const vals = [spec.mrUcl, spec.mrCl, 0]
       .filter((v): v is number => v !== null && v !== undefined)
       .map(v => Math.round(v * 100000) / 100000);
     return [...new Set(vals)]

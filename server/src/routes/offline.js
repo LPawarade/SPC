@@ -33,7 +33,7 @@ const specCache = createCache('offline-spec')
 async function getOfflineRecordsets(process) {
   // WHY: Map internal process keys to exact DB expected strings
   const dbProcess = process === 'Oven' ? 'Baking Oven' : (process === 'Frige' ? 'Refrigerator' : process)
-  
+
   const CACHE_KEY = `sp_Spec_SPC_Offline_${dbProcess}`
   // const cached = specCache.get(CACHE_KEY)
   // if (cached) return cached
@@ -85,17 +85,17 @@ async function getOfflineRecordsets(process) {
 
 // ─── VALIDATION SCHEMAS ───────────────────────────────────────────────────────
 const specUpdateSchema = z.object({
-  MaxVal:    z.number({ invalid_type_error: 'MaxVal must be a number' }).optional(),
-  MinVal:    z.number({ invalid_type_error: 'MinVal must be a number' }).optional(),
+  MaxVal: z.number({ invalid_type_error: 'MaxVal must be a number' }).optional(),
+  MinVal: z.number({ invalid_type_error: 'MinVal must be a number' }).optional(),
   // WHY: UCL/CL/LCL nullable เพราะ Oven ไม่มีใน DB
-  UCL:       z.number({ invalid_type_error: 'UCL must be a number' }).nullable().optional(),
-  CL:        z.number({ invalid_type_error: 'CL must be a number' }).nullable().optional(),
-  LCL:       z.number({ invalid_type_error: 'LCL must be a number' }).nullable().optional(),
-  R_UCL:     z.number({ invalid_type_error: 'R_UCL must be a number' }).optional(),
-  R_LCL:     z.number({ invalid_type_error: 'R_LCL must be a number' }).optional(),
-  Unit:      z.string().max(5).optional(),
+  UCL: z.number({ invalid_type_error: 'UCL must be a number' }).nullable().optional(),
+  CL: z.number({ invalid_type_error: 'CL must be a number' }).nullable().optional(),
+  LCL: z.number({ invalid_type_error: 'LCL must be a number' }).nullable().optional(),
+  R_UCL: z.number({ invalid_type_error: 'R_UCL must be a number' }).optional(),
+  R_LCL: z.number({ invalid_type_error: 'R_LCL must be a number' }).optional(),
+  Unit: z.string().max(5).optional(),
   Frequency: z.string().max(50).optional(),
-  Reason:    z.string().min(1, 'Reason for change is required').max(2000),
+  Reason: z.string().min(1, 'Reason for change is required').max(2000),
   process: z.enum(['Oven', 'Frige', 'Weight', 'Adh', 'Oil'], {
     errorMap: () => ({ message: `process must be one of: ${ALL_SPEC_PROCESSES.join(', ')}` }),
   }),
@@ -184,7 +184,7 @@ router.get('/filters/machines', async (req, res) => {
 // GET /api/offline/spec?process=Oven&specId=4
 router.get('/spec', async (req, res) => {
   const process = sanitizeString(req.query.process, 20)
-  const specId  = sanitizeNumber(req.query.specId, 1, 99999)
+  const specId = sanitizeNumber(req.query.specId, 1, 99999)
 
   if (!ALL_SPEC_PROCESSES.includes(process))
     return res.status(400).json({
@@ -244,7 +244,7 @@ router.get('/specs', async (req, res) => {
 
     const data = (recordsets[4] ?? []).map(r => ({
       SpecOfflineID: r.ID,
-      Type:          r.Type,
+      Type: r.Type,
       ModelCoreName: r.ModelCoreName ?? r.ModelName ?? r.Model ?? null,
       ProcessName: r.ProcessName,
       Machine: r.Machine,
@@ -284,7 +284,7 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
     return res.status(400).json({ success: false, message })
   }
 
-  const body   = parsed.data
+  const body = parsed.data
   const userId = getUserId(req)
 
   if (body.MaxVal !== undefined && body.MinVal !== undefined && body.MinVal >= body.MaxVal)
@@ -358,18 +358,18 @@ router.post('/data', requireAdmin, async (req, res) => {
     logAudit(req, 'POST_OFFLINE_DATA', `process: ${process}, specId: ${specId}`)
 
     const result = await qcPool.request()
-      .input('Process',       sql.NVarChar(50),  process)
-      .input('DateTime',      sql.NVarChar(30),  dateTime)
-      .input('LotMO',         sql.NVarChar(100), lotMO ?? null)
-      .input('Shift',         sql.NVarChar(3),   shift ?? null)
-      .input('SpecOfflineID', sql.Int,           specId)
-      .input('Head',          sql.NVarChar(3),   head ?? null)
-      .input('X1',            sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
-      .input('X2',            sql.Decimal(7, 4), x2 != null ? Number(x2) : null)
-      .input('X3',            sql.Decimal(7, 4), x3 != null ? Number(x3) : null)
-      .input('X4',            sql.Decimal(7, 4), x4 != null ? Number(x4) : null)
-      .input('X5',            sql.Decimal(7, 4), x5 != null ? Number(x5) : null)
-      .input('AvgOrValue',    sql.Decimal(7, 4), Number(avgOrValue))
+      .input('Process', sql.NVarChar(50), process)
+      .input('DateTime', sql.NVarChar(30), dateTime)
+      .input('LotMO', sql.NVarChar(100), lotMO ?? null)
+      .input('Shift', sql.NVarChar(3), shift ?? null)
+      .input('SpecOfflineID', sql.Int, specId)
+      .input('Head', sql.NVarChar(3), head ?? null)
+      .input('X1', sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
+      .input('X2', sql.Decimal(7, 4), x2 != null ? Number(x2) : null)
+      .input('X3', sql.Decimal(7, 4), x3 != null ? Number(x3) : null)
+      .input('X4', sql.Decimal(7, 4), x4 != null ? Number(x4) : null)
+      .input('X5', sql.Decimal(7, 4), x5 != null ? Number(x5) : null)
+      .input('AvgOrValue', sql.Decimal(7, 4), Number(avgOrValue))
       .execute('dbo.sp_SPC_Offline_Data_F_Insert')
 
     const row = result.recordset?.[0] ?? null
@@ -406,16 +406,16 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
     logAudit(req, 'PUT_OFFLINE_DATA', `id: ${recordId}, process: ${process}`)
 
     const result = await qcPool.request()
-      .input('ID',      sql.Int,           recordId)
-      .input('Process', sql.NVarChar(50),  process)
-      .input('Head',    sql.NVarChar(50),  head ?? null)
-      .input('X1',      sql.Decimal(7, 4), x1    != null ? Number(x1)    : null)
-      .input('X2',      sql.Decimal(7, 4), x2    != null ? Number(x2)    : null)
-      .input('X3',      sql.Decimal(7, 4), x3    != null ? Number(x3)    : null)
-      .input('X4',      sql.Decimal(7, 4), x4    != null ? Number(x4)    : null)
-      .input('X5',      sql.Decimal(7, 4), x5    != null ? Number(x5)    : null)
-      .input('Avg',     sql.Decimal(7, 4), avg   != null ? Number(avg)   : null)
-      .input('Value',   sql.Decimal(7, 4), value != null ? Number(value) : null)
+      .input('ID', sql.Int, recordId)
+      .input('Process', sql.NVarChar(50), process)
+      .input('Head', sql.NVarChar(50), head ?? null)
+      .input('X1', sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
+      .input('X2', sql.Decimal(7, 4), x2 != null ? Number(x2) : null)
+      .input('X3', sql.Decimal(7, 4), x3 != null ? Number(x3) : null)
+      .input('X4', sql.Decimal(7, 4), x4 != null ? Number(x4) : null)
+      .input('X5', sql.Decimal(7, 4), x5 != null ? Number(x5) : null)
+      .input('Avg', sql.Decimal(7, 4), avg != null ? Number(avg) : null)
+      .input('Value', sql.Decimal(7, 4), value != null ? Number(value) : null)
       .execute('dbo.sp_SPC_Offline_Data_F_Update')
 
     if (!result.recordset?.length)
@@ -450,36 +450,36 @@ router.delete('/data/:id', requireAdmin, async (req, res) => {
 
 function normalizeDataRow(s) {
   return {
-    id:            s.ID          ?? s.id          ?? null,
-    dateTime:      s.DateTime    ?? s.dateTime    ?? null,
-    lotMOID:       s.LotMOID     ?? s.lotMOID     ?? null,
-    lotMO:         s.LotMO       ?? s.lotMO       ?? s.Lot ?? s.lot ?? null,
-    shift:         s.Shift       ?? s.shift       ?? null,
+    id: s.ID ?? s.id ?? null,
+    dateTime: s.DateTime ?? s.dateTime ?? null,
+    lotMOID: s.LotMOID ?? s.lotMOID ?? null,
+    lotMO: s.LotMO ?? s.lotMO ?? s.Lot ?? s.lot ?? null,
+    shift: s.Shift ?? s.shift ?? null,
     specOfflineID: s.SpecOfflineID ?? s.specOfflineID ?? null,
-    head:          s.Head        ?? s.head        ?? null,
-    x1:            s.X1          ?? s.x1          ?? null,
-    x2:            s.X2          ?? s.x2          ?? null,
-    x3:            s.X3          ?? s.x3          ?? null,
-    x4:            s.X4          ?? s.x4          ?? null,
-    x5:            s.X5          ?? s.x5          ?? null,
-    avg:           s.Avg         ?? s.avg         ?? s.Value ?? s.value
-                   ?? s.Temp     ?? s.temp        ?? s.Temperature ?? s.temperature ?? null,
+    head: s.Head ?? s.head ?? null,
+    x1: s.X1 ?? s.x1 ?? null,
+    x2: s.X2 ?? s.x2 ?? null,
+    x3: s.X3 ?? s.x3 ?? null,
+    x4: s.X4 ?? s.x4 ?? null,
+    x5: s.X5 ?? s.x5 ?? null,
+    avg: s.Avg ?? s.avg ?? s.Value ?? s.value
+      ?? s.Temp ?? s.temp ?? s.Temperature ?? s.temperature ?? null,
   }
 }
 
 // GET /api/offline/data?process=Weight&specId=1&startDate=2026-03-01&endDate=2026-03-31
 router.get('/data', async (req, res) => {
-  const process        = sanitizeString(req.query.process, 20)
-  const specId         = sanitizeNumber(req.query.specId, 1, 99999)
+  const process = sanitizeString(req.query.process, 20)
+  const specId = sanitizeNumber(req.query.specId, 1, 99999)
   const monthlyOrDaily = req.query.monthlyOrDaily ? sanitizeString(req.query.monthlyOrDaily, 50) : null
-  const startDate      = req.query.startDate ? sanitizeString(req.query.startDate, 10) : null
-  const endDate        = req.query.endDate   ? sanitizeString(req.query.endDate,   10) : null
-  const month          = req.query.month  ? sanitizeNumber(req.query.month,  1,    12)   : null
-  const year           = req.query.year   ? sanitizeNumber(req.query.year,   2000, 2100) : null
-  const shift          = req.query.shift  ? sanitizeString(req.query.shift,  10)         : null
-  const head           = req.query.head   ? sanitizeString(req.query.head,   50)         : null
-  const useReal        = req.query.useReal === 'true'
-  const model          = req.query.model  ? sanitizeString(req.query.model,  100)        : null
+  const startDate = req.query.startDate ? sanitizeString(req.query.startDate, 10) : null
+  const endDate = req.query.endDate ? sanitizeString(req.query.endDate, 10) : null
+  const month = req.query.month ? sanitizeNumber(req.query.month, 1, 12) : null
+  const year = req.query.year ? sanitizeNumber(req.query.year, 2000, 2100) : null
+  const shift = req.query.shift ? sanitizeString(req.query.shift, 10) : null
+  const head = req.query.head ? sanitizeString(req.query.head, 50) : null
+  const useReal = req.query.useReal === 'true'
+  const model = req.query.model ? sanitizeString(req.query.model, 100) : null
 
   // ─── VALIDATION ─────────────────────────────────────────────────────────────
   if (!DATA_PROCESSES.includes(process))
@@ -499,7 +499,7 @@ router.get('/data', async (req, res) => {
   if (process === 'Frige') {
     if (!monthlyOrDaily || !['Daily', 'Monthly'].includes(monthlyOrDaily))
       return res.status(400).json({ success: false, message: 'monthlyOrDaily required for Frige: "Daily" or "Monthly"' })
-    if (monthlyOrDaily === 'Daily'   && (!startDate || !endDate))
+    if (monthlyOrDaily === 'Daily' && (!startDate || !endDate))
       return res.status(400).json({ success: false, message: 'startDate and endDate required for Frige Daily' })
     if (monthlyOrDaily === 'Monthly' && (!month || !year))
       return res.status(400).json({ success: false, message: 'month and year required for Frige Monthly' })
@@ -537,19 +537,19 @@ router.get('/data', async (req, res) => {
       if (process === 'Oven') {
         result = await qcPool.request()
           .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily)
-          .input('Month',          sql.Int,          month ?? null)
-          .input('Year',           sql.Int,          year  ?? null)
-          .input('StartDate',      sql.DateTime,     startDate ? new Date(startDate) : null)
-          .input('EndDate',        sql.DateTime,     endDate   ? new Date(endDate)   : null)
-          .input('SpecOfflineID',  sql.Int,          specId)
+          .input('Month', sql.Int, month ?? null)
+          .input('Year', sql.Int, year ?? null)
+          .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
+          .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
+          .input('SpecOfflineID', sql.Int, specId)
           .execute('dbo.sp_SPC_Offline_Data_R_Oven_Get')
 
       } else if (process === 'Oil') {
         result = await qcPool.request()
-          .input('SpecOfflineID', sql.Int,          specId)
-          .input('Month',         sql.Int,          month)
-          .input('Year',          sql.Int,          year)
-          .input('Head',          sql.NVarChar(50), head ?? null)
+          .input('SpecOfflineID', sql.Int, specId)
+          .input('Month', sql.Int, month)
+          .input('Year', sql.Int, year)
+          .input('Head', sql.NVarChar(50), head ?? null)
           .execute('dbo.sp_SPC_Offline_Data_R_Oil_Get')
 
         // console.log('[R_Oil_Get] rowCount:', result.recordset?.length)
@@ -559,10 +559,10 @@ router.get('/data', async (req, res) => {
       } else if (process === 'Frige') {
         result = await qcPool.request()
           .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
-          .input('Month',          sql.Int,          month ?? null)
-          .input('Year',           sql.Int,          year  ?? null)
-          .input('StartDate',      sql.DateTime,     startDate ? new Date(startDate) : null)
-          .input('EndDate',        sql.DateTime,     endDate   ? new Date(endDate)   : null)
+          .input('Month', sql.Int, month ?? null)
+          .input('Year', sql.Int, year ?? null)
+          .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
+          .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
           .execute('dbo.sp_SPC_Offline_Data_R_Freezer_Get')
 
       } else if (process === 'Adh') {
@@ -570,8 +570,8 @@ router.get('/data', async (req, res) => {
 
         result = await qcPool.request()
           .input('Model', sql.NVarChar(100), model)
-          .input('Month', sql.Int,           month)
-          .input('Year',  sql.Int,           year)
+          .input('Month', sql.Int, month)
+          .input('Year', sql.Int, year)
           .execute('dbo.sp_SPC_Offline_Data_R_ADH_Get')
 
         result.recordset = result.recordset.filter(r =>
@@ -585,15 +585,15 @@ router.get('/data', async (req, res) => {
     } else {
       // Fake Data
       result = await qcPool.request()
-        .input('StartDate',      sql.DateTime,    startDate ? new Date(startDate) : null)
-        .input('EndDate',        sql.DateTime,    endDate   ? new Date(endDate)   : null)
-        .input('SpecOfflineID',  sql.Int,         specId)
-        .input('Process',        sql.NVarChar(50), process)
+        .input('StartDate', sql.DateTime, startDate ? new Date(startDate) : null)
+        .input('EndDate', sql.DateTime, endDate ? new Date(endDate) : null)
+        .input('SpecOfflineID', sql.Int, specId)
+        .input('Process', sql.NVarChar(50), process)
         .input('MonthlyOrDaily', sql.NVarChar(50), monthlyOrDaily ?? null)
-        .input('Month',          sql.Int,          month ?? null)
-        .input('Year',           sql.Int,          year  ?? null)
-        .input('Shift',          sql.NVarChar(10), shift ?? null)
-        .input('Head',           sql.NVarChar(50), head  ?? null)
+        .input('Month', sql.Int, month ?? null)
+        .input('Year', sql.Int, year ?? null)
+        .input('Shift', sql.NVarChar(10), shift ?? null)
+        .input('Head', sql.NVarChar(50), head ?? null)
         .execute('dbo.sp_SPC_Offline_Data_F_Get')
     }
 
@@ -603,7 +603,7 @@ router.get('/data', async (req, res) => {
       success: true,
       data,
       isReal: useReal,
-      count:  data.length,
+      count: data.length,
     })
   } catch (err) {
     handleServerError(res, err, 'GET /offline/data')

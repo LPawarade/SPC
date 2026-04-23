@@ -54,7 +54,7 @@ interface OfflineSpecRow {
 interface ResolvedSpecRow extends OfflineSpecRow {
   SpecOfflineID: number
 }
-
+// ✅ ถูกต้อง
 interface EditForm {
   MaxVal: string
   MinVal: string
@@ -62,14 +62,12 @@ interface EditForm {
   CL: string
   LCL: string
   R_UCL: string
+  R_CL: string
   R_LCL: string
   I_Max: string
   I_Min: string
   MR_Max: string
   MR_Min: string
-  R_UCL: string   // เพิ่ม
-  R_CL: string    // เพิ่ม
-  R_LCL: string   // เพิ่ม
   Unit: string
   Frequency: string
   Reason: string
@@ -84,6 +82,11 @@ interface ValidationResult {
 // ============================================================
 //  AUTH / API HELPERS
 // ============================================================
+
+function toNum(v: string): number | null {
+  const n = parseFloat(v)
+  return isNaN(n) ? null : n
+}
 
 function getToken(): string {
   if (typeof document === 'undefined') return ''
@@ -126,22 +129,20 @@ async function updateOfflineSpec(specId: number, form: EditForm, process: Offlin
   const res = await fetch(`${config.apiServer}/api/offline/spec/${specId}`, {
     method: 'PUT',
     headers: authHeaders(),
-    body: JSON.stringify({
-      MaxVal: toNum(form.MaxVal),
-      MinVal: toNum(form.MinVal),
-      UCL: toNum(form.UCL),
-      CL: toNum(form.CL),
-      LCL: toNum(form.LCL),
-      R_UCL: toNum(form.R_UCL),
-      R_LCL: toNum(form.R_LCL),
-      I_Max: toNum(form.I_Max),
-      I_Min: toNum(form.I_Min),
-      MR_Max: toNum(form.MR_Max),
-      MR_Min: toNum(form.MR_Min),
-      R_UCL: toNum(form.R_UCL),   // เพิ่ม
-      R_CL:  toNum(form.R_CL),    // เพิ่ม
-      R_LCL: toNum(form.R_LCL),   // เพิ่ม
-      Unit: form.Unit,
+   body: JSON.stringify({
+  MaxVal: toNum(form.MaxVal),
+  MinVal: toNum(form.MinVal),
+  UCL: toNum(form.UCL),
+  CL: toNum(form.CL),
+  LCL: toNum(form.LCL),
+  R_UCL: toNum(form.R_UCL),
+  R_CL:  toNum(form.R_CL),
+  R_LCL: toNum(form.R_LCL),
+  I_Max: toNum(form.I_Max),
+  I_Min: toNum(form.I_Min),
+  MR_Max: toNum(form.MR_Max),
+  MR_Min: toNum(form.MR_Min),
+  Unit: form.Unit,
       Frequency: form.Frequency,
       Reason: form.Reason.trim(),
       process,
@@ -504,22 +505,23 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
     if (hasError) return
     setSaving(true); setError(null)
 
-    optimisticRef.current = {
-      ...row,
-      MaxVal: parseFloat(form.MaxVal),
-      MinVal: parseFloat(form.MinVal),
-      UCL: toNum(form.UCL),
-      CL: toNum(form.CL),
-      LCL: toNum(form.LCL),
-      R_UCL: toNum(form.R_UCL),
-      R_LCL: toNum(form.R_LCL),
-      I_Max: toNum(form.I_Max),
-      I_Min: toNum(form.I_Min),
-      MR_Max: toNum(form.MR_Max),
-      MR_Min: toNum(form.MR_Min),
-      Unit: form.Unit,
-      Frequency: form.Frequency,
-    }
+   optimisticRef.current = {
+  ...row,
+  MaxVal: parseFloat(form.MaxVal),
+  MinVal: parseFloat(form.MinVal),
+  UCL: toNum(form.UCL),
+  CL: toNum(form.CL),
+  LCL: toNum(form.LCL),
+  R_UCL: toNum(form.R_UCL),
+  R_CL: toNum(form.R_CL),
+  R_LCL: toNum(form.R_LCL),
+  I_Max: toNum(form.I_Max) ?? 0,     // ← เพิ่ม ?? 0
+  I_Min: toNum(form.I_Min) ?? 0,     // ← เพิ่ม ?? 0
+  MR_Max: toNum(form.MR_Max) ?? 0,   // ← เพิ่ม ?? 0
+  MR_Min: toNum(form.MR_Min) ?? 0,   // ← เพิ่ม ?? 0
+  Unit: form.Unit,
+  Frequency: form.Frequency,
+}
 
     try {
       await updateOfflineSpec(row.SpecOfflineID, form, process)
