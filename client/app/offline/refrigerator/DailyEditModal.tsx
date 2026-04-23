@@ -138,7 +138,7 @@ export default function DailyEditModal({
               <div key={cell.label} className={styles.specStripCell}>
                 <span className={styles.specStripLabel}>{cell.label}</span>
                 <span className={`${styles.specStripValue} ${cell.cls}`}>
-                  {cell.value.toFixed(1)}
+                  {Number(cell.value).toFixed(1)}
                 </span>
               </div>
             ))}
@@ -168,9 +168,9 @@ export default function DailyEditModal({
             />
             {outSpec && !invalid && (
               <span className={styles.valWarnText}>
-                {parsed > spec.specMax
+                {/* {parsed > spec.specMax
                   ? `▲ +${(parsed - spec.specMax).toFixed(2)}`
-                  : `▼ -${Math.abs(parsed - spec.specMin).toFixed(2)}`}
+                  : `▼ -${Math.abs(parsed - spec.specMin).toFixed(2)}`} */}
               </span>
             )}
             {/* {outSpec && !invalid && (

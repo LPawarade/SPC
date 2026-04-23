@@ -178,7 +178,7 @@ export default function WeightContent({ s }: { s: S }) {
       </section>
 
       {s.showSkeleton ? (
-        <SkeletonSpecSection labels={["USL", "UCL", "CL", "LCL", "LSL", "MR-UCL"]} kpiLabels={["CPK", "Status"]} />
+        <SkeletonSpecSection labels={["Max", "UCL", "CL", "LCL", "Min", s.isOil ? "R-UCL" : "MR-Max"]} kpiLabels={["CPK", "Status"]} />
       ) : (
         s.applied && (
           <section className={specStyles.specSection}>
@@ -219,7 +219,7 @@ export default function WeightContent({ s }: { s: S }) {
                     <div key={cell.label} className={specStyles.specCell}>
                       <span className={specStyles.specCellLabel}>{cell.label}</span>
                       <span className={specStyles.specCellValue} style={{ color: cell.color }}>
-                        {cell.value != null ? cell.value.toFixed(3) : "—"}
+                        {cell.value != null ? Number(cell.value).toFixed(3) : "—"}
                       </span>
                     </div>
                   ))}
@@ -279,7 +279,7 @@ export default function WeightContent({ s }: { s: S }) {
                             : "#dc2626",
                   }}
                 >
-                  {s.records.length > 0 ? s.cpk.toFixed(2) : "---"}
+                  {s.records.length > 0 ? Number(s.cpk).toFixed(2) : "---"}
                 </span>
                 <span
                   className={specStyles.kpiSub}
@@ -342,7 +342,7 @@ export default function WeightContent({ s }: { s: S }) {
                         color: "var(--accent-600)",
                       }}
                     >
-                      {s.records.length > 0 ? s.avgI.toFixed(3) : "---"}
+                      {s.records.length > 0 ? Number(s.avgI).toFixed(3) : "---"}
                     </span>
                     <span style={{ fontSize: "0.6rem", color: "var(--text-300)" }}>{s.spec.unit}</span>
                   </div>
@@ -375,7 +375,7 @@ export default function WeightContent({ s }: { s: S }) {
                         color: "#0891b2",
                       }}
                     >
-                      {s.records.length > 1 ? s.avgMR.toFixed(3) : "---"}
+                      {s.records.length > 1 ? Number(s.avgMR).toFixed(3) : "---"}
                     </span>
                     <span style={{ fontSize: "0.6rem", color: "var(--text-300)" }}>{s.spec.unit}</span>
                   </div>

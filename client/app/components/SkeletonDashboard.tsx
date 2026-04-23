@@ -150,8 +150,8 @@ export function SkeletonSpecSection({
           <div className={`${s.skBlock} ${s.skMachine}`} />
         </div>
         <div className={c.specLimitsTable}>
-          {labels.map(label => (
-            <div key={label} className={c.specCell}>
+          {labels.map((label, idx) => (
+            <div key={idx} className={c.specCell}>
               <span className={c.specCellLabel} style={{ opacity: 0.22 }}>{label}</span>
               <div className={`${s.skBlock} ${s.skCellValue}`} />
             </div>

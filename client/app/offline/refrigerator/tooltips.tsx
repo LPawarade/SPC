@@ -55,7 +55,7 @@ export function TrendTooltip({ active, payload, spec }: {
           fontVariantNumeric: "tabular-nums",
           color: isOoc ? "#dc2626" : isWarn ? "#d97706" : "#059669",
         }}>
-          {d.temp.toFixed(2)}
+          {Number(d.temp).toFixed(2)}
         </span>
       </div>
       {/* ลบ spec limits section ออกทั้งหมด */}
@@ -120,7 +120,7 @@ export function DailyTooltip({
           color: isNG ? "#dc2626" : isWarn ? "#d97706" : "#059669",
           fontVariantNumeric: "tabular-nums",
         }}>
-          {d.temp.toFixed(2)}
+          {Number(d.temp).toFixed(2)}
         </span>
       </div>
     </div>

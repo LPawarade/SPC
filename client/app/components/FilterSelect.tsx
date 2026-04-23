@@ -1,9 +1,5 @@
 'use client'
 
-// ============================================================
-// FilterSelect.tsx — Custom combobox แทน <select> native
-// Fixed: empty string value ("All Shifts") can be selected
-// ============================================================
 
 import {
   useRef, useState, useEffect, useCallback, useId,

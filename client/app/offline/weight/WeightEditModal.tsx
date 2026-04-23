@@ -177,14 +177,14 @@ export default function WeightEditModal({
           <div className={styles.specStrip}>
             {[
               { label: 'USL', value: spec.drawingMax, cls: styles.specStripUsl },
-              { label: 'I-Max', value: spec.ucl, cls: styles.specStripUcl },
+              { label: 'UCL', value: spec.ucl, cls: styles.specStripUcl },
               { label: 'CL', value: spec.cl, cls: styles.specStripNom },
-              { label: 'I-Min', value: spec.lcl, cls: styles.specStripLcl },
+              { label: 'LCL', value: spec.lcl, cls: styles.specStripLcl },
               { label: 'LSL', value: spec.drawingMin, cls: styles.specStripLsl },
             ].map(cell => (
               <div key={cell.label} className={styles.specStripCell}>
                 <span className={styles.specStripLabel}>{cell.label}</span>
-                <span className={`${styles.specStripValue} ${cell.cls}`}>{cell.value != null ? cell.value.toFixed(3) : '---'}</span>
+                <span className={`${styles.specStripValue} ${cell.cls}`}>{cell.value != null ? Number(cell.value).toFixed(3) : '---'}</span>
               </div>
             ))}
           </div>

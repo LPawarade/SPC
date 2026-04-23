@@ -575,6 +575,7 @@ const handleDailyApply = useCallback(async () => {
   );
 
   const tDomain = useMemo((): [number, number] => {
+    if (!trendSpec) return [0, 100];
     const specMin = trendSpec.min;
     const specMax = trendSpec.max;
     const range = Math.abs(specMax - specMin) || 10;
@@ -592,6 +593,7 @@ const handleDailyApply = useCallback(async () => {
   }, [tChartData, trendSpec]);
 
   const tTicks = useMemo(() => {
+    if (!trendSpec) return [];
     const vals = [
       trendSpec.max, trendSpec.ucl, trendSpec.cl, trendSpec.lcl, trendSpec.min,
     ].filter((v): v is number => v !== null && v !== undefined);
@@ -601,13 +603,13 @@ const handleDailyApply = useCallback(async () => {
   const tTickInterval =
     tChartData.length > 15 ? Math.ceil(tChartData.length / 15) - 1 : 0;
   const tCountOk = tRecords.filter(
-    (r) => getTempStatus(r.temp, trendSpec) === "ok",
+    (r) => trendSpec ? getTempStatus(r.temp, trendSpec) === "ok" : true,
   ).length;
   const tCountWarn = tRecords.filter(
-    (r) => getTempStatus(r.temp, trendSpec) === "warn",
+    (r) => trendSpec ? getTempStatus(r.temp, trendSpec) === "warn" : false,
   ).length;
   const tCountOoc = tRecords.filter(
-    (r) => getTempStatus(r.temp, trendSpec) === "ooc",
+    (r) => trendSpec ? getTempStatus(r.temp, trendSpec) === "ooc" : false,
   ).length;
 
   const dChartData = useMemo(
@@ -619,11 +621,12 @@ const handleDailyApply = useCallback(async () => {
         shift: r.shift,
         judge: r.judge,
         id: r.id,
-        status: getTempStatus(r.temp, dailySpec), // ✅ เพิ่ม
+        status: dailySpec ? getTempStatus(r.temp, dailySpec) : "ok",
       })),
     [dRecords, dailySpec],
   );
   const dDomain = useMemo((): [number, number] => {
+    if (!dailySpec) return [0, 100];
     const specMin = dailySpec.min;
     const specMax = dailySpec.max;
     const range = Math.abs(specMax - specMin) || 10;

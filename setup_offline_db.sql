@@ -120,10 +120,10 @@ CREATE TABLE dbo.OfflineSpecConfig (
     UCL         DECIMAL(10,4) NULL,
     CL          DECIMAL(10,4) NULL,
     LCL         DECIMAL(10,4) NULL,
-    [I-Max]     DECIMAL(10,4) NULL,
-    [I-Min]     DECIMAL(10,4) NULL,
-    [MR-Max]    DECIMAL(10,4) NULL,
-    [MR-Min]    NVARCHAR(6)   NULL,
+    [I_Max]     DECIMAL(10,4) NULL,
+    [I_Min]     DECIMAL(10,4) NULL,
+    [MR_Max]    DECIMAL(10,4) NULL,
+    [MR_Min]    NVARCHAR(6)   NULL,
     Unit        NVARCHAR(10)  NULL,
     Frequency   NVARCHAR(100) NULL,
     UpdateDate  DATETIME2(0)  NULL,
@@ -144,14 +144,14 @@ CREATE TABLE dbo.OfflineSpecConfig_Log (
     NewCL           DECIMAL(10,4) NULL,
     OldLCL          DECIMAL(10,4) NULL,
     NewLCL          DECIMAL(10,4) NULL,
-    [OldI-Max]      DECIMAL(10,4) NULL,
-    [NewI-Max]      DECIMAL(10,4) NULL,
-    [OldI-Min]      DECIMAL(10,4) NULL,
-    [NewI-Min]      DECIMAL(10,4) NULL,
-    [OldMR-Max]     DECIMAL(10,4) NULL,
-    [NewMR-Max]     DECIMAL(10,4) NULL,
-    [OldMR-Min]     NVARCHAR(6) NULL,
-    [NewMR-Min]     NVARCHAR(6) NULL,
+    [OldI_Max]      DECIMAL(10,4) NULL,
+    [NewI_Max]      DECIMAL(10,4) NULL,
+    [OldI_Min]      DECIMAL(10,4) NULL,
+    [NewI_Min]      DECIMAL(10,4) NULL,
+    [OldMR_Max]     DECIMAL(10,4) NULL,
+    [NewMR_Max]     DECIMAL(10,4) NULL,
+    [OldMR_Min]     NVARCHAR(6) NULL,
+    [NewMR_Min]     NVARCHAR(6) NULL,
     Reason          NVARCHAR(MAX) NULL,
     UpdateDate      DATETIME2(0) NULL,
     UpdateBy        INT NULL
@@ -184,29 +184,26 @@ INSERT INTO dbo.OfflineModel (ModelTypeID, ModelCoreID, FullModelName) VALUES
     (1, 999, N'ALL')
 GO
 
--- Oven specs (no UCL/CL/LCL)
+-- Oven specs (จากรูป: Baking Oven, OVN-011, 115/100)
 INSERT INTO dbo.OfflineSpecConfig
-    (ProcessName, Machine, ModelCoreID, [Max], [Min], UCL, CL, LCL, [I-Max], [I-Min], [MR-Max], [MR-Min], Unit, Frequency)
+    (ProcessName, Machine, ModelCoreID, [Max], [Min], UCL, CL, LCL, [I_Max], [I_Min], [MR_Max], [MR_Min], Unit, Frequency)
 VALUES
-    (N'Oven', N'OVEN-01', 101, 85.000, 75.000, NULL, NULL, NULL, 83.000, 77.000, 6.000, N'0', N'°C', N'Every 4 hours'),
-    (N'Oven', N'OVEN-02', 102, 90.000, 80.000, NULL, NULL, NULL, 88.000, 82.000, 6.000, N'0', N'°C', N'Every 4 hours'),
-    (N'Oven', N'OVEN-03', 201, 95.000, 85.000, NULL, NULL, NULL, 93.000, 87.000, 6.000, N'0', N'°C', N'Every 4 hours'),
-    (N'Oven', N'OVEN-04', 202, 100.000, 90.000, NULL, NULL, NULL, 98.000, 92.000, 6.000, N'0', N'°C', N'Every 4 hours')
+    (N'Baking Oven', N'OVN-011', 101, 115.000, 100.000, NULL, 105.000, NULL, 109.000, 101.000, 0.000, N'0', N'°C', NULL),
+    (N'Baking Oven', N'OVN-020', 102, 110.000, 100.000, NULL, 105.000, NULL, 109.000, 101.000, 0.000, N'0', N'°C', NULL),
+    (N'Baking Oven', N'OVV-011', 201, 110.000, 100.000, NULL, 105.000, NULL, 109.000, 101.000, 0.000, N'0', N'°C', NULL)
 GO
 
--- Frige specs (with UCL/CL/LCL)
+-- Frige specs (จากรูป: Refrigerator, FSFZ-002, -38/-48)
 INSERT INTO dbo.OfflineSpecConfig
-    (ProcessName, Machine, ModelCoreID, [Max], [Min], UCL, CL, LCL, [I-Max], [I-Min], [MR-Max], [MR-Min], Unit, Frequency)
+    (ProcessName, Machine, ModelCoreID, [Max], [Min], UCL, CL, LCL, [I_Max], [I_Min], [MR_Max], [MR_Min], Unit, Frequency)
 VALUES
-    (N'Frige', N'FRIGE-01', 101, -15.000, -25.000, -17.000, -20.000, -23.000, -16.000, -24.000, 5.000, N'0', N'°C', N'Every 2 hours'),
-    (N'Frige', N'FRIGE-02', 102, -15.000, -25.000, -17.000, -20.000, -23.000, -16.000, -24.000, 5.000, N'0', N'°C', N'Every 2 hours'),
-    (N'Frige', N'FRIGE-03', 201, -18.000, -28.000, -20.000, -23.000, -26.000, -19.000, -27.000, 5.000, N'0', N'°C', N'Every 2 hours'),
-    (N'Frige', N'FRIGE-04', 301, -20.000, -30.000, -22.000, -25.000, -28.000, -21.000, -29.000, 5.000, N'0', N'°C', N'Every 2 hours')
+    (N'Refrigerator', N'FSFZ-002', 101, -38.000, -48.000, -41.000, -43.000, -45.000, 0.000, 0.000, 0.000, N'0', N'°C', N'1 time / hour'),
+    (N'Refrigerator', N'FSFZ-003', 102, -38.000, -48.000, -41.000, -43.000, -45.000, 0.000, 0.000, 0.000, N'0', N'°C', N'1 time / hour')
 GO
 
 -- Weight specs (with UCL/CL/LCL, assigned to ModelCoreID=999 ALL)
 INSERT INTO dbo.OfflineSpecConfig
-    (ProcessName, Machine, ModelCoreID, [Max], [Min], UCL, CL, LCL, [I-Max], [I-Min], [MR-Max], [MR-Min], Unit, Frequency)
+    (ProcessName, Machine, ModelCoreID, [Max], [Min], UCL, CL, LCL, [I_Max], [I_Min], [MR_Max], [MR_Min], Unit, Frequency)
 VALUES
     (N'Weight', N'WM-01', 999, 52.000, 48.000, 51.500, 50.000, 48.500, 51.800, 48.200, 2.500, N'0', N'g', N'Every lot'),
     (N'Weight', N'WM-02', 999, 105.000, 95.000, 103.000, 100.000, 97.000, 104.000, 96.000, 5.000, N'0', N'g', N'Every lot'),
@@ -215,7 +212,7 @@ GO
 
 -- Adh specs
 INSERT INTO dbo.OfflineSpecConfig
-    (ProcessName, Machine, ModelCoreID, [Max], [Min], UCL, CL, LCL, [I-Max], [I-Min], [MR-Max], [MR-Min], Unit, Frequency)
+    (ProcessName, Machine, ModelCoreID, [Max], [Min], UCL, CL, LCL, [I_Max], [I_Min], [MR_Max], [MR_Min], Unit, Frequency)
 VALUES
     (N'Adh', N'ADH-LINE1', 999, 3.500, 1.500, 3.200, 2.500, 1.800, 3.300, 1.700, 1.000, N'0', N'kgf', N'Every shift'),
     (N'Adh', N'ADH-LINE2', 999, 4.000, 2.000, 3.700, 3.000, 2.300, 3.800, 2.200, 1.200, N'0', N'kgf', N'Every shift')
@@ -223,7 +220,7 @@ GO
 
 -- Oil specs
 INSERT INTO dbo.OfflineSpecConfig
-    (ProcessName, Machine, ModelCoreID, [Max], [Min], UCL, CL, LCL, [I-Max], [I-Min], [MR-Max], [MR-Min], Unit, Frequency)
+    (ProcessName, Machine, ModelCoreID, [Max], [Min], UCL, CL, LCL, [I_Max], [I_Min], [MR_Max], [MR_Min], Unit, Frequency)
 VALUES
     (N'Oil', N'OIL-MC01', 999, 0.800, 0.200, 0.700, 0.500, 0.300, 0.750, 0.250, 0.350, N'0', N'g', N'Every 2 hours'),
     (N'Oil', N'OIL-MC02', 999, 1.000, 0.300, 0.900, 0.650, 0.400, 0.950, 0.350, 0.400, N'0', N'g', N'Every 2 hours')
@@ -257,7 +254,7 @@ BEGIN
     SELECT
         s.ID, s.ProcessName,
         s.[Max], s.[Min], s.UCL, s.CL, s.LCL,
-        s.[I-Max], s.[I-Min], s.[MR-Max], TRY_CAST(s.[MR-Min] AS DECIMAL(6,3)) AS [MR-Min],
+        s.[I_Max], s.[I_Min], s.[MR_Max], TRY_CAST(s.[MR_Min] AS DECIMAL(6,3)) AS [MR_Min],
         s.Unit, s.Frequency
     FROM dbo.OfflineSpecConfig s
     WHERE s.ProcessName = @Process
@@ -270,7 +267,7 @@ BEGIN
         ISNULL(m.FullModelName, N'ALL') AS ModelCoreName,
         s.ProcessName, s.Machine,
         s.[Max], s.[Min], s.UCL, s.CL, s.LCL,
-        s.[I-Max], s.[I-Min], s.[MR-Max], TRY_CAST(s.[MR-Min] AS DECIMAL(6,3)) AS [MR-Min],
+        s.[I_Max], s.[I_Min], s.[MR_Max], TRY_CAST(s.[MR_Min] AS DECIMAL(6,3)) AS [MR_Min],
         s.Unit, s.Frequency
     FROM dbo.OfflineSpecConfig s
     LEFT JOIN dbo.OfflineModel m ON s.ModelCoreID = m.ModelCoreID
@@ -315,15 +312,15 @@ BEGIN
         (SpecOfflineID,
          OldMax, NewMax, OldMin, NewMin,
          OldUCL, NewUCL, OldCL, NewCL, OldLCL, NewLCL,
-         [OldI-Max], [NewI-Max], [OldI-Min], [NewI-Min],
-         [OldMR-Max], [NewMR-Max], [OldMR-Min], [NewMR-Min],
+         [OldI_Max], [NewI_Max], [OldI_Min], [NewI_Min],
+         [OldMR_Max], [NewMR_Max], [OldMR_Min], [NewMR_Min],
          Reason, UpdateDate, UpdateBy)
     SELECT
         @SpecOfflineID,
         s.[Max], @NewMax, s.[Min], @NewMin,
         s.UCL, @NewUCL, s.CL, @NewCL, s.LCL, @NewLCL,
-        s.[I-Max], @NewI_Max, s.[I-Min], @NewI_Min,
-        s.[MR-Max], @NewMR_Max, s.[MR-Min], @NewMR_Min,
+        s.[I_Max], @NewI_Max, s.[I_Min], @NewI_Min,
+        s.[MR_Max], @NewMR_Max, s.[MR_Min], @NewMR_Min,
         @Reason, @UpdateDate, @UpdateBy
     FROM dbo.OfflineSpecConfig s
     WHERE s.ID = @SpecOfflineID
@@ -336,10 +333,10 @@ BEGIN
         UCL         = @NewUCL,
         CL          = @NewCL,
         LCL         = @NewLCL,
-        [I-Max]     = ISNULL(@NewI_Max, [I-Max]),
-        [I-Min]     = ISNULL(@NewI_Min, [I-Min]),
-        [MR-Max]    = ISNULL(@NewMR_Max, [MR-Max]),
-        [MR-Min]    = ISNULL(@NewMR_Min, [MR-Min]),
+        [I_Max]     = ISNULL(@NewI_Max, [I_Max]),
+        [I_Min]     = ISNULL(@NewI_Min, [I_Min]),
+        [MR_Max]    = ISNULL(@NewMR_Max, [MR_Max]),
+        [MR_Min]    = ISNULL(@NewMR_Min, [MR_Min]),
         Unit        = ISNULL(@NewUnit, Unit),
         Frequency   = ISNULL(@NewFrequency, Frequency),
         UpdateDate  = @UpdateDate,
@@ -350,7 +347,7 @@ BEGIN
     SELECT
         s.ID, s.ProcessName, s.Machine,
         s.[Max], s.[Min], s.UCL, s.CL, s.LCL,
-        s.[I-Max], s.[I-Min], s.[MR-Max], s.[MR-Min],
+        s.[I_Max], s.[I_Min], s.[MR_Max], s.[MR_Min],
         s.Unit, s.Frequency, s.UpdateDate, s.UpdateBy
     FROM dbo.OfflineSpecConfig s
     WHERE s.ID = @SpecOfflineID

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // InlinePage.tsx — SPC System / Inline Dashboard
 //
 // WHY: ไฟล์นี้ทำหน้าที่เป็น "orchestrator" เท่านั้น

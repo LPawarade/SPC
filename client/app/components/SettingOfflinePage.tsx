@@ -34,9 +34,9 @@ interface OfflineSpecRow {
   ProcessName: string
   Machine: string
   MaxVal: number
-  UCL: number
-  CL: number
-  LCL: number
+  UCL: number | null
+  CL: number | null
+  LCL: number | null
   MinVal: number
   I_Max: number
   I_Min: number
@@ -47,8 +47,7 @@ interface OfflineSpecRow {
   R_LCL: number | null   // เพิ่ม
   Unit: string
   Frequency: string
-  // ID from machines endpoint — populated via specId lookup
-  SpecOfflineID?: number
+  SpecOfflineID: number
 }
 
 // Row that has been resolved with an ID (for editing)
@@ -62,6 +61,8 @@ interface EditForm {
   UCL: string
   CL: string
   LCL: string
+  R_UCL: string
+  R_LCL: string
   I_Max: string
   I_Min: string
   MR_Max: string
@@ -122,11 +123,6 @@ async function fetchOfflineTypes(process: OfflineProcess, signal?: AbortSignal):
 }
 
 async function updateOfflineSpec(specId: number, form: EditForm, process: OfflineProcess): Promise<void> {
-  const toNum = (v: string) => {
-    const n = parseFloat(v)
-    return isNaN(n) ? null : n
-  }
-
   const res = await fetch(`${config.apiServer}/api/offline/spec/${specId}`, {
     method: 'PUT',
     headers: authHeaders(),
@@ -136,6 +132,8 @@ async function updateOfflineSpec(specId: number, form: EditForm, process: Offlin
       UCL: toNum(form.UCL),
       CL: toNum(form.CL),
       LCL: toNum(form.LCL),
+      R_UCL: toNum(form.R_UCL),
+      R_LCL: toNum(form.R_LCL),
       I_Max: toNum(form.I_Max),
       I_Min: toNum(form.I_Min),
       MR_Max: toNum(form.MR_Max),
@@ -157,7 +155,7 @@ async function updateOfflineSpec(specId: number, form: EditForm, process: Offlin
 //  HELPERS — กำหนด process ที่ไม่มี UCL/CL/LCL
 // ============================================================
 
-/** Process ที่ไม่มี UCL / CL / LCL (Oven, Adh, Oil) */
+/** Process ที่มี UCL / CL / LCL (Frige, Adh, Oil) */
 function hasControlLimits(process: OfflineProcess): boolean {
   return process === 'Frige'
 }
@@ -170,55 +168,56 @@ function hasRChart(process: OfflineProcess): boolean {
 //  VALIDATION
 // ============================================================
 
-// function validateForm(form: Omit<EditForm, 'Reason'>, process: OfflineProcess): ValidationResult[] {
-//   const n = (k: keyof Omit<EditForm, 'Reason'>) => parseFloat(form[k])
-//   const [min, max] = [n('MinVal'), n('MaxVal')]
-//   const [lcl, cl, ucl] = [n('LCL'), n('CL'), n('UCL')]
-//   const [iMin, iMax] = [n('I_Min'), n('I_Max')]
-//   const [mrMin, mrMax] = [n('MR_Min'), n('MR_Max')]
 
-//   const showControlLimits = hasControlLimits(process)
+function validateForm(form: Omit<EditForm, 'Reason'>, process: OfflineProcess): ValidationResult[] {
+  const n = (k: keyof Omit<EditForm, 'Reason'>) => {
+    const val = parseFloat(form[k])
+    return isNaN(val) ? null : val
+  }
+  
+  const min = n('MinVal')
+  const max = n('MaxVal')
+  const ucl = n('UCL')
+  const cl = n('CL')
+  const lcl = n('LCL')
+  const r_ucl = n('R_UCL')
+  const r_lcl = n('R_LCL')
 
-//   return [
-//     // Min/Max — required
-//     isNaN(min) || isNaN(max)
-//       ? { rule: 'Min < Max', status: 'error', detail: 'Min and Max are required' }
-//       : min < max
-//         ? { rule: 'Min < Max', status: 'ok', detail: `${min} < ${max}` }
-//         : { rule: 'Min < Max', status: 'error', detail: 'Min must be less than Max' },
+  const results: ValidationResult[] = []
 
-//     // UCL/CL/LCL — only validate if process has them
-//     !showControlLimits || isNaN(lcl) || isNaN(cl) || isNaN(ucl)
-//       ? { rule: 'LCL < CL < UCL', status: 'ok', detail: 'Not applicable (null)' }
-//       : lcl < cl && cl < ucl
-//         ? { rule: 'LCL < CL < UCL', status: 'ok', detail: `${lcl} < ${cl} < ${ucl}` }
-//         : { rule: 'LCL < CL < UCL', status: 'error', detail: 'Control limits must be ordered: LCL < CL < UCL' },
+  // 1. Min < Max (Drawing Specs)
+  if (min === null || max === null) {
+    results.push({ rule: 'Spec Limits', status: 'error', detail: 'Max and Min are required' })
+  } else if (min >= max) {
+    results.push({ rule: 'Spec Limits', status: 'error', detail: 'Min must be less than Max' })
+  } else {
+    results.push({ rule: 'Spec Limits', status: 'ok', detail: `${min} < ${max}` })
+  }
 
-//     // I-Min/I-Max — nullable
-//     isNaN(iMin) || isNaN(iMax)
-//       ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: 'Not applicable (null)' }
-//       : iMin <= iMax
-//         ? { rule: 'I-Min ≤ I-Max', status: 'ok', detail: `${iMin} ≤ ${iMax}` }
-//         : { rule: 'I-Min ≤ I-Max', status: 'error', detail: 'I-Min must not exceed I-Max' },
+  // 2. Control Limits (UCL / CL / LCL)
+  if (hasControlLimits(process)) {
+    if (lcl !== null && cl !== null && ucl !== null) {
+      if (lcl < cl && cl < ucl) {
+        results.push({ rule: 'Control Limits', status: 'ok', detail: `${lcl} < ${cl} < ${ucl}` })
+      } else {
+        results.push({ rule: 'Control Limits', status: 'error', detail: 'Order error: LCL < CL < UCL' })
+      }
+    }
+  }
 
-//     // MR-Max — nullable
-//     isNaN(mrMax)
-//       ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: 'Not applicable (null)' }
-//       : mrMax >= 0
-//         ? { rule: 'MR-Max ≥ 0', status: 'ok', detail: `MR-Max = ${mrMax}` }
-//         : { rule: 'MR-Max ≥ 0', status: 'warn', detail: 'MR-Max is negative' },
+  // 3. Range Limits (R-UCL / R-LCL)
+  const isWeight = process === 'Adh' || process === 'Oil'
+  if (isWeight) {
+    if (r_ucl !== null && r_lcl !== null) {
+      if (r_lcl <= r_ucl) {
+        results.push({ rule: 'Range Limits', status: 'ok', detail: `${r_lcl} <= ${r_ucl}` })
+      } else {
+        results.push({ rule: 'Range Limits', status: 'error', detail: 'Max must be >= Min' })
+      }
+    }
+  }
 
-//     // MR-Min — nullable
-//     isNaN(mrMin)
-//       ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: 'Not applicable (null)' }
-//       : mrMin >= 0
-//         ? { rule: 'MR-Min ≥ 0', status: 'ok', detail: `MR-Min = ${mrMin}` }
-//         : { rule: 'MR-Min ≥ 0', status: 'warn', detail: 'MR-Min is typically 0 or positive' },
-//   ]
-// }
-
-function validateForm(_form: Omit<EditForm, 'Reason'>, _process: OfflineProcess): ValidationResult[] {
-  return []
+  return results
 }
 
 // ============================================================
@@ -238,7 +237,7 @@ function MachineBadge({ name }: { name: string }) {
   )
 }
 
-function NumCell({ value, color }: { value: number; color?: string }) {
+function NumCell({ value, color }: { value: number | null; color?: string }) {
   return (
     <span style={{
       fontFamily: 'var(--font-mono)', fontSize: '0.8rem', fontWeight: 600,
@@ -509,13 +508,15 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
       ...row,
       MaxVal: parseFloat(form.MaxVal),
       MinVal: parseFloat(form.MinVal),
-      UCL: parseFloat(form.UCL),
-      CL: parseFloat(form.CL),
-      LCL: parseFloat(form.LCL),
-      I_Max: parseFloat(form.I_Max),
-      I_Min: parseFloat(form.I_Min),
-      MR_Max: parseFloat(form.MR_Max),
-      MR_Min: parseFloat(form.MR_Min),
+      UCL: toNum(form.UCL),
+      CL: toNum(form.CL),
+      LCL: toNum(form.LCL),
+      R_UCL: toNum(form.R_UCL),
+      R_LCL: toNum(form.R_LCL),
+      I_Max: toNum(form.I_Max),
+      I_Min: toNum(form.I_Min),
+      MR_Max: toNum(form.MR_Max),
+      MR_Min: toNum(form.MR_Min),
       Unit: form.Unit,
       Frequency: form.Frequency,
     }
@@ -632,16 +633,18 @@ const currentValCells = [
           </div>
 
           {/* ── Spec Limits ── */}
-          <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#be123c', marginBottom: 8 }}>Spec Limits</div>
+          <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#be123c', marginBottom: 8 }}>Spec Limits (Drawing)</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
-            <ModalNumInput label="MAX" value={form.MaxVal} onChange={set('MaxVal')} accent="#be123c" disabled={saving} />
-            <ModalNumInput label="MIN" value={form.MinVal} onChange={set('MinVal')} accent="#be123c" disabled={saving} />
+            <ModalNumInput label="USL" value={form.MaxVal} onChange={set('MaxVal')} accent="#be123c" disabled={saving} />
+            <ModalNumInput label="LSL" value={form.MinVal} onChange={set('MinVal')} accent="#be123c" disabled={saving} />
           </div>
 
-          {/* ── Control Limits — ซ่อนสำหรับ Oven / Adh / Oil ── */}
+          {/* ── Control Limits ── */}
           {showCL && (
             <>
-              <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#b45309', marginBottom: 8 }}>Control Limits</div>
+              <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#d97706', marginBottom: 8 }}>
+                Control Limits (I-Chart)
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 14 }}>
                 <ModalNumInput label="UCL" value={form.UCL} onChange={set('UCL')} accent="#b45309" disabled={saving} />
                 <ModalNumInput label="CL" value={form.CL} onChange={set('CL')} accent="#1a56db" disabled={saving} />
@@ -897,7 +900,7 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
 
   const colKeys = [
     'type', 'model', 'process', 'machine',
-    'max', 'min',
+    'max',
     ...(showCL ? ['ucl', 'cl', 'lcl'] : []),
     'imax', 'imin',
     ...(isRChartProcess ? ['rucl', 'rcl', 'rlcl'] : ['mrmax', 'mrmin']),
@@ -1041,7 +1044,6 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
                     <TH colKey="process" align="left">Process</TH>
                     <TH colKey="machine" align="left">Machine</TH>
                     <TH colKey="max">MAX</TH>
-                    <TH colKey="min">MIN</TH>
                     {showCL && (
                       <>
                         <TH colKey="ucl">UCL</TH>
@@ -1108,7 +1110,6 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
                           <MachineBadge name={row.Machine} />
                         </td>
                         <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MaxVal} color="#be123c" /></td>
-                        <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MinVal} color="#be123c" /></td>
                         {showCL && (
                           <>
                             <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.UCL} color="#b45309" /></td>
