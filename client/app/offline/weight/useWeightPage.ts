@@ -85,15 +85,13 @@ export function useWeightPage() {
 
   const { fetchData } = useOfflineData();
 
+
+
   const spec = useMemo((): WeightSpec => {
     const found = findSpec(machineNo);
-    // WHY: CL ของ I-chart ใช้ค่า CL จาก spec โดยตรง
-    // ถ้าไม่มี CL ให้ fallback คำนวณจาก (R_UCL + R_LCL) / 2
-    const computedCl = found?.CL ?? (
-      (found?.R_UCL != null && found?.R_LCL != null)
-        ? (found.R_UCL + found.R_LCL) / 2
-        : null
-    );
+    const computedCl = (found?.I_Max != null && found?.I_Min != null)
+      ? (found.I_Max + found.I_Min) / 2 : null;
+    const isOilProcess = specProcess === 'Oil';
     return {
       product:    found?.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
       parameter:  found?.ProcessName ?? "",
@@ -102,20 +100,15 @@ export function useWeightPage() {
       drawingMax: found?.MaxVal ?? 0,
       drawingAvg: computedCl ?? 0,
       drawingMin: found?.MinVal ?? 0,
-      ucl:        found?.UCL   ?? null,
-      cl:         found?.CL    ?? null,
-      lcl:        found?.LCL   ?? null,
-      // WHY: R_UCL / R_CL / R_LCL คือ R-chart limits
-      // Oil  → R-UCL / R-CL / R-LCL จาก SP
-      // Adh  → MR-Max / MR-CL / MR-Min จาก SP
-      // Backend normalize ทั้งสองชุดเป็น R_UCL / R_CL / R_LCL ใน /api/offline/specs แล้ว
-      rUcl:       found?.R_UCL ?? 0,
-      rCl:        found?.R_CL  ?? 0,
-      rLcl:       found?.R_LCL ?? 0,
-      unit:       found?.Unit      ?? (isOil ? "g" : "kgf"),
-      frequency:  found?.Frequency ?? "",
+      ucl: found?.I_Max ?? null,
+      cl: computedCl,
+      lcl: found?.I_Min ?? null,
+      mrUcl: isOilProcess ? (found?.R_UCL ?? found?.MR_Max ?? null) : (found?.MR_Max ?? null),
+      mrCl: isOilProcess ? (found?.R_CL ?? null) : (found?.MR_CL ?? null),
+      unit: found?.Unit ?? "mg",
+      frequency: found?.Frequency ?? "",
     };
-  }, [findSpec, machineNo, isOil]);
+  }, [findSpec, machineNo, isOil, specProcess]);
 
   const availableYears = useMemo(() => {
     const cur = new Date().getFullYear();
@@ -190,7 +183,7 @@ export function useWeightPage() {
     setLoading(true); setRealError(null);
     try {
       const [y, m] = tMonth.split("-");
-      const found = findSpec(machineNo);
+      const found = findSpec(machineNo);  // ← ย้ายขึ้นมาก่อน log
 
       console.log('[handleApply]', {
         tMonth,
@@ -219,14 +212,13 @@ export function useWeightPage() {
         drawingMax: found.MaxVal ?? 0,
         drawingAvg: computedCl ?? 0,
         drawingMin: found.MinVal ?? 0,
-        ucl:        found.UCL   ?? null,
-        cl:         found.CL    ?? null,
-        lcl:        found.LCL   ?? null,
-        rUcl:       found.R_UCL ?? 0,
-        rCl:        found.R_CL  ?? 0,
-        rLcl:       found.R_LCL ?? 0,
-        unit:       found.Unit      ?? (isOil ? "g" : "kgf"),
-        frequency:  found.Frequency ?? "",
+        ucl: found.I_Max ?? null,
+        cl: computedCl,
+        lcl: found.I_Min ?? null,
+        mrUcl: isOil ? (found.R_UCL ?? found.MR_Max ?? null) : (found.MR_Max ?? null),
+        mrCl: isOil ? (found.R_CL ?? null) : (found.MR_CL ?? null),
+        unit: found.Unit ?? "mg",
+        frequency: found.Frequency ?? "",
       };
 
       const rows = await fetchData({
@@ -242,21 +234,21 @@ export function useWeightPage() {
 
       const mapped: WeightRecord[] = rows
         .filter((row) => row.avg !== null)
-        .map((row, index) => {
+        .map((row, index) => {           // ← เพิ่ม index ตรงนี้
           const raw = String(row.dateTime);
           const { date, time } = parseThaiDateTime(raw);
           const val = row.avg as number;
           return {
-            id:    row.id ?? -(index + 1),
-            date,  time,
+            id: row.id ?? -(index + 1),  // ← แก้ตรงนี้
+            date, time,
             shift: (row.shift ?? "A") as WeightShift,
             value: val,
-            head:  row.head ?? null,
+            head: row.head ?? null,
             x1: row.x1 ?? null, x2: row.x2 ?? null, x3: row.x3 ?? null,
             x4: row.x4 ?? null, x5: row.x5 ?? null,
             mr: 0,
-            lot:       row.lotMO ?? row.lotMOID?.toString() ?? "",
-            smpl:      "Avg",
+            lot: row.lotMO ?? row.lotMOID?.toString() ?? "",  // ← แก้ตรงนี้
+            smpl: "Avg",
             judgement: (getIStatus(val, specSnapshot) === "ooc" ? "NG" : "OK") as WeightJudgement,
           };
         })
@@ -318,8 +310,9 @@ export function useWeightPage() {
     finally { setDeletingId(null); }
   }, [confirmDelId, isReal]);
 
+
   const handleInsert = useCallback(async () => {
-    if (!draftValid || isRealRef.current) return;
+    if (!draftValid || isRealRef.current) return
     setInserting(true); setInsertError(null);
     try {
       const found = findSpec(machineNo);
@@ -373,9 +366,9 @@ export function useWeightPage() {
     chartPoints.filter(r => (r.lot ?? '').trim().toUpperCase() !== 'NP'),
     [chartPoints])
 
-  const cpk    = useMemo(() => computeWeightCpk(records, spec), [records, spec]);
-  const avgI   = useMemo(() => records.length > 0 ? records.reduce((s, r) => s + r.value, 0) / records.length : 0, [records]);
-  const avgMR  = useMemo(() => records.length > 1 ? records.slice(1).reduce((s, r) => s + r.mr, 0) / (records.length - 1) : 0, [records]);
+  const cpk = useMemo(() => computeWeightCpk(records, spec), [records, spec]);
+  const avgI = useMemo(() => records.length > 0 ? records.reduce((s, r) => s + r.value, 0) / records.length : 0, [records]);
+  const avgMR = useMemo(() => records.length > 1 ? records.slice(1).reduce((s, r) => s + r.mr, 0) / (records.length - 1) : 0, [records]);
 
   const iDomain = useMemo((): [number, number] => {
     const specMin = spec.drawingMin; const specMax = spec.drawingMax;
@@ -403,8 +396,9 @@ export function useWeightPage() {
   }, [spec, chartData, iDomain]);
 
   const mrDomain = useMemo((): [number, number] => {
-    if (chartData.length === 0) return [0, (spec.rUcl || 0.01) * 1.2];
-    return [0, Math.max(spec.rUcl, ...chartData.map((d) => d.mr)) * 1.2 || 0.01];
+    const mrUcl = spec.mrUcl ?? 0;
+    if (chartData.length === 0) return [0, mrUcl * 1.2 || 0.01];
+    return [0, Math.max(mrUcl, ...chartData.map((d) => d.mr)) * 1.2 || 0.01];
   }, [spec, chartData]);
 
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0;

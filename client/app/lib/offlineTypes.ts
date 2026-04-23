@@ -23,6 +23,7 @@ export interface OfflineMachineOption {
 }
 
 // ── Spec / Control Limits จาก DB ─────────────────────────────────────────
+// ── Spec / Control Limits จาก DB ─────────────────────────────────────────
 export interface OfflineSpec {
   Type: string
   ModelCoreName: string
@@ -33,14 +34,15 @@ export interface OfflineSpec {
   CL: number | null
   LCL: number | null
   MinVal: number
+  I_Max: number | null
+  I_Min: number | null
+  MR_Max: number | null
+  MR_CL:  number | null   // ← เพิ่มบรรทัดนี้
+  MR_Min: number | null
+  // WHY: Oil ใช้ R-chart ต่างจาก Adh ที่ใช้ MR-chart
   R_UCL: number | null
   R_CL: number | null
   R_LCL: number | null
-  // Database columns from SP result
-  I_Max?: number | null
-  I_Min?: number | null
-  MR_Max?: number | null
-  MR_Min?: number | null
   Unit: string
   Frequency: string
   SpecOfflineID: number
@@ -120,13 +122,8 @@ export interface WeightSpec {
   ucl: number | null
   cl: number | null
   lcl: number | null
-  // WHY: เปลี่ยนจาก mrUcl/mrCl เป็น rUcl/rCl/rLcl
-  // Oil  → R-UCL / R-CL / R-LCL
-  // Adh  → MR-Max / MR-CL / MR-Min
-  // Backend normalize ทั้งสองเป็นชุดเดียวกันแล้วใน /api/offline/specs
-  rUcl: number
-  rCl: number
-  rLcl: number
+  mrUcl: number | null
+  mrCl: number | null
   unit: string
   frequency: string
 }
@@ -250,11 +247,9 @@ export function getTempSpecCells(spec: TempSpec, avg: number | null): SpecCell[]
 
   // Row 1: Drawing & Control
   cells.push({ label: 'USL', value: spec.max, color: '#be123c' })
-  cells.push({ label: 'UCL', value: spec.ucl, color: '#b45309' })
-  cells.push({ label: 'CL',  value: spec.cl,  color: '#059669' })
-  
-  // Row 2: Control & Target
-  cells.push({ label: 'LCL', value: spec.lcl, color: '#b45309' })
+  if (spec.ucl !== null) cells.push({ label: 'UCL', value: spec.ucl, color: '#b45309' })
+  if (spec.cl !== null) cells.push({ label: 'CL', value: spec.cl, color: '#059669' })
+  if (spec.lcl !== null) cells.push({ label: 'LCL', value: spec.lcl, color: '#b45309' })
   cells.push({ label: 'LSL', value: spec.min, color: '#be123c' })
   cells.push({ label: 'I-Max', value: spec.iMax, color: '#7c3aed' })
   

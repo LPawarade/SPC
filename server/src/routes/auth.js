@@ -58,11 +58,21 @@ const loginSchema = z.object({
 })
 
 // ─── ROLE MAPPING ─────────────────────────────────────────────────────────────
-function mapRightsToRole(rights) {
+function mapRightsToRole(rights, section) {
   const r = (rights || '').toLowerCase()
-  if (r === 'admin') return 'admin'
-  if (r === 'supervisor') return 'supervisor'
-  return 'viewer'
+  const s = (section || '').toLowerCase()
+
+  if (r === 'admin') {
+    return 'admin'
+  } else if (r === 'supervisor') {
+    if (s === 'qc') {
+      return 'supervisor'
+    } else {
+      return 'viewer'
+    }
+  } else {
+    return 'viewer'
+  }
 }
 
 // ─── CREDENTIAL VALIDATION ────────────────────────────────────────────────────
@@ -72,7 +82,9 @@ async function validateCredentials(username, password) {
     .input('Password', sql.NVarChar, password)
     .execute('dbo.sp_User_Login_Check')
 
+
   const row = result.recordset?.[0]
+  console.log('[AUTH DEBUG] row:', row)   // ← เพิ่มชั่วคราว
   if (!row || row.LoginStatus !== 1) return null
 
   return {
@@ -80,8 +92,8 @@ async function validateCredentials(username, password) {
     username: row.Username,
     fullname: row.Fullname,
     rights: row.Rights,
-    role: mapRightsToRole(row.Rights),
     section: row.Section,
+    role: mapRightsToRole(row.Rights,row.Section),
     subsection: row.Subsection,
   }
 }

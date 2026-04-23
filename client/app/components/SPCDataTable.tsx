@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Plus } from 'lucide-react'
 import type { ChartDataPoint, InlineSpec, SPCStatus } from '@/app/lib/inlineTypes'
-import { deleteInlineRow, insertInlineRow } from '@/app/lib/api'
+import { deleteInlineRow, insertInlineRow, updateInlineRow } from '@/app/lib/api'
 import { getXBarStatus, getRStatus } from '@/app/lib/inlineHelpers'
 import styles from './styles/SPCDataTable.module.css'
 import DateInput from './DateInput'
@@ -259,10 +259,8 @@ export default function SPCDataTable({
     () =>
       Boolean(draft.date) &&
       Boolean(draft.time) &&
-      derivedShift !== '—' &&
-      draftParsed.length === 5 &&
-      draftParsed.every(v => Number.isFinite(v)),
-    [draft.date, draft.time, derivedShift, draftParsed],
+      derivedShift !== '—',
+    [draft.date, draft.time, derivedShift],
   )
 
   const navigateTo = useCallback((idx: number) => {
@@ -322,27 +320,28 @@ export default function SPCDataTable({
     try {
       if (editingId !== null) {
         // NP edit mode → PUT เพื่ออัพเดท row เดิม
-        const { updateInlineRow } = await import('@/app/lib/api')
+        const toVal = (v: number) => Number.isFinite(v) ? v : null
         await updateInlineRow(editingId, {
           lotMO: (draft.lotMO ?? '').trim().toUpperCase(),
-          x1: draftParsed[0],
-          x2: draftParsed[1],
-          x3: draftParsed[2],
-          x4: draftParsed[3],
-          x5: draftParsed[4],
+          x1: toVal(draftParsed[0]),
+          x2: toVal(draftParsed[1]),
+          x3: toVal(draftParsed[2]),
+          x4: toVal(draftParsed[3]),
+          x5: toVal(draftParsed[4]),
         })
       } else {
         // Insert mode → POST row ใหม่
+        const toVal = (v: number) => Number.isFinite(v) ? v : null
         await insertInlineRow({
           specId,
           dateTime,
           lotMO: (draft.lotMO ?? '').trim().toUpperCase(),
           shift: derivedShift,
-          x1: draftParsed[0],
-          x2: draftParsed[1],
-          x3: draftParsed[2],
-          x4: draftParsed[3],
-          x5: draftParsed[4],
+          x1: toVal(draftParsed[0]),
+          x2: toVal(draftParsed[1]),
+          x3: toVal(draftParsed[2]),
+          x4: toVal(draftParsed[3]),
+          x5: toVal(draftParsed[4]),
         })
       }
       await onInserted?.()
@@ -547,7 +546,7 @@ export default function SPCDataTable({
                     {isNP ? (
                       <span style={{ color: 'var(--text-300)', fontWeight: 400 }}>—</span>
                     ) : (
-                      val.toFixed(2)
+                      val != null ? val.toFixed(2) : <span style={{ color: 'var(--text-300)', fontWeight: 400 }}>—</span>
                     )}
                   </td>
 

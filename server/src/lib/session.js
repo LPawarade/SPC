@@ -19,9 +19,6 @@ const JWT_SECRET = config.jwt.secret
 // WHY fallback ไป Authorization header:
 //   Postman / server-to-server / script ที่ไม่มี cookie mechanism ยังใช้ได้
 function decodeToken(req) {
-  // WHY: ถ้า middleware attachAuth ทำงานก่อนแล้ว ให้อ่านจาก req.auth แทน
-  // เพื่อหลีกเลี่ยง jwt.verify() ซ้ำซ้อนใน request เดียวกัน
-  // jwt.verify() ทำ cryptographic signature check ทุกครั้ง — ไม่ใช่ free operation
   if (req.auth !== undefined) return req.auth
 
   try {
@@ -35,18 +32,19 @@ function decodeToken(req) {
       return null
     }
 
-    const decoded = jwt.verify(token, JWT_SECRET)
+    // ← ส่วนนี้หายไปทั้งหมด เพิ่มกลับเข้ามา
+    const decoded = jwt.verify(token, JWT_SECRET, {
+      issuer: 'spc-system',
+      audience: 'spc-client',
+    })
     return {
       role: decoded.role ?? null,
       userId: decoded.userId ?? null,
     }
   } catch {
-    // WHY: return null แทน throw เพราะ invalid token ไม่ใช่ server error
-    // เป็นแค่ unauthenticated request — ให้ route handler ตัดสินใจว่าจะ 401/403 เอง
     return null
   }
 }
-
 // WHY: getRole / getUserId ไว้ใช้ใน route ที่ต้องการค่าเดียว
 // ถ้าต้องการทั้ง role + userId ในครั้งเดียวให้ใช้ decodeToken() แทน
 function getRole(req) { return decodeToken(req)?.role ?? null }
@@ -66,14 +64,12 @@ function attachAuth(req, _res, next) {
 // WHY: requireAdmin ต้องวางหลัง attachAuth เสมอ (หรือเรียก decodeToken ตรงๆ)
 // เพราะถ้าไม่มี req.auth จะ decode ซ้ำ — แต่ยังถูกต้องอยู่ ไม่ break
 function requireAdmin(req, res, next) {
-  // WHY: อ่านจาก req.auth ถ้ามี (attachAuth ทำแล้ว) ไม่ verify ซ้ำ
   const auth = req.auth !== undefined ? req.auth : decodeToken(req)
   const role = auth?.role ?? null
 
   if (role !== 'admin' && role !== 'supervisor')
     return res.status(403).json({ success: false, message: 'Permission denied.' })
 
-  // WHY: attach ไว้เผื่อ attachAuth ไม่ได้วางก่อน — downstream ยังอ่านได้
   if (req.auth === undefined) req.auth = auth
   next()
 }

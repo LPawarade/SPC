@@ -64,11 +64,11 @@ export interface RawDataPoint {
   DateTime: string
   LotMO: string
   Shift: string
-  X1: number
-  X2: number
-  X3: number
-  X4: number
-  X5: number
+  X1: number | null
+  X2: number | null
+  X3: number | null
+  X4: number | null
+  X5: number | null
   Avg: number
 }
 
