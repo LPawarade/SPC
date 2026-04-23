@@ -139,8 +139,9 @@ export async function exportWeightExcel(
   ws.getCell(`B${row}`).value = `${spec.drawingMax.toFixed(2)} / ${spec.drawingMin.toFixed(2)}`; styleCell(ws.getCell(`B${row}`), { bold: true, size: 10, fg: C.uslLslTxt, bg: C.uslLsl, align: 'center', borders: sideBorder(C.uslLslBdr, C.border) })
   ws.getCell(`D${row}`).value = `${spec.ucl?.toFixed(2) ?? '-'} / ${spec.lcl?.toFixed(2) ?? '-'}`; styleCell(ws.getCell(`D${row}`), { bold: true, size: 10, fg: C.uclLclTxt, bg: C.uclLcl, align: 'center', borders: sideBorder(C.uclLclBdr, C.border) })
   ws.getCell(`F${row}`).value = spec.cl?.toFixed(3) ?? '-'; styleCell(ws.getCell(`F${row}`), { bold: true, size: 10, fg: C.clTxt, bg: C.cl, align: 'center', borders: sideBorder(C.clBdr, C.border) })
-  ws.getCell(`G${row}`).value = spec.mrUcl.toFixed(3); styleCell(ws.getCell(`G${row}`), { bold: true, size: 10, fg: C.uclLclTxt, bg: C.uclLcl, align: 'center', borders: sideBorder(C.uclLclBdr, C.border) })
-  ws.getCell(`H${row}`).value = spec.mrCl.toFixed(3); styleCell(ws.getCell(`H${row}`), { bold: true, size: 10, fg: C.clTxt, bg: C.cl, align: 'center', borders: sideBorder(C.clBdr, C.border) })
+  // ✅ FIX: mrUcl และ mrCl อาจเป็น null → ใช้ optional chaining + fallback '-'
+  ws.getCell(`G${row}`).value = spec.mrUcl?.toFixed(3) ?? '-'; styleCell(ws.getCell(`G${row}`), { bold: true, size: 10, fg: C.uclLclTxt, bg: C.uclLcl, align: 'center', borders: sideBorder(C.uclLclBdr, C.border) })
+  ws.getCell(`H${row}`).value = spec.mrCl?.toFixed(3) ?? '-'; styleCell(ws.getCell(`H${row}`), { bold: true, size: 10, fg: C.clTxt, bg: C.cl, align: 'center', borders: sideBorder(C.clBdr, C.border) })
   row++; row++
 
   // Data Table
@@ -157,7 +158,8 @@ export async function exportWeightExcel(
     else if (d.value < spec.drawingMin) { violation = `BELOW LSL (${spec.drawingMin})`; isOoc = true }
     else if (spec.ucl && d.value > spec.ucl) { violation = `Above I-UCL (${spec.ucl})`; isOoc = true }
     else if (spec.lcl && d.value < spec.lcl) { violation = `Below I-LCL (${spec.lcl})`; isOoc = true }
-    else if (d.mr > spec.mrUcl) { violation = `Above MR-UCL (${spec.mrUcl})`; isOoc = true }
+    // ✅ FIX: guard null ก่อนเปรียบเทียบ mrUcl
+    else if (spec.mrUcl != null && d.mr > spec.mrUcl) { violation = `Above MR-UCL (${spec.mrUcl})`; isOoc = true }
 
     const isWarn = (!isOoc && spec.ucl && spec.lcl && (d.value > spec.ucl - (spec.ucl-spec.lcl)/6 || d.value < spec.lcl + (spec.ucl-spec.lcl)/6))
     const rowBg = isOoc ? C.rowOoc : isWarn ? C.rowWarn : idx % 2 === 0 ? C.rowOdd : C.rowEven
@@ -187,7 +189,14 @@ export async function exportWeightExcel(
   wsS.mergeCells(`A${rs}:H${rs}`); wsS.getCell(`A${rs}`).value = '  OUT-OF-CONTROL EVENTS'; styleCell(wsS.getCell(`A${rs}`), { bold: true, size: 9, fg: C.white, bg: C.uslLslBdr }); wsS.getRow(rs).height = 18; rs++;
   
   const badRows = records.filter(d => {
-    return d.value > spec.drawingMax || d.value < spec.drawingMin || (spec.ucl && d.value > spec.ucl) || (spec.lcl && d.value < spec.lcl) || d.mr > spec.mrUcl
+    return (
+      d.value > spec.drawingMax ||
+      d.value < spec.drawingMin ||
+      (spec.ucl != null && d.value > spec.ucl) ||
+      (spec.lcl != null && d.value < spec.lcl) ||
+      // ✅ FIX: guard null ก่อนเปรียบเทียบ mrUcl
+      (spec.mrUcl != null && d.mr > spec.mrUcl)
+    )
   })
 
   if (badRows.length === 0) {
@@ -199,9 +208,10 @@ export async function exportWeightExcel(
       let act = ''
       if (d.value > spec.drawingMax) act = 'STOP — Exceeds USL. Quarantine product.'
       else if (d.value < spec.drawingMin) act = 'STOP — Below LSL. Quarantine product.'
-      else if (d.mr > spec.mrUcl) act = 'Check machine variation & mechanism.'
-      else if (spec.ucl && d.value > spec.ucl) act = 'Process drifting high. Adjust parameter.'
-      else if (spec.lcl && d.value < spec.lcl) act = 'Process drifting low. Adjust parameter.'
+      // ✅ FIX: guard null ก่อนเปรียบเทียบ mrUcl
+      else if (spec.mrUcl != null && d.mr > spec.mrUcl) act = 'Check machine variation & mechanism.'
+      else if (spec.ucl != null && d.value > spec.ucl) act = 'Process drifting high. Adjust parameter.'
+      else if (spec.lcl != null && d.value < spec.lcl) act = 'Process drifting low. Adjust parameter.'
 
       const iStatus = act.includes('STOP') || act.includes('Process') ? '⚠ OOC' : '✓ OK'
       const mrStatus = act.includes('machine variation') ? '⚠ OOC' : '✓ OK'

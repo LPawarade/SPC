@@ -46,6 +46,7 @@ async function getSpecRecordsets() {
   const cached = specCache.get(CACHE_KEY)
   if (cached) return cached
 
+
   const result = await masterPool.request().execute('dbo.sp_Spec_SPC_Inline')
   specCache.set(CACHE_KEY, result.recordsets)
   return result.recordsets
@@ -56,11 +57,11 @@ async function getSpecRecordsets() {
 // Zod schema เป็น immutable object ไม่มี state — ไม่มีเหตุผลต้อง allocate ใหม่ทุก request
 
 const measurementFields = {
-  x1: z.number({ invalid_type_error: 'x1 must be a number' }),
-  x2: z.number({ invalid_type_error: 'x2 must be a number' }),
-  x3: z.number({ invalid_type_error: 'x3 must be a number' }),
-  x4: z.number({ invalid_type_error: 'x4 must be a number' }),
-  x5: z.number({ invalid_type_error: 'x5 must be a number' }),
+  x1: z.number({ invalid_type_error: 'x1 must be a number' }).nullable().optional(),
+  x2: z.number({ invalid_type_error: 'x2 must be a number' }).nullable().optional(),
+  x3: z.number({ invalid_type_error: 'x3 must be a number' }).nullable().optional(),
+  x4: z.number({ invalid_type_error: 'x4 must be a number' }).nullable().optional(),
+  x5: z.number({ invalid_type_error: 'x5 must be a number' }).nullable().optional(),
 }
 
 const postDataSchema = z.object({
@@ -119,6 +120,8 @@ router.get('/filters/types', async (req, res) => {
   }
 })
 
+
+
 router.get('/filters/models', async (req, res) => {
   const typeId = sanitizeNumber(req.query.typeId, 1, 99999)
   try {
@@ -127,8 +130,11 @@ router.get('/filters/models', async (req, res) => {
     let rows = recordsets[1]
     if (typeId) rows = rows.filter(r => r.ModelTypeID === typeId)
     const data = deduplicateByKey(rows, 'ModelCoreID', r => ({
-      FullModelID: r.ModelCoreID,
+      FullModelID: r.FullModelID,
+      ModelCoreID:r.ModelCoreID,
       FullModelName: r.FullModelName,
+
+
     }))
     res.json({ success: true, data })
   } catch (err) {
@@ -267,23 +273,23 @@ router.get('/spec', async (req, res) => {
     const raw = recordsets[3].find(r => r.ID === specId)
     if (!raw) return res.status(404).json({ success: false, message: 'Spec not found' })
 
-      res.json({
-        success: true,
-        data: {
-          SpecInlineID: raw.ID,
-          MaxVal:  raw.Max    ?? 0,
-          AvgVal:  raw.Avg    ?? 0,
-          MinVal:  raw.Min    ?? 0,
-          UCL:     raw.UCL    ?? 0,
-          CL:      raw.CL     ?? 0,
-          LCL:     raw.LCL    ?? 0,
-          R_UCL:   raw['R-UCL'] ?? 0,
-          R_CL:    raw['R-CL']  ?? 0,
-          R_LCL:   raw['R-LCL'] ?? 0,
-          Unit:      raw.Unit      ?? '',
-          Frequency: raw.Frequency ?? '',
-        },
-      })
+    res.json({
+      success: true,
+      data: {
+        SpecInlineID: raw.ID,
+        MaxVal: raw.Max ?? 0,
+        AvgVal: raw.Avg ?? 0,
+        MinVal: raw.Min ?? 0,
+        UCL: raw.UCL ?? 0,
+        CL: raw.CL ?? 0,
+        LCL: raw.LCL ?? 0,
+        R_UCL: raw['R-UCL'] ?? 0,
+        R_CL: raw['R-CL'] ?? 0,
+        R_LCL: raw['R-LCL'] ?? 0,
+        Unit: raw.Unit ?? '',
+        Frequency: raw.Frequency ?? '',
+      },
+    })
   } catch (err) {
     handleServerError(res, err, 'GET /spec')
   }
@@ -495,12 +501,13 @@ router.post('/data', requireAdmin, async (req, res) => {
       .input('DateTime', sql.NVarChar(30), body.dateTime)
       .input('LotMO', sql.NVarChar(100), body.lotMO)
       .input('Shift', sql.NChar(1), body.shift)
-      .input('X1', sql.Decimal(10, 4), body.x1)
-      .input('X2', sql.Decimal(10, 4), body.x2)
-      .input('X3', sql.Decimal(10, 4), body.x3)
-      .input('X4', sql.Decimal(10, 4), body.x4)
-      .input('X5', sql.Decimal(10, 4), body.x5)
-      .input('LotMO', sql.NVarChar(100), body.lotMO ?? null)
+      .input('X1', sql.Decimal(10, 4), body.x1 ?? null)
+      .input('X2', sql.Decimal(10, 4), body.x2 ?? null)
+      .input('X3', sql.Decimal(10, 4), body.x3 ?? null)
+      .input('X4', sql.Decimal(10, 4), body.x4 ?? null)
+      .input('X5', sql.Decimal(10, 4), body.x5 ?? null)
+
+
       .execute('dbo.sp_SPC_Inline_Data_F_Insert')
 
     // WHY: ไม่ clear specCache เพราะ cache เก็บ Spec Config (limits, unit, frequency)
@@ -526,11 +533,12 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
 
     const result = await qcPool.request()
       .input('ID', sql.Int, recordId)
-      .input('X1', sql.Decimal(10, 4), body.x1)
-      .input('X2', sql.Decimal(10, 4), body.x2)
-      .input('X3', sql.Decimal(10, 4), body.x3)
-      .input('X4', sql.Decimal(10, 4), body.x4)
-      .input('X5', sql.Decimal(10, 4), body.x5)
+      .input('X1', sql.Decimal(10, 4), body.x1 ?? null)
+      .input('X2', sql.Decimal(10, 4), body.x2 ?? null)
+      .input('X3', sql.Decimal(10, 4), body.x3 ?? null)
+      .input('X4', sql.Decimal(10, 4), body.x4 ?? null)
+      .input('X5', sql.Decimal(10, 4), body.x5 ?? null)
+
       .execute('dbo.sp_SPC_Inline_Data_F_Update')
 
     if (result.recordset.length === 0)

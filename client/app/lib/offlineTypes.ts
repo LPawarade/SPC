@@ -23,22 +23,26 @@ export interface OfflineMachineOption {
 }
 
 // ── Spec / Control Limits จาก DB ─────────────────────────────────────────
+// ── Spec / Control Limits จาก DB ─────────────────────────────────────────
 export interface OfflineSpec {
   Type: string
   ModelCoreName: string
   ProcessName: string
   Machine: string
   MaxVal: number
-  // WHY: Oven ไม่มี UCL/CL/LCL ใน DB → nullable
-  // ถ้า null แปลว่า process นี้ไม่ใช้ control limits
   UCL: number | null
   CL: number | null
   LCL: number | null
   MinVal: number
-  I_Max: number
-  I_Min: number
-  MR_Max: number
-  MR_Min: number
+  I_Max: number | null
+  I_Min: number | null
+  MR_Max: number | null
+  MR_CL:  number | null   // ← เพิ่มบรรทัดนี้
+  MR_Min: number | null
+  // WHY: Oil ใช้ R-chart ต่างจาก Adh ที่ใช้ MR-chart
+  R_UCL: number | null
+  R_CL: number | null
+  R_LCL: number | null
   Unit: string
   Frequency: string
   SpecOfflineID: number
@@ -117,8 +121,8 @@ export interface WeightSpec {
   ucl: number | null
   cl: number | null
   lcl: number | null
-  mrUcl: number
-  mrCl: number
+  mrUcl: number | null
+  mrCl: number | null
   unit: string
   frequency: string
 }
@@ -242,7 +246,7 @@ export function getTempSpecCells(spec: TempSpec, avg: number | null): SpecCell[]
 
   cells.push({ label: 'USL', value: spec.max, color: '#be123c' })
   if (spec.ucl !== null) cells.push({ label: 'UCL', value: spec.ucl, color: '#b45309' })
-  if (spec.cl !== null)  cells.push({ label: 'CL',  value: spec.cl,  color: '#059669' })
+  if (spec.cl !== null) cells.push({ label: 'CL', value: spec.cl, color: '#059669' })
   if (spec.lcl !== null) cells.push({ label: 'LCL', value: spec.lcl, color: '#b45309' })
   cells.push({ label: 'LSL', value: spec.min, color: '#be123c' })
 

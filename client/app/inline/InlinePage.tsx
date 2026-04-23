@@ -678,16 +678,15 @@ export default function InlinePage() {
                 </div>
                 <div className={specStyles.specLimitsTable}>
                   {[
-                    { label: "UCL", value: spec.UCL, color: "#b45309" },
-                    { label: "CL", value: spec.CL, color: "var(--accent-700)" },
-                    { label: "LCL", value: spec.LCL, color: "#b45309" },
                     { label: "MAX", value: spec.MaxVal, color: "#be123c" },
-                    {
-                      label: "AVG",
-                      value: spec.AvgVal,
-                      color: "var(--accent-700)",
-                    },
+                    { label: "AVG", value: spec.AvgVal, color: "#059669" },
                     { label: "MIN", value: spec.MinVal, color: "#be123c" },
+                    { label: "UCL", value: spec.UCL, color: "#d97706" },
+                    { label: "CL", value: spec.CL, color: "#059669" },
+                    { label: "LCL", value: spec.LCL, color: "#d97706" },
+                    { label: "R-UCL", value: spec.R_UCL, color: "#be123c" },
+                    { label: "R-CL", value: spec.R_CL, color: "#1a56db" },
+                    { label: "R-LCL", value: spec.R_LCL, color: "#be123c" },
                   ].map((cell) => (
                     <div key={cell.label} className={specStyles.specCell}>
                       <span className={specStyles.specCellLabel}>
@@ -697,7 +696,7 @@ export default function InlinePage() {
                         className={specStyles.specCellValue}
                         style={{ color: cell.color }}
                       >
-                        {cell.value != null ? cell.value.toFixed(2) : "—"}
+                        {cell.value != null ? Number(cell.value).toFixed(2) : "—"}
                       </span>
                     </div>
                   ))}
@@ -713,7 +712,7 @@ export default function InlinePage() {
                   </div>
                   <div className={specStyles.specUnitBadge}>
                     <span className={specStyles.specUnitLabel}>Unit:</span>
-                    <span className={specStyles.specUnitValue}>μm</span>
+                    <span className={specStyles.specUnitValue}>{spec.Unit || "μm"}</span>
                   </div>
                 </div>
               </div>
@@ -840,7 +839,7 @@ export default function InlinePage() {
                       items={[
                         {
                           color: colors.error,
-                          label: `USL ${spec.MaxVal?.toFixed(2) ?? '—'} / LSL ${spec.MinVal?.toFixed(2) ?? '—'}`,
+                          label: `MAX ${spec.MaxVal?.toFixed(2) ?? "—"} / MIN ${spec.MinVal?.toFixed(2) ?? "—"}`,
                           dashed: true,
                         },
                         {
@@ -994,7 +993,7 @@ export default function InlinePage() {
                     <LegendGroup
                       items={[
                         {
-                          color: colors.warning,
+                          color: colors.error,
                           label: `R-UCL ${spec.R_UCL?.toFixed(2) ?? '—'}`,
                           dashed: true,
                         },
@@ -1002,6 +1001,11 @@ export default function InlinePage() {
                           color: colors.rCl,
                           label: `R-CL ${spec.R_CL?.toFixed(2) ?? '—'}`,
                           solid: true,
+                        },
+                        {
+                          color: colors.error,
+                          label: `R-LCL ${spec.R_LCL?.toFixed(2) ?? '—'}`,
+                          dashed: true,
                         },
                       ]}
                     />
@@ -1095,8 +1099,9 @@ export default function InlinePage() {
                             opacity: 0.5,
                           }}
                         />
-                        <ReferenceLine y={spec.R_UCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} ifOverflow="extendDomain" />
+                        <ReferenceLine y={spec.R_UCL} stroke={colors.error} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} ifOverflow="extendDomain" />
                         <ReferenceLine y={spec.R_CL} stroke={colors.rCl} strokeWidth={1.5} strokeOpacity={0.55} ifOverflow="extendDomain" />
+                        <ReferenceLine y={spec.R_LCL} stroke={colors.error} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} ifOverflow="extendDomain" />
                         <ReferenceLine y={0} stroke={colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} ifOverflow="extendDomain" />
                         <Area
                           type="monotone"

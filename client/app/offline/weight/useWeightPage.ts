@@ -88,10 +88,13 @@ export function useWeightPage() {
 
   const { fetchData } = useOfflineData();
 
+
+
   const spec = useMemo((): WeightSpec => {
     const found = findSpec(machineNo);
     const computedCl = (found?.I_Max != null && found?.I_Min != null)
       ? (found.I_Max + found.I_Min) / 2 : null;
+    const isOilProcess = specProcess === 'Oil';
     return {
       product: found?.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
       parameter: found?.ProcessName ?? "",
@@ -103,12 +106,12 @@ export function useWeightPage() {
       ucl: found?.I_Max ?? null,
       cl: computedCl,
       lcl: found?.I_Min ?? null,
-      mrUcl: found?.MR_Max ?? 0,
-      mrCl: found?.MR_Min ?? 0,
+      mrUcl: isOilProcess ? (found?.R_UCL ?? found?.MR_Max ?? null) : (found?.MR_Max ?? null),
+      mrCl: isOilProcess ? (found?.R_CL ?? null) : (found?.MR_CL ?? null),
       unit: found?.Unit ?? "mg",
       frequency: found?.Frequency ?? "",
     };
-  }, [findSpec, machineNo, isOil]);
+  }, [findSpec, machineNo, isOil, specProcess]);
 
   const availableYears = useMemo(() => {
     const cur = new Date().getFullYear();
@@ -181,7 +184,7 @@ export function useWeightPage() {
     try {
       const [y, m] = tMonth.split("-");
       const found = findSpec(machineNo);  // ← ย้ายขึ้นมาก่อน log
-      
+
       console.log('[handleApply]', {
         tMonth,
         year: Number(y),
@@ -208,8 +211,8 @@ export function useWeightPage() {
         ucl: found.I_Max ?? null,
         cl: computedCl,
         lcl: found.I_Min ?? null,
-        mrUcl: found.MR_Max ?? 0,
-        mrCl: found.MR_Min ?? 0,
+        mrUcl: isOil ? (found.R_UCL ?? found.MR_Max ?? null) : (found.MR_Max ?? null),
+        mrCl: isOil ? (found.R_CL ?? null) : (found.MR_CL ?? null),
         unit: found.Unit ?? "mg",
         frequency: found.Frequency ?? "",
       };
@@ -227,25 +230,25 @@ export function useWeightPage() {
       }, ctrl.signal);
 
       const mapped: WeightRecord[] = rows
-      .filter((row) => row.avg !== null)
-      .map((row, index) => {           // ← เพิ่ม index ตรงนี้
-        const raw = String(row.dateTime);
-        const { date, time } = parseThaiDateTime(raw);
-        const val = row.avg as number;
-        return {
-          id: row.id ?? -(index + 1),  // ← แก้ตรงนี้
-          date, time,
-          shift: (row.shift ?? "A") as WeightShift,
-          value: val,
-          head: row.head ?? null,
-          x1: row.x1 ?? null, x2: row.x2 ?? null, x3: row.x3 ?? null,
-          x4: row.x4 ?? null, x5: row.x5 ?? null,
-          mr: 0,
-          lot: row.lotMO ?? row.lotMOID?.toString() ?? "",  // ← แก้ตรงนี้
-          smpl: "Avg",
-          judgement: (getIStatus(val, specSnapshot) === "ooc" ? "NG" : "OK") as WeightJudgement,
-        };
-      })
+        .filter((row) => row.avg !== null)
+        .map((row, index) => {           // ← เพิ่ม index ตรงนี้
+          const raw = String(row.dateTime);
+          const { date, time } = parseThaiDateTime(raw);
+          const val = row.avg as number;
+          return {
+            id: row.id ?? -(index + 1),  // ← แก้ตรงนี้
+            date, time,
+            shift: (row.shift ?? "A") as WeightShift,
+            value: val,
+            head: row.head ?? null,
+            x1: row.x1 ?? null, x2: row.x2 ?? null, x3: row.x3 ?? null,
+            x4: row.x4 ?? null, x5: row.x5 ?? null,
+            mr: 0,
+            lot: row.lotMO ?? row.lotMOID?.toString() ?? "",  // ← แก้ตรงนี้
+            smpl: "Avg",
+            judgement: (getIStatus(val, specSnapshot) === "ooc" ? "NG" : "OK") as WeightJudgement,
+          };
+        })
         .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
       setRecords(recalcMR(mapped));
@@ -304,10 +307,10 @@ export function useWeightPage() {
     } catch (e) { console.error("Delete failed:", e); }
     finally { setDeletingId(null); }
   }, [confirmDelId, isReal]);
-  
+
 
   const handleInsert = useCallback(async () => {
-    if (!draftValid || isRealRef.current) return  
+    if (!draftValid || isRealRef.current) return
     setInserting(true); setInsertError(null);
     try {
       const found = findSpec(machineNo);
@@ -348,13 +351,13 @@ export function useWeightPage() {
       x5: rec.x5,
     })),
     [records, spec])
-  
+
   // WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
   // NP = No Production — ไม่ควร plot กราฟ
   const chartData = useMemo(() =>
     chartPoints.filter(r => (r.lot ?? '').trim().toUpperCase() !== 'NP'),
     [chartPoints])
-    
+
   const cpk = useMemo(() => computeWeightCpk(records, spec), [records, spec]);
   const avgI = useMemo(() => records.length > 0 ? records.reduce((s, r) => s + r.value, 0) / records.length : 0, [records]);
   const avgMR = useMemo(() => records.length > 1 ? records.slice(1).reduce((s, r) => s + r.mr, 0) / (records.length - 1) : 0, [records]);
@@ -381,8 +384,9 @@ export function useWeightPage() {
   }, [spec, chartData, iDomain]);
 
   const mrDomain = useMemo((): [number, number] => {
-    if (chartData.length === 0) return [0, spec.mrUcl * 1.2 || 0.01];
-    return [0, Math.max(spec.mrUcl, ...chartData.map((d) => d.mr)) * 1.2 || 0.01];
+    const mrUcl = spec.mrUcl ?? 0;
+    if (chartData.length === 0) return [0, mrUcl * 1.2 || 0.01];
+    return [0, Math.max(mrUcl, ...chartData.map((d) => d.mr)) * 1.2 || 0.01];
   }, [spec, chartData]);
 
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0;

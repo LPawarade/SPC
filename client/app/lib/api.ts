@@ -185,7 +185,8 @@ export async function fetchInlineData(
 // ============================================================
 
 export interface UpsertPayload {
-  x1: number; x2: number; x3: number; x4: number; x5: number
+  x1: number | null; x2: number | null; x3: number | null
+  x4: number | null; x5: number | null
   lotMO?: string
 }
 
