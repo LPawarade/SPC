@@ -9,7 +9,8 @@ export interface TypeOption {
 }
 
 export interface ModelOption {
-  FullModelID: number
+  FullModelID:   number
+  ModelCoreID:   number  // ← เพิ่ม
   FullModelName: string
 }
 
@@ -33,6 +34,7 @@ export interface InlineFilters {
   typeName?: string
   modelId?: number
   modelName?: string
+  fullModelId?: number
   processName?: string
   parameter?: string
   machine?: string

@@ -1,18 +1,16 @@
+// app/lib/offlineTypes.ts
 'use client'
 
-// app/lib/offlineTypes.ts
-
-// ── Process ───────────────────────────────────────────────────────────────
 export type OfflineProcess = 'Oven' | 'Frige' | 'Adh' | 'Oil'
 
-// ── Filter dropdown options ───────────────────────────────────────────────
 export interface OfflineTypeOption {
   TypeID: number
   Type: string
 }
 
 export interface OfflineModelOption {
-  ModelCoreID: number
+  FullModelID:   number | null
+  ModelCoreID:   number
   FullModelName: string
 }
 
@@ -22,11 +20,10 @@ export interface OfflineMachineOption {
   Machine: string
 }
 
-// ── Spec / Control Limits จาก DB ─────────────────────────────────────────
-// ── Spec / Control Limits จาก DB ─────────────────────────────────────────
 export interface OfflineSpec {
   Type: string
   ModelCoreName: string
+  FullModelID: number | null   // ← เพิ่ม
   ProcessName: string
   Machine: string
   MaxVal: number
@@ -37,9 +34,8 @@ export interface OfflineSpec {
   I_Max: number | null
   I_Min: number | null
   MR_Max: number | null
-  MR_CL:  number | null   // ← เพิ่มบรรทัดนี้
+  MR_CL:  number | null
   MR_Min: number | null
-  // WHY: Oil ใช้ R-chart ต่างจาก Adh ที่ใช้ MR-chart
   R_UCL: number | null
   R_CL: number | null
   R_LCL: number | null
@@ -48,10 +44,8 @@ export interface OfflineSpec {
   SpecOfflineID: number
 }
 
-// ── SPC Status ────────────────────────────────────────────────────────────
 export type OfflineSPCStatus = 'ok' | 'warn' | 'ooc'
 
-// ── Temperature (Oven / Frige) ────────────────────────────────────────────
 export type TempStatus = 'ok' | 'warn' | 'ooc'
 export type TempJudgement = 'OK' | 'NG'
 
@@ -81,20 +75,9 @@ export interface TempRecord {
   lotMO?: string | null
 }
 
-// WHY: แก้ getTempStatus ให้รองรับ ucl/lcl เป็น null
-// Oven ไม่มี UCL/CL/LCL ใน DB → ถ้า null ให้ข้าม warn zone check
-// ไม่เช่นนั้น null จะถูก coerce เป็น 0 → ทุก temp จะเป็น ooc หมด
-//
-// Logic:
-//   ooc  = เกิน max หรือต่ำกว่า min (Spec limit)
-//   warn = อยู่ระหว่าง UCL-max หรือ min-LCL (ถ้ามี control limits)
-//          หรือใกล้ขอบ UCL/LCL ±1/6 ของช่วง (ถ้ามี)
-//   ok   = อยู่ใน control limits
 export function getTempStatus(temp: number, spec: TempSpec): TempStatus {
-  // OOC — เกินขอบ spec
   if (temp >= spec.max || temp <= spec.min) return 'ooc'
 
-  // Warn — ใช้ UCL/LCL ถ้ามี, fallback ไป iMax/iMin ถ้าไม่มี (เช่น Oven)
   const warnUpper = spec.ucl !== null ? spec.ucl : spec.iMax
   const warnLower = spec.lcl !== null ? spec.lcl : spec.iMin
 
@@ -105,7 +88,6 @@ export function getTempStatus(temp: number, spec: TempSpec): TempStatus {
   return 'ok'
 }
 
-// ── Weight (Adh / Oil) ────────────────────────────────────────────────────
 export type WeightShift = 'A' | 'B' | 'C'
 export type WeightJudgement = 'OK' | 'NG'
 export type WeightStatus = 'ok' | 'warn' | 'ooc'
@@ -118,7 +100,6 @@ export interface WeightSpec {
   drawingMax: number
   drawingAvg: number
   drawingMin: number
-  // WHY: UCL/CL/LCL อาจเป็น null ได้ถ้า process ยังไม่ได้ set control limits
   ucl: number | null
   cl: number | null
   lcl: number | null
@@ -133,7 +114,7 @@ export interface WeightRecord {
   date: string
   time: string
   shift: WeightShift
-  value: number // mapped to avg
+  value: number
   head: string | null
   x1: number | null
   x2: number | null
@@ -147,7 +128,6 @@ export interface WeightRecord {
 }
 
 export function computeWeightCpk(records: WeightRecord[], spec: WeightSpec): number {
-  // WHY: ถ้าไม่มี UCL/LCL → ไม่สามารถคำนวณ Cpk ได้
   if (records.length < 2) return 0
   if (spec.ucl === null || spec.lcl === null) return 0
 
@@ -162,7 +142,6 @@ export function computeWeightCpk(records: WeightRecord[], spec: WeightSpec): num
   return Math.min(cpu, cpl)
 }
 
-// ── Data row จาก DB ───────────────────────────────────────────────────────
 export interface OfflineDataRow {
   id: number
   dateTime: string
@@ -176,7 +155,6 @@ export interface OfflineDataRow {
   avg: number | null
 }
 
-// ── Refrigerator Daily / Shift ─────────────────────────────────────────────
 export type DailyShift = 'A' | 'B' | 'C'
 
 interface ShiftRange { label: DailyShift; startH: number; startM: number; endH: number; endM: number }
@@ -227,15 +205,6 @@ export function getAvgTemp(records: RefrigDailyRecord[]): number {
   return records.reduce((s, r) => s + r.temp, 0) / records.length
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * WHY: แต่ละ process มี spec limits ต่างกัน
- * - Frige: Max, UCL, CL, LCL, Min, Avg
- * - Oven:  Max, Min, Avg  (ไม่มี UCL/CL/LCL)
- * - Adh/Oil: DrawingMax, R_UCL, CL, R_LCL, DrawingMin, R-CL
- * ฟังก์ชันนี้คืนเฉพาะ cells ที่มีค่า (ไม่ null) เพื่อให้ UI แสดงเฉพาะส่วนที่มีข้อมูล
- */
 export interface SpecCell {
   label: string
   value: number | null
@@ -245,20 +214,15 @@ export interface SpecCell {
 export function getTempSpecCells(spec: TempSpec, avg: number | null): SpecCell[] {
   const cells: SpecCell[] = []
 
-  // Row 1: Drawing & Control
   cells.push({ label: 'USL', value: spec.max, color: '#be123c' })
   if (spec.ucl !== null) cells.push({ label: 'UCL', value: spec.ucl, color: '#b45309' })
   if (spec.cl !== null) cells.push({ label: 'CL', value: spec.cl, color: '#059669' })
   if (spec.lcl !== null) cells.push({ label: 'LCL', value: spec.lcl, color: '#b45309' })
   cells.push({ label: 'LSL', value: spec.min, color: '#be123c' })
   cells.push({ label: 'I-Max', value: spec.iMax, color: '#7c3aed' })
-  
-  // Row 3: Measurement/Range
   cells.push({ label: 'I-Min', value: spec.iMin, color: '#7c3aed' })
   cells.push({ label: 'MR-Max', value: spec.mrMax, color: '#0891b2' })
   cells.push({ label: 'MR-Min', value: spec.mrMin, color: '#0891b2' })
 
-  // WHY: Always return exactly 9 fields for a consistent 3x3 layout.
-  // We remove Avg as it belongs to the statistics, not the specification definition.
   return cells
 }

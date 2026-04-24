@@ -97,6 +97,7 @@ export function useRefrigeratorPage() {
     setSelectedTypeId,
     selectedModel,
     setSelectedModel,
+    fullModelId, 
   } = useOfflineSpec("Frige");
   const { fetchData } = useOfflineData();
 
@@ -293,23 +294,21 @@ export function useRefrigeratorPage() {
       );
   
       const mapped: TempRecord[] = rows
-        .filter((row) => row.avg !== null && row.avg !== undefined)
-        .map((row, index) => {
-          const raw = String(row.dateTime);
-          const { date, time } = parseThaiDateTime(raw);
-          const temp = Number(row.avg);
-          return {
-            id: row.id ?? index + 1,
-            date,
-            time,
-            shift: (row.shift ?? "A") as "A" | "B" | "C",
-            temp,
-            // ✅ ใช้ specSnapshot แทน trendSpec (stale closure)
-            judgement: (temp >= specSnapshot.min && temp <= specSnapshot.max
-              ? "OK"
-              : "NG") as TempJudgement,
-          };
-        })
+      .filter((row) => row.avg !== null && row.avg !== undefined
+        || (row.lotMO ?? '').trim().toUpperCase() === 'NP')  // ← เพิ่ม
+      .map((row, index) => {
+        const raw = String(row.dateTime);
+        const { date, time } = parseThaiDateTime(raw);
+        const temp = Number(row.avg);  // NP → NaN แต่ไม่ plot กราฟอยู่แล้ว
+        return {
+          id: row.id ?? index + 1,
+          date, time,
+          shift: (row.shift ?? "A") as "A" | "B" | "C",
+          temp,
+          judgement: (temp >= specSnapshot.min && temp <= specSnapshot.max
+            ? "OK" : "NG") as TempJudgement,
+        };
+      })
         .sort(
           (a, b) =>
             a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
@@ -372,27 +371,23 @@ const handleDailyApply = useCallback(async () => {
     );
 
     const mapped: RefrigDailyRecord[] = rows
-      .filter((row) => row.avg !== null)
-      .map((row, index) => {
-        const raw = String(row.dateTime);
-        const { date, time } = parseThaiDateTime(raw);
-        const temp = Number(row.avg);
-
-        // ✅ ใช้ getTempStatus + specSnapshot แทน >= <= ธรรมดา
-        // เพื่อให้ judge ตรงกับ boundary condition เดียวกับ Trend tab
-        const status = getTempStatus(temp, specSnapshot);
-
-        return {
-          id: row.id ?? index + 1,
-          date,
-          time,
-          shift: (row.shift ?? "A") as DailyShift,
-          temp,
-          judge: (status === "ooc" ? "NG" : "OK") as "OK" | "NG", // ✅
-          mcNo: dMachineNo,
-          lotMO: row.lotMO ?? null,
-        };
-      })
+    .filter((row) => row.avg !== null
+      || (row.lotMO ?? '').trim().toUpperCase() === 'NP')  // ← เพิ่ม
+    .map((row, index) => {
+      const raw = String(row.dateTime);
+      const { date, time } = parseThaiDateTime(raw);
+      const temp = Number(row.avg);
+      const status = getTempStatus(temp, specSnapshot);
+      return {
+        id: row.id ?? index + 1,
+        date, time,
+        shift: (row.shift ?? "A") as DailyShift,
+        temp,
+        judge: (status === "ooc" ? "NG" : "OK") as "OK" | "NG",
+        mcNo: dMachineNo,
+        lotMO: row.lotMO ?? null,
+      };
+    })
       .sort((a, b) => a.time.localeCompare(b.time));
 
     setDRecords(mapped);
@@ -472,22 +467,25 @@ const handleDailyApply = useCallback(async () => {
 
   
   const handleInsert = useCallback(async () => {
-    if (!draftValid || isReal) return 
+    if (!draftValid || isReal) return;
     setInserting(true);
     setInsertError(null);
     try {
       const found = findSpec(tMachineNo);
       if (!found?.SpecOfflineID)
         throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
-
+  
+      const resolvedFullModelId = found.FullModelID ?? fullModelId ?? null;
+  
       await insertOfflineRow({
         process: "Frige",
         specId: found.SpecOfflineID,
         dateTime: `${draft.date}T${draft.time}:00`,
         shift: derivedShiftVal,
         avg: draftTempParsed,
+        fullModelId: resolvedFullModelId ?? undefined,  // ← เพิ่ม
       });
-
+  
       setDraft(EMPTY_DRAFT);
       setShowInsert(false);
       await handleTrendApply();
@@ -496,15 +494,7 @@ const handleDailyApply = useCallback(async () => {
     } finally {
       setInserting(false);
     }
-  }, [
-    draftValid,
-    draft,
-    draftTempParsed,
-    derivedShiftVal,
-    findSpec,
-    tMachineNo,
-    handleTrendApply,
-  ]);
+  }, [draftValid, draft, draftTempParsed, derivedShiftVal, findSpec, tMachineNo, handleTrendApply, fullModelId]);
 
   const handleDotClick = useCallback((id: number) => {
     if (!isAdmin || isReal) return
@@ -514,22 +504,25 @@ const handleDailyApply = useCallback(async () => {
   
 
   const handleDailyInsert = useCallback(async () => {
-    if (!dailyDraftValid || isReal) return 
+    if (!dailyDraftValid || isReal) return;
     setDailyInserting(true);
     setDailyInsertError(null);
     try {
       const found = findSpec(dMachineNo);
       if (!found?.SpecOfflineID)
         throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
-
+  
+      const resolvedFullModelId = found.FullModelID ?? fullModelId ?? null;
+  
       await insertOfflineRow({
         process: "Frige",
         specId: found.SpecOfflineID,
         dateTime: `${dailyDraft.date}T${dailyDraft.time}:00`,
         shift: derivedDailyShift || "A",
         avg: dailyDraftTempParsed,
+        fullModelId: resolvedFullModelId ?? undefined,  // ← เพิ่ม
       });
-
+  
       setDailyDraft({ date: "", time: "", temp: "" });
       setShowDailyInsert(false);
       await handleDailyApply();
@@ -538,15 +531,7 @@ const handleDailyApply = useCallback(async () => {
     } finally {
       setDailyInserting(false);
     }
-  }, [
-    dailyDraftValid,
-    dailyDraft,
-    dailyDraftTempParsed,
-    derivedDailyShift,
-    findSpec,
-    dMachineNo,
-    handleDailyApply,
-  ]);
+  }, [dailyDraftValid, dailyDraft, dailyDraftTempParsed, derivedDailyShift, findSpec, dMachineNo, handleDailyApply, fullModelId]);
 
   const handleExport = useCallback(async () => {
     if (!tRecords.length) return;
@@ -561,18 +546,26 @@ const handleDailyApply = useCallback(async () => {
   }, [tRecords, trendSpec, tMonth]);
 
   // ── Derived ───────────────────────────────────────────────────────────
-  const tChartData = useMemo(
-    (): TrendChartPoint[] =>
-      tRecords.map((r) => ({
-        label: formatChartLabel(r.date, r.time),
-        temp: r.temp,
-        status: getTempStatus(r.temp, trendSpec),
-        rawDate: r.date,
-        rawTime: r.time,
-        id: r.id,
-      })),
-    [tRecords, trendSpec],
-  );
+  // แยก tableData (ทั้งหมด) และ chartData (ไม่มี NP)
+const tTableData = useMemo(
+  (): TrendChartPoint[] =>
+    tRecords.map((r) => ({
+      label:   formatChartLabel(r.date, r.time),
+      temp:    r.temp,
+      status:  getTempStatus(r.temp, trendSpec),
+      rawDate: r.date,
+      rawTime: r.time,
+      id:      r.id,
+      lotMO:   r.lotMO ?? null,  // ← ต้องมี field นี้ใน TrendChartPoint type
+    })),
+  [tRecords, trendSpec],
+)
+
+// WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
+const tChartData = useMemo(() =>
+  tTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP'),
+  [tTableData]
+)
 
   const tDomain = useMemo((): [number, number] => {
     if (!trendSpec) return [0, 100];
@@ -612,19 +605,27 @@ const handleDailyApply = useCallback(async () => {
     (r) => trendSpec ? getTempStatus(r.temp, trendSpec) === "ooc" : false,
   ).length;
 
-  const dChartData = useMemo(
+  const dTableData = useMemo(
     () =>
       dRecords.map((r) => ({
-        label: fmtTime(r.time),
-        temp: r.temp,
-        time: r.time,
-        shift: r.shift,
-        judge: r.judge,
-        id: r.id,
+        label:  fmtTime(r.time),
+        temp:   r.temp,
+        time:   r.time,
+        shift:  r.shift,
+        judge:  r.judge,
+        id:     r.id,
         status: dailySpec ? getTempStatus(r.temp, dailySpec) : "ok",
+        lotMO:  r.lotMO ?? null,
       })),
     [dRecords, dailySpec],
-  );
+  )
+  
+  // WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
+  const dChartData = useMemo(() =>
+    dTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP'),
+    [dTableData]
+  )
+
   const dDomain = useMemo((): [number, number] => {
     if (!dailySpec) return [0, 100];
     const specMin = dailySpec.min;
@@ -678,7 +679,7 @@ const handleDailyApply = useCallback(async () => {
     tApplied, setTApplied, tLoading, tRecords, setTRecords,
     handleTrendApply, trendSpec, showTrendSkeleton,
     // Trend chart
-    tChartData, tDomain, tTicks, tTickInterval,
+    tChartData, tTableData, tDomain, tTicks, tTickInterval,
     tCountOk, tCountWarn, tCountOoc,
     // Trend CRUD
     editRecord, setEditRecord, handleSaved,
@@ -696,7 +697,7 @@ const handleDailyApply = useCallback(async () => {
     dApplied, setDApplied, dLoading, dRecords, setDRecords,
     handleDailyApply, dailySpec, showDailySkeleton,
     // Daily chart
-    dChartData, dDomain, dTicks, dTickInterval,
+    dChartData, dTableData, dDomain, dTicks, dTickInterval,
     dAvg, dOkCnt, dNgCnt,
     // Daily table
     showDailyTable, setShowDailyTable,

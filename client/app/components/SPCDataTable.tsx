@@ -17,15 +17,14 @@ interface SPCDataTableProps {
   data: ChartDataPoint[]
   spec: InlineSpec
   specId: number
+  fullModelId?: number  // ← เพิ่ม
   mode: TableMode
   isAdmin?: boolean
-  // FIX: เพิ่ม isReal เพื่อซ่อน insert เมื่อดู real data
   isReal?: boolean
   onEdit?: (point: ChartDataPoint) => void
   onDeleted?: () => void
   onInserted?: () => Promise<void> | void
 }
-
 // ─── Shift schedule (global, inclusive start boundary) ───────────────────────
 interface ShiftRange { label: string; startH: number; startM: number; endH: number; endM: number }
 
@@ -184,7 +183,7 @@ function useColResize(initial: Record<string, number>) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 export default function SPCDataTable({
-  data, spec, specId, mode, isAdmin, isReal, onEdit, onDeleted, onInserted,
+  data, spec, specId, fullModelId, mode, isAdmin, isReal, onEdit, onDeleted, onInserted,
 }: SPCDataTableProps) {
   const isXBar = mode === 'xbar'
   const tableId = useId()
@@ -334,6 +333,7 @@ export default function SPCDataTable({
         const toVal = (v: number) => Number.isFinite(v) ? v : null
         await insertInlineRow({
           specId,
+          fullModelId: fullModelId ?? 0,  
           dateTime,
           lotMO: (draft.lotMO ?? '').trim().toUpperCase(),
           shift: derivedShift,

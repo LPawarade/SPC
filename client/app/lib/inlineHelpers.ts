@@ -19,7 +19,8 @@ import type {
 
 // ── SPC Math ──────────────────────────────────────────────────────────────
 export function computeR(d: RawDataPoint): number {
-  return Math.max(d.X1, d.X2, d.X3, d.X4, d.X5) - Math.min(d.X1, d.X2, d.X3, d.X4, d.X5)
+  const vals = [d.X1 ?? 0, d.X2 ?? 0, d.X3 ?? 0, d.X4 ?? 0, d.X5 ?? 0]
+  return Math.max(...vals) - Math.min(...vals)
 }
 
 /**
@@ -50,7 +51,7 @@ export function computeCpk(data: ChartDataPoint[], spec: InlineSpec): number {
   if (data.length === 0) return 0
   const xBarBar = data.reduce((s, d) => s + d.Avg, 0) / data.length
   const sValues = data.map(d => {
-    const vals = [d.X1, d.X2, d.X3, d.X4, d.X5]
+    const vals = [d.X1 ?? 0, d.X2 ?? 0, d.X3 ?? 0, d.X4 ?? 0, d.X5 ?? 0]
     const mean = vals.reduce((a, b) => a + b, 0) / 5
     const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / 4
     return Math.sqrt(variance)
@@ -126,6 +127,7 @@ export function filtersToParams(f: InlineFilters, useReal?: boolean): URLSearchP
   if (f.typeId) p.set('typeId', String(f.typeId))
   if (f.typeName) p.set('typeName', f.typeName)
   if (f.modelId) p.set('modelId', String(f.modelId))
+  if (f.fullModelId) p.set('fullModelId', String(f.fullModelId)) 
   if (f.modelName) p.set('modelName', f.modelName)
   if (f.processName) p.set('processName', f.processName)
   if (f.parameter) p.set('parameter', f.parameter)
@@ -145,6 +147,7 @@ export function paramsToFilters(p: URLSearchParams): InlineFilters {
     typeId: p.get('typeId') ? +p.get('typeId')! : undefined,
     typeName: p.get('typeName') ?? undefined,
     modelId: p.get('modelId') ? +p.get('modelId')! : undefined,
+    fullModelId: p.get('fullModelId') ? +p.get('fullModelId')! : undefined, 
     modelName: p.get('modelName') ?? undefined,
     processName: p.get('processName') ?? undefined,
     parameter: p.get('parameter') ?? undefined,

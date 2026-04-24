@@ -559,20 +559,20 @@ function _TrendChart({ s }: { s: S }) {
             stroke={s.colors.accent}
             strokeWidth={2.5}
             strokeOpacity={0.95}
-            dot={(p: {
-              cx?: number;
-              cy?: number;
-              payload?: TrendChartPoint;
-            }) => (
-              <OfflineDot
-                key={`tr-${p.payload?.id}`}
-                cx={p.cx}
-                cy={p.cy}
-                status={p.payload?.status ?? "ok"}
-                isAdmin={s.isAdmin && !s.isReal}
-                onClick={() => p.payload && s.handleDotClick(p.payload.id)}
-              />
-            )}
+            dot={(p: { cx?: number; cy?: number; payload?: TrendChartPoint }) => {
+              if (!p.payload?.id && !p.payload?.label) return <g key="empty" />;
+              if ((p.payload?.lotMO ?? '').trim().toUpperCase() === 'NP') return <g key="np" />;  // ← เพิ่ม
+              return (
+                <OfflineDot
+                  key={`tr-${p.payload?.id}`}
+                  cx={p.cx}
+                  cy={p.cy}
+                  status={p.payload?.status ?? "ok"}
+                  isAdmin={s.isAdmin && !s.isReal}
+                  onClick={() => p.payload && s.handleDotClick(p.payload.id)}
+                />
+              );
+            }}
             activeDot={false}
             isAnimationActive={s.tChartData.length < 200}
           />
@@ -595,53 +595,28 @@ function _TrendTable({ s }: { s: S }) {
   return (
     <div className={tableStyles.wrap}>
       <div className={tableStyles.summary}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            flex: 1,
-            flexWrap: "wrap",
-          }}
-        >
-          <span className={tableStyles.summaryTotal}>
-            {s.tRecords.length} records
-          </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, flexWrap: "wrap" }}>
+          <span className={tableStyles.summaryTotal}>{s.tRecords.length} records</span>
           <span className={tableStyles.summarySep} />
           {(s.tCountOk + s.tCountWarn) > 0 && (
-            <span
-              className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}
-            >
-              <span
-                className={tableStyles.summaryDot}
-                style={{ background: "#059669" }}
-              />
+            <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOk}`}>
+              <span className={tableStyles.summaryDot} style={{ background: "#059669" }} />
               {s.tCountOk + s.tCountWarn} OK
             </span>
           )}
           {s.tCountOoc > 0 && (
-            <span
-              className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}
-            >
-              <span
-                className={tableStyles.summaryDot}
-                style={{ background: "#dc2626" }}
-              />
+            <span className={`${tableStyles.summaryItem} ${tableStyles.summaryOoc}`}>
+              <span className={tableStyles.summaryDot} style={{ background: "#dc2626" }} />
               {s.tCountOoc} NG
             </span>
           )}
         </div>
         {s.isAdmin && !s.isReal && (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span className={tableStyles.hintCount}>
-              {s.tRecords.length} rows
-            </span>
+            <span className={tableStyles.hintCount}>{s.tRecords.length} rows</span>
             <button
               className={`${tableStyles.insertBtn} ${s.showInsert ? tableStyles.insertBtnActive : ""}`}
-              onClick={() => {
-                s.setShowInsert((p) => !p);
-                s.setInsertError(null);
-              }}
+              onClick={() => { s.setShowInsert((p) => !p); s.setInsertError(null); }}
               type="button"
             >
               <Plus size={11} />
@@ -651,54 +626,31 @@ function _TrendTable({ s }: { s: S }) {
         )}
       </div>
       <div className={tableStyles.scroll}>
-        <table
-          className={tableStyles.table}
-          style={{
-            tableLayout: "fixed",
-            width: "100%",
-            minWidth: "max-content",
-          }}
-        >
-         <colgroup>
-  <col style={{ width: widths.date }} />
-  <col style={{ width: widths.shift }} />
-  <col style={{ width: widths.temp }} />
-  <col style={{ width: widths.status }} />
-  {s.isAdmin && !s.isReal && <col style={{ width: widths.actions }} />}
-</colgroup>
+        <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "100%", minWidth: "max-content" }}>
+          <colgroup>
+            <col style={{ width: widths.date }} />
+            <col style={{ width: widths.shift }} />
+            <col style={{ width: widths.temp }} />
+            <col style={{ width: widths.status }} />
+            {s.isAdmin && !s.isReal && <col style={{ width: widths.actions }} />}
+          </colgroup>
           <thead>
             <tr>
               <th className={tableStyles.th}>
                 Date / Time
-                <ResizeHandle
-                  colKey="date"
-                  onResizeStart={onResizeStart}
-                  className={tableStyles.resizeHandle}
-                />
+                <ResizeHandle colKey="date" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={tableStyles.th}>
                 Shift
-                <ResizeHandle
-                  colKey="shift"
-                  onResizeStart={onResizeStart}
-                  className={tableStyles.resizeHandle}
-                />
+                <ResizeHandle colKey="shift" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={`${tableStyles.th} ${tableStyles.thNum}`}>
                 Temp ({s.trendSpec.unit})
-                <ResizeHandle
-                  colKey="temp"
-                  onResizeStart={onResizeStart}
-                  className={tableStyles.resizeHandle}
-                />
+                <ResizeHandle colKey="temp" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               <th className={tableStyles.th}>
                 Judge
-                <ResizeHandle
-                  colKey="status"
-                  onResizeStart={onResizeStart}
-                  className={tableStyles.resizeHandle}
-                />
+                <ResizeHandle colKey="status" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               {s.isAdmin && !s.isReal && (
                 <th className={tableStyles.th}>
@@ -710,7 +662,8 @@ function _TrendTable({ s }: { s: S }) {
           </thead>
           <tbody>
             {s.tRecords.map((rec, i) => {
-              const st = getTempStatus(rec.temp, s.trendSpec);
+              const isNP = (rec.lotMO ?? '').trim().toUpperCase() === 'NP' || rec.temp == null || isNaN(rec.temp)
+              const st = isNP ? 'ok' : getTempStatus(rec.temp, s.trendSpec);
               const isDeleting = s.deletingId === rec.id;
               const isConfirm = s.confirmDelId === rec.id;
               return (
@@ -719,10 +672,8 @@ function _TrendTable({ s }: { s: S }) {
                   className={[
                     tableStyles.row,
                     i % 2 === 1 ? tableStyles.rowEven : "",
-                    st === "ooc" ? tableStyles.rowOoc : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
+                    !isNP && st === "ooc" ? tableStyles.rowOoc : "",
+                  ].filter(Boolean).join(" ")}
                   onClick={() => s.setConfirmDelId(null)}
                   onDoubleClick={() => s.isAdmin && !s.isReal && s.setEditRecord(rec)}
                 >
@@ -730,25 +681,28 @@ function _TrendTable({ s }: { s: S }) {
                     {fmtDate(rec.date)} {fmtTime(rec.time)}
                   </td>
                   <td className={tableStyles.td}>
-                    <span className={tableStyles.shiftBadge}>
-                      {rec.shift || "—"}
-                    </span>
+                    <span className={tableStyles.shiftBadge}>{rec.shift || "—"}</span>
                   </td>
-                  <td
-                    className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}
-                  >
-                    {rec.temp.toFixed(2)}
+                  <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>
+                    {isNP
+                      ? <span style={{ color: 'var(--text-300)' }}>—</span>
+                      : rec.temp.toFixed(2)
+                    }
                   </td>
                   <td className={tableStyles.td}>
-                    <span
-                      className={`${tableStyles.statusBadge} ${st === "ooc" ? tableStyles.status_ooc : tableStyles.status_ok}`}
-                    >
-                      <span
-                        className={tableStyles.statusDot}
-                        style={{ background: st === "ooc" ? "#dc2626" : "#059669" }}
-                      />
-                      {st === "ooc" ? "NG" : "OK"}
-                    </span>
+                    {isNP
+                      ? (
+                        <span className={tableStyles.statusBadge} style={{ color: '#6b7280' }}>
+                          <span className={tableStyles.statusDot} style={{ background: '#6b7280' }} />
+                          NP
+                        </span>
+                      ) : (
+                        <span className={`${tableStyles.statusBadge} ${st === "ooc" ? tableStyles.status_ooc : tableStyles.status_ok}`}>
+                          <span className={tableStyles.statusDot} style={{ background: st === "ooc" ? "#dc2626" : "#059669" }} />
+                          {st === "ooc" ? "NG" : "OK"}
+                        </span>
+                      )
+                    }
                   </td>
                   {s.isAdmin && !s.isReal && (
                     <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
@@ -762,7 +716,9 @@ function _TrendTable({ s }: { s: S }) {
                         >
                           {isDeleting ? "..." : isConfirm ? "Confirm" : "Delete"}
                         </button>
-                        {isConfirm && <button className={tableStyles.cancelBtn} onClick={() => s.setConfirmDelId(null)} type="button">Cancel</button>}
+                        {isConfirm && (
+                          <button className={tableStyles.cancelBtn} onClick={() => s.setConfirmDelId(null)} type="button">Cancel</button>
+                        )}
                       </span>
                     </td>
                   )}
@@ -777,104 +733,59 @@ function _TrendTable({ s }: { s: S }) {
           <div className={tableStyles.insertPanelHeader}>
             <span className={tableStyles.insertPanelTitle}>+ New Record</span>
             {s.insertError && (
-              <span className={tableStyles.insertPanelError}>
-                {s.insertError}
-              </span>
+              <span className={tableStyles.insertPanelError}>{s.insertError}</span>
             )}
           </div>
           <div className={tableStyles.insertPanelFields}>
-            <div
-              className={tableStyles.insertField}
-              style={{ width: 148, flex: "none" }}
-            >
+            <div className={tableStyles.insertField} style={{ width: 148, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Date</label>
-              <DateInput
-                value={s.draft.date}
-                onChange={(v) => s.setDraft((p) => ({ ...p, date: v }))}
-              />
+              <DateInput value={s.draft.date} onChange={(v) => s.setDraft((p) => ({ ...p, date: v }))} />
             </div>
-            <div
-              className={tableStyles.insertField}
-              style={{ width: 112, flex: "none" }}
-            >
+            <div className={tableStyles.insertField} style={{ width: 112, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Time</label>
-              <TimeInput
-                value={s.draft.time}
-                onChange={(v) => s.setDraft((p) => ({ ...p, time: v }))}
-              />
+              <TimeInput value={s.draft.time} onChange={(v) => s.setDraft((p) => ({ ...p, time: v }))} />
             </div>
-            <div
-              className={tableStyles.insertField}
-              style={{ width: 56, flex: "none" }}
-            >
+            <div className={tableStyles.insertField} style={{ width: 56, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Shift</label>
               <div
                 className={tableStyles.insertShiftDerived}
                 title="Auto-derived from time"
                 style={{
-                  color:
-                    s.derivedShift != null && s.derivedShift !== "—"
-                      ? s.derivedShift === "A"
-                        ? SHIFT_COLOR.A
-                        : s.derivedShift === "B"
-                          ? SHIFT_COLOR.B
-                          : SHIFT_COLOR.C
-                      : "var(--text-300)",
+                  color: s.derivedShift != null && s.derivedShift !== "—"
+                    ? s.derivedShift === "A" ? SHIFT_COLOR.A
+                      : s.derivedShift === "B" ? SHIFT_COLOR.B
+                        : SHIFT_COLOR.C
+                    : "var(--text-300)",
                 }}
               >
                 {s.derivedShift ?? "—"}
               </div>
             </div>
-            <div
-              className={tableStyles.insertField}
-              style={{ width: 120, flex: "none" }}
-            >
-              <label className={tableStyles.insertLabel}>
-                Temp ({s.trendSpec.unit})
-              </label>
+            <div className={tableStyles.insertField} style={{ width: 120, flex: "none" }}>
+              <label className={tableStyles.insertLabel}>Temp ({s.trendSpec.unit})</label>
               <input
-                type="number"
-                step="0.01"
-                placeholder="0.00"
+                type="number" step="0.01" placeholder="0.00"
                 className={`${tableStyles.insertInput} ${tableStyles.insertInputNum}`}
                 value={s.draft.temp}
-                onChange={(e) =>
-                  s.setDraft((p) => ({ ...p, temp: e.target.value }))
-                }
+                onChange={(e) => s.setDraft((p) => ({ ...p, temp: e.target.value }))}
               />
             </div>
-            <div
-              className={tableStyles.insertField}
-              style={{ width: 90, flex: "none" }}
-            >
+            <div className={tableStyles.insertField} style={{ width: 90, flex: "none" }}>
               <label className={tableStyles.insertLabel}>Judge</label>
-              <div
-                className={tableStyles.insertPreview}
-                style={{
-                  color: s.draftStatus
-                    ? (s.draftStatus === "ooc" ? "#dc2626" : "#059669")
-                    : "var(--text-300)",
-                }}
-              >
+              <div className={tableStyles.insertPreview} style={{
+                color: s.draftStatus
+                  ? (s.draftStatus === "ooc" ? "#dc2626" : "#059669")
+                  : "var(--text-300)",
+              }}>
                 {s.draftStatus ? (s.draftStatus === "ooc" ? "NG" : "OK") : "—"}
               </div>
             </div>
-            <div
-              className={tableStyles.insertField}
-              style={{
-                flex: "1 1 auto",
-                minWidth: 120,
-                justifyContent: "flex-end",
-              }}
-            >
+            <div className={tableStyles.insertField} style={{ flex: "1 1 auto", minWidth: 120, justifyContent: "flex-end" }}>
               <label className={tableStyles.insertLabel}>&nbsp;</label>
               <div style={{ display: "flex", gap: 6 }}>
                 <button
                   className={tableStyles.clearInsertBtn}
-                  onClick={() => {
-                    s.setDraft(EMPTY_DRAFT);
-                    s.setInsertError(null);
-                  }}
+                  onClick={() => { s.setDraft(EMPTY_DRAFT); s.setInsertError(null); }}
                   disabled={s.inserting}
                   type="button"
                 >

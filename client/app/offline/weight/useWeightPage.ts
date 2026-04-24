@@ -24,7 +24,6 @@ export function useWeightPage() {
   const { theme } = useTheme();
   const colors = useChartColors(theme);
 
-  // ── useState ──────────────────────────────────────────────────────────
   const [role, setRole] = useState("");
   const [user, setUser] = useState("");
   const [ready, setReady] = useState(false);
@@ -45,18 +44,10 @@ export function useWeightPage() {
   const [records, setRecords] = useState<WeightRecord[]>([]);
 
   const abortRef = useRef<AbortController | null>(null);
-
-  // WHY: isRealRef ให้ handleApply อ่านค่าล่าสุดได้เสมอ แม้ state ยัง stale
   const isRealRef = useRef(isReal);
   useEffect(() => { isRealRef.current = isReal; }, [isReal]);
-
-  // WHY: appliedRef ให้ handleToggleReal รู้ว่าเคย apply แล้วหรือยัง
   const appliedRef = useRef(false);
-
-  // WHY: toggleLockRef ป้องกัน double-fire จาก rapid click
   const toggleLockRef = useRef(false);
-
-  const hasMountedFiltersRef = useRef(false);
   const hasMountedRef = useRef(false);
   const initialUrlHadAppliedRef = useRef<boolean>(false);
 
@@ -64,9 +55,7 @@ export function useWeightPage() {
     initialUrlHadAppliedRef.current = readParam("applied") === "true";
   }
 
-  useEffect(() => {
-    hasMountedRef.current = true;
-  }, []);
+  useEffect(() => { hasMountedRef.current = true; }, []);
 
   const [tYear, setTYear] = useState<string>(() => readParam("tYear", ""));
   const [tMonth, setTMonth] = useState<string>(() => readParam("tMonth"));
@@ -80,12 +69,12 @@ export function useWeightPage() {
 
   const {
     findSpec, loading: specLoading, refetchSpec, specs, filteredSpecs,
-    typeOptions, modelOptions, selectedTypeId, setSelectedTypeId, selectedModel, setSelectedModel,
+    typeOptions, modelOptions, selectedTypeId, setSelectedTypeId,
+    selectedModel, setSelectedModel,
+    fullModelId,  // ← รับจาก hook
   } = useOfflineSpec(specProcess);
 
   const { fetchData } = useOfflineData();
-
-
 
   const spec = useMemo((): WeightSpec => {
     const found = findSpec(machineNo);
@@ -93,10 +82,10 @@ export function useWeightPage() {
       ? (found.I_Max + found.I_Min) / 2 : null;
     const isOilProcess = specProcess === 'Oil';
     return {
-      product:    found?.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
-      parameter:  found?.ProcessName ?? "",
-      model:      found?.ModelCoreName ?? "",
-      mcNo:       machineNo ?? "",
+      product: found?.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
+      parameter: found?.ProcessName ?? "",
+      model: found?.ModelCoreName ?? "",
+      mcNo: machineNo ?? "",
       drawingMax: found?.MaxVal ?? 0,
       drawingAvg: computedCl ?? 0,
       drawingMin: found?.MinVal ?? 0,
@@ -116,7 +105,6 @@ export function useWeightPage() {
   }, []);
 
   const trendMonths = useMemo(() => getLast12Months().filter((m) => m.startsWith(tYear)), [tYear]);
-
   const machineOptions = useMemo(() => filteredSpecs.map((s) => ({ value: s.Machine, label: s.Machine })), [filteredSpecs]);
 
   const isX2867 = selectedModel.includes("X2867");
@@ -152,7 +140,7 @@ export function useWeightPage() {
       }
     }
     return true;
-  }, [draft, derivedShift, draftValueParsed, isOil, isX2867, is3Points, isAdmin]);
+  }, [draft, derivedShift, draftValueParsed, isOil, isX2867, is3Points]);
 
   useEffect(() => {
     const storedRole = sessionStorage.getItem("spc_role") ?? "";
@@ -165,8 +153,10 @@ export function useWeightPage() {
   useEffect(() => {
     if (!ready) return;
     syncUrl({
-      tYear, tMonth, typeId: selectedTypeId ?? undefined, model: selectedModel !== "ALL" ? selectedModel : undefined,
-      parameter, machineNo, head: head !== "ALL" ? head : undefined, applied: applied ? "true" : undefined,
+      tYear, tMonth, typeId: selectedTypeId ?? undefined,
+      model: selectedModel !== "ALL" ? selectedModel : undefined,
+      parameter, machineNo, head: head !== "ALL" ? head : undefined,
+      applied: applied ? "true" : undefined,
     });
   }, [tYear, tMonth, selectedTypeId, selectedModel, parameter, machineNo, head, applied, ready]);
 
@@ -183,32 +173,20 @@ export function useWeightPage() {
     setLoading(true); setRealError(null);
     try {
       const [y, m] = tMonth.split("-");
-      const found = findSpec(machineNo);  // ← ย้ายขึ้นมาก่อน log
-
-      console.log('[handleApply]', {
-        tMonth,
-        year: Number(y),
-        month: Number(m),
-        machineNo,
-        specOfflineID: found?.SpecOfflineID,
-        isReal: isRealRef.current,
-        head: (isX2867 && head !== "ALL") ? head : undefined,
-        selectedModel,
-      });
+      const found = findSpec(machineNo);
 
       if (!found?.SpecOfflineID) throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
 
-      // WHY: snapshot spec ณ ตอน apply สำหรับ judgement calculation
       const computedCl = found.CL ?? (
         (found.R_UCL != null && found.R_LCL != null)
           ? (found.R_UCL + found.R_LCL) / 2
           : null
       );
       const specSnapshot: WeightSpec = {
-        product:    found.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
-        parameter:  found.ProcessName ?? "",
-        model:      found.ModelCoreName ?? "",
-        mcNo:       machineNo ?? "",
+        product: found.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
+        parameter: found.ProcessName ?? "",
+        model: found.ModelCoreName ?? "",
+        mcNo: machineNo ?? "",
         drawingMax: found.MaxVal ?? 0,
         drawingAvg: computedCl ?? 0,
         drawingMin: found.MinVal ?? 0,
@@ -227,32 +205,30 @@ export function useWeightPage() {
         month: Number(m), year: Number(y),
         head: (isX2867 && head !== "ALL") ? head : undefined,
         model: selectedModel !== "ALL" ? selectedModel : found.ModelCoreName,
-        // WHY: อ่านจาก isRealRef.current แทน isReal (state)
-        // เพราะตอนที่ handleToggleReal call handleApply นั้น state ยัง stale
         useReal: isRealRef.current,
       }, ctrl.signal);
 
       const mapped: WeightRecord[] = rows
-        .filter((row) => row.avg !== null)
-        .map((row, index) => {           // ← เพิ่ม index ตรงนี้
-          const raw = String(row.dateTime);
-          const { date, time } = parseThaiDateTime(raw);
-          const val = row.avg as number;
+        .filter((row) => row.avg !== null || (row.lotMO ?? '').trim().toUpperCase() === 'NP')
+        .map((row, index) => {
+          const raw = String(row.dateTime)
+          const { date, time } = parseThaiDateTime(raw)
+          const val = row.avg as number
           return {
-            id: row.id ?? -(index + 1),  // ← แก้ตรงนี้
+            id: row.id ?? -(index + 1),
             date, time,
-            shift: (row.shift ?? "A") as WeightShift,
+            shift: (row.shift ?? 'A') as WeightShift,
             value: val,
             head: row.head ?? null,
             x1: row.x1 ?? null, x2: row.x2 ?? null, x3: row.x3 ?? null,
             x4: row.x4 ?? null, x5: row.x5 ?? null,
             mr: 0,
-            lot: row.lotMO ?? row.lotMOID?.toString() ?? "",  // ← แก้ตรงนี้
-            smpl: "Avg",
-            judgement: (getIStatus(val, specSnapshot) === "ooc" ? "NG" : "OK") as WeightJudgement,
-          };
+            lot: row.lotMO ?? row.lotMOID?.toString() ?? '',
+            smpl: 'Avg',
+            judgement: (val != null && getIStatus(val, specSnapshot) === 'ooc' ? 'NG' : 'OK') as WeightJudgement,
+          }
         })
-        .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+        .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
 
       setRecords(recalcMR(mapped));
       setApplied(true);
@@ -262,9 +238,8 @@ export function useWeightPage() {
     } finally {
       setLoading(false);
     }
-  }, [tMonth, head, machineNo, isOil, findSpec, fetchData, selectedModel]);
+  }, [tMonth, head, machineNo, isOil, findSpec, fetchData, selectedModel, isX2867]);
 
-  // WHY: handleToggleReal สลับ isReal แล้ว refetch อัตโนมัติถ้าเคย apply แล้ว
   const handleToggleReal = useCallback(() => {
     if (toggleLockRef.current) return;
     const next = !isRealRef.current;
@@ -272,9 +247,7 @@ export function useWeightPage() {
     setIsReal(next);
     if (appliedRef.current) {
       toggleLockRef.current = true;
-      handleApply().finally(() => {
-        toggleLockRef.current = false;
-      });
+      handleApply().finally(() => { toggleLockRef.current = false; });
     }
   }, [handleApply]);
 
@@ -310,31 +283,37 @@ export function useWeightPage() {
     finally { setDeletingId(null); }
   }, [confirmDelId, isReal]);
 
-
   const handleInsert = useCallback(async () => {
-    if (!draftValid || isRealRef.current) return
+    if (!draftValid || isRealRef.current) return;
     setInserting(true); setInsertError(null);
     try {
       const found = findSpec(machineNo);
       if (!found?.SpecOfflineID) throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
+
+      // WHY: ส่ง fullModelId เหมือน InlinePage
+      // ใช้ found.FullModelID เป็น primary source เพราะตรงกับ machine ที่เลือก
+      // fallback ไป fullModelId จาก hook ถ้า spec ไม่มี field นี้
+      const resolvedFullModelId = found.FullModelID ?? fullModelId ?? null;
+
       await insertOfflineRow({
         process: isOil ? "Oil" : "Adh",
-        specId:   found.SpecOfflineID,
+        specId: found.SpecOfflineID,
         dateTime: `${draft.date}T${draft.time}:00`,
-        shift:    derivedShift || "A",
-        lotMO:    draft.lot.trim().toUpperCase(),
-        avg:      draftValueParsed,
-        head:  isOil && isX2867 ? draft.head : undefined,
-        x1:    isOil ? parseFloat(draft.x1) : undefined,
-        x2:    isOil ? parseFloat(draft.x2) : undefined,
-        x3:    isOil ? parseFloat(draft.x3) : undefined,
-        x4:    isOil && !is3Points ? parseFloat(draft.x4) : undefined,
-        x5:    isOil && !is3Points ? parseFloat(draft.x5) : undefined,
+        shift: derivedShift || "A",
+        lotMO: draft.lot.trim().toUpperCase(),
+        avg: draftValueParsed,
+        fullModelId: resolvedFullModelId ?? undefined,  // ← เพิ่ม
+        head: isOil && isX2867 ? draft.head : undefined,
+        x1: isOil ? parseFloat(draft.x1) : undefined,
+        x2: isOil ? parseFloat(draft.x2) : undefined,
+        x3: isOil ? parseFloat(draft.x3) : undefined,
+        x4: isOil && !is3Points ? parseFloat(draft.x4) : undefined,
+        x5: isOil && !is3Points ? parseFloat(draft.x5) : undefined,
       });
       setDraft(EMPTY_DRAFT); setShowInsert(false); await handleApply();
     } catch (e) { setInsertError(e instanceof Error ? e.message : "Insert failed"); }
     finally { setInserting(false); }
-  }, [draftValid, draft, draftValueParsed, isOil, is3Points, derivedShift, findSpec, machineNo, handleApply]);
+  }, [draftValid, draft, draftValueParsed, isOil, is3Points, derivedShift, findSpec, machineNo, handleApply, fullModelId, isX2867]);
 
   const handleDotClick = useCallback((id: number) => {
     if (!isAdmin || isReal) return;
@@ -344,56 +323,56 @@ export function useWeightPage() {
 
   const chartPoints = useMemo((): IChartPoint[] =>
     records.map((rec) => ({
-      label:   formatChartLabel(rec.date, rec.time),
-      value:   rec.value,
-      mr:      rec.mr,
-      status:  getIStatus(rec.value, spec),
+      label: formatChartLabel(rec.date, rec.time),
+      value: rec.value,
+      mr: rec.mr,
+      status: getIStatus(rec.value, spec),
       mrStatus: getMRStatus(rec.mr, spec),
       rawDate: rec.date,
       rawTime: rec.time,
-      shift:   rec.shift,
-      lot:     rec.lot,
-      smpl:    rec.smpl,
-      id:      rec.id,
-      head:    rec.head,
+      shift: rec.shift,
+      lot: rec.lot,
+      smpl: rec.smpl,
+      id: rec.id,
+      head: rec.head,
       x1: rec.x1, x2: rec.x2, x3: rec.x3,
       x4: rec.x4, x5: rec.x5,
     })),
     [records, spec])
 
-  // WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
   const chartData = useMemo(() =>
     chartPoints.filter(r => (r.lot ?? '').trim().toUpperCase() !== 'NP'),
-    [chartPoints])
+    [chartPoints]
+  )
 
   const cpk = useMemo(() => computeWeightCpk(records, spec), [records, spec]);
   const avgI = useMemo(() => records.length > 0 ? records.reduce((s, r) => s + r.value, 0) / records.length : 0, [records]);
   const avgMR = useMemo(() => records.length > 1 ? records.slice(1).reduce((s, r) => s + r.mr, 0) / (records.length - 1) : 0, [records]);
 
   const iDomain = useMemo((): [number, number] => {
-    const specMin = spec.drawingMin; const specMax = spec.drawingMax;
-    const range = Math.abs(specMax - specMin) || 0.01; const pad = range * 0.15;
-    const allVals = [specMin, specMax, spec.ucl, spec.lcl, spec.cl, ...chartData.map((d) => d.value)]
-      .filter((v): v is number => v !== null && v !== undefined);
-    if (allVals.length === 0) return [specMin - pad, specMax + pad];
-    const mn = Math.min(...allVals); const mx = Math.max(...allVals);
-    const dynPad = (Math.abs(mx - mn) || 0.01) * 0.1;
-    return [Math.floor((mn - dynPad) * 10000) / 10000, Math.ceil((mx + dynPad) * 10000) / 10000];
-  }, [chartData, spec]);
+    const allVals = [spec.ucl, spec.lcl, spec.cl, ...chartData.map((d) => d.value)]
+      .filter((v): v is number => v !== null && v !== undefined)
+    if (allVals.length === 0) return [spec.drawingMin, spec.drawingMax]
+    const mn = Math.min(...allVals)
+    const mx = Math.max(...allVals)
+    const dynPad = (Math.abs(mx - mn) || 0.01) * 0.15
+    return [Math.floor((mn - dynPad) * 10000) / 10000, Math.ceil((mx + dynPad) * 10000) / 10000]
+  }, [chartData, spec])
 
   const iTicks = useMemo(() => {
-    const specVals = [spec.drawingMax, spec.ucl, spec.cl, spec.lcl, spec.drawingMin]
-      .filter((v): v is number => v !== null && v !== undefined);
-    const dataMax = chartData.length > 0 ? Math.max(...chartData.map((d) => d.value)) : null;
-    const dataMin = chartData.length > 0 ? Math.min(...chartData.map((d) => d.value)) : null;
-    const range = Math.abs(iDomain[1] - iDomain[0]) || 0.01; const minGap = range * 0.10;
-    const extraTicks: number[] = [];
-    if (dataMax !== null && dataMax > spec.drawingMax && Math.abs(dataMax - spec.drawingMax) >= minGap) extraTicks.push(dataMax);
-    if (dataMin !== null && dataMin < spec.drawingMin && Math.abs(dataMin - spec.drawingMin) >= minGap) extraTicks.push(dataMin);
+    const specVals = [spec.ucl, spec.cl, spec.lcl]
+      .filter((v): v is number => v !== null && v !== undefined)
+    const dataMax = chartData.length > 0 ? Math.max(...chartData.map((d) => d.value)) : null
+    const dataMin = chartData.length > 0 ? Math.min(...chartData.map((d) => d.value)) : null
+    const range = Math.abs(iDomain[1] - iDomain[0]) || 0.01
+    const minGap = range * 0.10
+    const extraTicks: number[] = []
+    if (dataMax !== null && dataMax > spec.drawingMax && Math.abs(dataMax - spec.drawingMax) >= minGap) extraTicks.push(dataMax)
+    if (dataMin !== null && dataMin < spec.drawingMin && Math.abs(dataMin - spec.drawingMin) >= minGap) extraTicks.push(dataMin)
     return [...new Set([...specVals, ...extraTicks].map(v => Math.round(v * 100000) / 100000))]
       .filter(v => !isNaN(v))
-      .sort((a, b) => a - b);
-  }, [spec, chartData, iDomain]);
+      .sort((a, b) => a - b)
+  }, [spec, chartData, iDomain])
 
   const mrDomain = useMemo((): [number, number] => {
     const mrUcl = spec.mrUcl ?? 0;
@@ -404,17 +383,15 @@ export function useWeightPage() {
   const tickInterval = chartData.length > 20 ? Math.ceil(chartData.length / 20) - 1 : 0;
 
   const mrTicks = useMemo(() => {
-    const vals = [spec.rUcl, spec.rCl, spec.rLcl, 0]
+    const vals = [spec.mrUcl, spec.mrCl, 0]
       .filter((v): v is number => v !== null && v !== undefined)
       .map(v => Math.round(v * 100000) / 100000);
-    return [...new Set(vals)]
-      .filter(v => !isNaN(v))
-      .sort((a, b) => a - b);
+    return [...new Set(vals)].filter(v => !isNaN(v)).sort((a, b) => a - b);
   }, [spec]);
 
-  const countOk   = chartData.filter((d) => d.status === "ok").length;
+  const countOk = chartData.filter((d) => d.status === "ok").length;
   const countWarn = chartData.filter((d) => d.status === "warn").length;
-  const countOoc  = chartData.filter((d) => d.status === "ooc").length;
+  const countOoc = chartData.filter((d) => d.status === "ooc").length;
   const showSkeleton = loading || !applied;
   const initials = user ? user.slice(0, 2).toUpperCase() : "??";
 
@@ -435,6 +412,7 @@ export function useWeightPage() {
     parameter, setParameter, isOil,
     machineNo, setMachineNo, head, setHead,
     selectedTypeId, setSelectedTypeId, selectedModel, setSelectedModel,
+    fullModelId,   // ← expose ออกไปถ้า UI ต้องการ
     typeOptions, modelOptions, machineOptions, availableYears, trendMonths,
     specLoading, applied, setApplied, loading,
     handleApply, spec,

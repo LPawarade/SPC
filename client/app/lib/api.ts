@@ -19,8 +19,14 @@ export const ENDPOINTS = {
         `/api/inline/filters/parameters?${new URLSearchParams({ modelId: String(modelId), process })}`,
       machines: (modelId: number, process: string, parameter: string) =>
         `/api/inline/filters/machines?${new URLSearchParams({ modelId: String(modelId), process, parameter })}`,
-      shifts: (specId: number, startDate: string, endDate: string) =>
-        `/api/inline/filters/shifts?${new URLSearchParams({ specId: String(specId), startDate, endDate })}`,
+      // ENDPOINTS
+      shifts: (specId: number, startDate: string, endDate: string, fullModelId?: number) =>
+        `/api/inline/filters/shifts?${new URLSearchParams({
+          specId: String(specId),
+          startDate,
+          endDate,
+          ...(fullModelId ? { fullModelId: String(fullModelId) } : {}),
+        })}`,
     },
     spec: (specId: number) => `/api/inline/spec?${new URLSearchParams({ specId: String(specId) })}`,
     data: (params: Record<string, string | undefined>) => {
@@ -86,11 +92,24 @@ export async function fetchTypes(signal?: AbortSignal): Promise<TypeOption[]> {
   return res.data
 }
 
-export async function fetchModels(typeId?: number, signal?: AbortSignal): Promise<ModelOption[]> {
-  const res = await apiFetch<{ data: ModelOption[] }>(ENDPOINTS.inline.filters.models(typeId), {}, signal)
-  return res.data
-}
+export async function fetchModels(
+  typeId?: number,
+  signal?: AbortSignal,
+): Promise<ModelOption[]> {
+  const res = await apiFetch<{
+    data: Array<{
+      FullModelID: number
+      ModelCoreID: number  // ← เพิ่ม
+      FullModelName: string
+    }>
+  }>(ENDPOINTS.inline.filters.models(typeId), {}, signal)
 
+  return res.data.map(r => ({
+    FullModelID: r.FullModelID,
+    ModelCoreID: r.ModelCoreID,  // ← เพิ่ม
+    FullModelName: r.FullModelName,
+  }))
+}
 export async function fetchProcesses(modelId: number, signal?: AbortSignal): Promise<ProcessOption[]> {
   const res = await apiFetch<{ data: ProcessOption[] }>(ENDPOINTS.inline.filters.processes(modelId), {}, signal)
   return res.data
@@ -127,12 +146,13 @@ export async function fetchShifts(
   specId: number,
   startDate: string,
   endDate: string,
+  fullModelId?: number,
   signal?: AbortSignal,
 ): Promise<string[]> {
   const res = await apiFetch<{ data: string[] }>(
-    ENDPOINTS.inline.filters.shifts(specId, startDate, endDate),
+    ENDPOINTS.inline.filters.shifts(specId, startDate, endDate, fullModelId),
     {},
-    signal
+    signal,
   )
   return res.data
 }
@@ -156,6 +176,7 @@ export interface FetchDataParams {
   endDate: string
   shift?: string
   useReal?: boolean
+  fullModelId?: number
 }
 
 export interface FetchDataResult {
@@ -174,8 +195,8 @@ export async function fetchInlineData(
     endDate: params.endDate,
     shift: params.shift,
     useReal: params.useReal !== undefined ? String(params.useReal) : undefined,
+    fullModelId: params.fullModelId ? String(params.fullModelId) : undefined,  // ← เพิ่ม
   })
-
   const res = await apiFetch<FetchDataResult>(path, {}, signal)
   return res
 }
@@ -204,6 +225,7 @@ export async function deleteInlineRow(id: number): Promise<void> {
 
 export interface InsertPayload extends UpsertPayload {
   specId: number
+  fullModelId: number  // ← เพิ่ม
   dateTime: string
   lotMO: string
   shift: string
@@ -227,11 +249,11 @@ export interface OfflineTypeOption {
 }
 
 export interface OfflineModelOption {
+  FullModelID: number | null   // ← เพิ่ม
   modelTypeId: number
   modelCoreId: number
   fullModelName: string
 }
-
 // WHY: แยก fetchOfflineTypes / fetchOfflineModels ออกเป็นฟังก์ชันอิสระ
 // เพื่อให้ useOfflineSpec เรียกพร้อมกัน (Promise.all) ได้
 // และเพื่อให้ caller สามารถ cancel ด้วย AbortSignal แยกกัน
@@ -252,19 +274,24 @@ export async function fetchOfflineModels(
   signal?: AbortSignal,
 ): Promise<OfflineModelOption[]> {
   const res = await apiFetch<{
-    data: Array<{ ModelTypeID: number; ModelCoreID: number; FullModelName: string }>
+    data: Array<{
+      FullModelID: number | null  // ← เพิ่ม
+      ModelTypeID: number
+      ModelCoreID: number
+      FullModelName: string
+    }>
   }>(
     ENDPOINTS.offline.filtersModels(process),
     { credentials: 'include' },
     signal,
   )
   return res.data.map(r => ({
+    FullModelID: r.FullModelID ?? null,  // ← เพิ่ม
     modelTypeId: r.ModelTypeID,
     modelCoreId: r.ModelCoreID,
     fullModelName: r.FullModelName,
   }))
 }
-
 // ============================================================
 // OFFLINE — Specs + Types + Models (bundled)
 // ============================================================
@@ -368,11 +395,14 @@ export async function deleteOfflineRow(id: number): Promise<void> {
   await apiFetch<unknown>(ENDPOINTS.offline.dataById(id), { method: 'DELETE' })
 }
 
+
+
 export interface OfflineInsertPayload extends OfflineUpsertPayload {
   specId: number
   dateTime: string
   shift?: string
   lotMO?: string
+  fullModelId?: number   // ← เพิ่ม
 }
 
 export async function insertOfflineRow(payload: OfflineInsertPayload): Promise<OfflineDataRow> {

@@ -8,6 +8,7 @@ export interface TrendChartPoint {
   rawDate: string;
   rawTime: string;
   id: number;
+  lotMO: string | null;  // ← add this
 }
 
 export interface InsertDraft {
@@ -37,7 +38,8 @@ export type DailyDotPayload = {
   temp: number;
   label: string;
   id: number;
-  status: "ok" | "warn" | "ooc"; 
+  status: "ok" | "warn" | "ooc";
+  lotMO: string | null;  // ← add this
 };
 
 export type TabMode = "trend" | "daily";

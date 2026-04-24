@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 // InlinePage.tsx — SPC System / Inline Dashboard
 //
 // WHY: ไฟล์นี้ทำหน้าที่เป็น "orchestrator" เท่านั้น
@@ -217,6 +217,7 @@ export default function InlinePage() {
 
     add("typeId", filters.typeId);
     add("modelId", filters.modelId);
+    add("fullModelId", filters.fullModelId);
     add("processName", filters.processName);
     add("parameter", filters.parameter);
     add("machine", filters.machine);
@@ -290,7 +291,7 @@ export default function InlinePage() {
         setMachines(machs);
 
         if (f.specId && f.startDate && f.endDate) {
-          const sh = await fs(f.specId, f.startDate, f.endDate).catch(() => []);
+          const sh = await fs(f.specId, f.startDate, f.endDate, f.fullModelId).catch(() => [])
           if (ctrl.signal.aborted) return;
           setShifts(sh);
         }
@@ -454,17 +455,21 @@ export default function InlinePage() {
   const xBarChartData = useMemo(() => {
     if (chartData.length > 0) return chartData;
     if (!spec) return [];
-    return [{ label: '', Avg: spec.CL, r: spec.R_CL,
-              X1: null, X2: null, X3: null, X4: null, X5: null,
-              LotMO: '', ID: 0 } as any];
+    return [{
+      label: '', Avg: spec.CL, r: spec.R_CL,
+      X1: null, X2: null, X3: null, X4: null, X5: null,
+      LotMO: '', ID: 0
+    } as any];
   }, [chartData, spec]);
-  
+
   const rChartData = useMemo(() => {
     if (chartData.length > 0) return chartData;
     if (!spec) return [];
-    return [{ label: '', Avg: spec.CL, r: spec.R_CL,
-              X1: null, X2: null, X3: null, X4: null, X5: null,
-              LotMO: '', ID: 0 } as any];
+    return [{
+      label: '', Avg: spec.CL, r: spec.R_CL,
+      X1: null, X2: null, X3: null, X4: null, X5: null,
+      LotMO: '', ID: 0
+    } as any];
   }, [chartData, spec]);
 
   const tickInterval =
@@ -562,7 +567,7 @@ export default function InlinePage() {
             <div className={filterStyles.filterField}>
               <label className={filterStyles.filterLabel}>Model Name</label>
               <FilterSelect
-                value={String(filters.modelId ?? "")}
+                value={String(filters.fullModelId ?? "")}
                 options={modelOptions}
                 placeholder="— Select —"
                 disabled={!filters.typeId}
@@ -606,7 +611,7 @@ export default function InlinePage() {
                 onChange={(val) => {
                   setFilters((p) => ({ ...p, startDate: val }));
                   if (filters.specId && val && filters.endDate)
-                    loadShifts(filters.specId, val, filters.endDate);
+                    loadShifts(filters.specId, val, filters.endDate, filters.fullModelId)
                 }}
               />
             </div>
@@ -617,7 +622,7 @@ export default function InlinePage() {
                 onChange={(val) => {
                   setFilters((p) => ({ ...p, endDate: val }));
                   if (filters.specId && filters.startDate && val)
-                    loadShifts(filters.specId, filters.startDate, val);
+                    loadShifts(filters.specId, filters.startDate, val, filters.fullModelId)
                 }}
               />
             </div>
@@ -864,16 +869,16 @@ export default function InlinePage() {
                   </div>
                 </div>
                 {showXBarTable ? (
+                  // InlinePage.tsx — SPCDataTable ทั้ง 2 ตัว เพิ่ม fullModelId
                   <SPCDataTable
                     data={tableData}
                     spec={spec}
                     specId={filters.specId!}
+                    fullModelId={filters.fullModelId}
                     mode="xbar"
                     isAdmin={isPrivileged(role) && !isReal}
                     isReal={isReal}
-                    onEdit={
-                      isPrivileged(role) && !isReal ? handleDotClick : undefined
-                    }
+                    onEdit={isPrivileged(role) && !isReal ? handleDotClick : undefined}
                     onDeleted={handleDeleteRow}
                     onInserted={handleInsertedRow}
                   />
@@ -1023,6 +1028,7 @@ export default function InlinePage() {
                     data={tableData}
                     spec={spec}
                     specId={filters.specId!}
+                    fullModelId={filters.fullModelId} 
                     mode="r"
                     isAdmin={isPrivileged(role) && !isReal}
                     isReal={isReal}   // FIX: เพิ่มบรรทัดนี้

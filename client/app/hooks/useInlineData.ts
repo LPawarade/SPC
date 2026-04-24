@@ -75,13 +75,21 @@ export function useInlineData(
     try {
       // WHY: Promise.all fetch spec + data พร้อมกัน
       // แทนที่จะ await ทีละตัว → ลด total latency ลงครึ่งนึง
-      const [freshSpec, dataResult] = await Promise.all([
-        fetchSpec(specId, ctrl.signal),
-        fetchInlineData(
-          { specId, startDate, endDate, shift: f.shift || undefined, useReal: effectiveIsReal },
-          ctrl.signal,
-        ),
-      ])
+     // applyFilters
+const [freshSpec, dataResult] = await Promise.all([
+  fetchSpec(specId, ctrl.signal),
+  fetchInlineData(
+    {
+      specId,
+      startDate,
+      endDate,
+      shift: f.shift || undefined,
+      useReal: effectiveIsReal,
+      fullModelId: f.fullModelId,  // ← เพิ่ม
+    },
+    ctrl.signal,
+  ),
+])
       setSpec(freshSpec)
       setRawData([...dataResult.data])
 
@@ -114,6 +122,7 @@ export function useInlineData(
         endDate: f.endDate,
         shift: f.shift || undefined,
         useReal: isRealRef.current,
+        fullModelId: f.fullModelId,
       })
       setRawData([...dataResult.data])
     } catch (e) {

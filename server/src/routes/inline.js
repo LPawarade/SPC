@@ -66,6 +66,7 @@ const measurementFields = {
 
 const postDataSchema = z.object({
   specId: z.number({ invalid_type_error: 'specId must be a number' }).int().positive(),
+  fullModelId: z.number({ invalid_type_error: 'fullModelId must be a number' }).int().positive(),  // ← เพิ่ม
   dateTime: z.string().min(1, 'dateTime is required'),
   lotMO: z.string().min(1, 'lotMO is required'),
   shift: z.string().length(1, 'shift must be a single character'),
@@ -129,13 +130,13 @@ router.get('/filters/models', async (req, res) => {
     const recordsets = await getSpecRecordsets()
     let rows = recordsets[1]
     if (typeId) rows = rows.filter(r => r.ModelTypeID === typeId)
-    const data = deduplicateByKey(rows, 'ModelCoreID', r => ({
+
+    const data = deduplicateByKey(rows, 'FullModelID', r => ({
       FullModelID: r.FullModelID,
-      ModelCoreID:r.ModelCoreID,
+      ModelCoreID: r.ModelCoreID,
       FullModelName: r.FullModelName,
-
-
     }))
+
     res.json({ success: true, data })
   } catch (err) {
     handleServerError(res, err, 'GET /filters/models')
@@ -233,17 +234,16 @@ router.get('/filters/shifts', async (req, res) => {
 
   const { startDate, endDate } = validation.data
   const specId = sanitizeNumber(req.query.specId, 1, 99999)
+  const fullModelId = sanitizeNumber(req.query.fullModelId, 1, 99999)
 
-  // WHY: isValidDate ตรวจ format YYYY-MM-DD และ parsability
-  // sanitizeString อย่างเดียวไม่พอ — 'hahahaha' ผ่าน sanitize แต่ new Date('hahahaha') = Invalid Date
-  // ถ้าไม่เช็ค SQL Driver จะ throw error ที่ไม่ชัดเจน แทนที่จะได้ 400 ที่มีความหมาย
   if (!specId || !isValidDate(startDate) || !isValidDate(endDate))
     return res.status(400).json({ success: false, message: 'Invalid date format. Use YYYY-MM-DD' })
 
   try {
-    logAudit(req, 'GET_FILTERS_SHIFTS', `specId: ${specId}, startDate: ${startDate}, endDate: ${endDate}`)
+    logAudit(req, 'GET_FILTERS_SHIFTS', `specId: ${specId}, fullModelId: ${fullModelId}, startDate: ${startDate}, endDate: ${endDate}`)
     const result = await qcPool.request()
       .input('SpecInlineID', sql.Int, specId)
+      .input('FullModelID', sql.Int, fullModelId ?? null)
       .input('StartDate', sql.Date, new Date(startDate))
       .input('EndDate', sql.Date, new Date(endDate))
       .execute('dbo.sp_SPC_Inline_Data_F_Get')
@@ -424,15 +424,13 @@ router.get('/data', async (req, res) => {
 
   const { startDate, endDate } = validation.data
   const specId = sanitizeNumber(req.query.specId, 1, 99999)
+  const fullModelId = sanitizeNumber(req.query.fullModelId, 1, 99999)  // ← เพิ่ม
   const shift = sanitizeString(req.query.shift, 1)
   const useReal = req.query.useReal === 'true'
 
-  // WHY: isValidDate ตรวจทั้ง format และ parsability ก่อนส่งลง DB
-  // ถ้าไม่เช็ค SQL Driver จะ throw error ที่อ่านยาก แทนที่จะได้ 400 ที่ชัดเจน
   if (!specId || !isValidDate(startDate) || !isValidDate(endDate))
     return res.status(400).json({ success: false, message: 'Invalid date format. Use YYYY-MM-DD' })
 
-  // WHY: req.auth มาจาก attachAuth ที่ทำไว้แล้วตอนต้น — ไม่ verify ซ้ำ
   if (useReal && !['admin', 'supervisor'].includes(req.auth?.role))
     return res.status(403).json({ success: false, message: 'Permission denied for real data.' })
 
@@ -448,12 +446,13 @@ router.get('/data', async (req, res) => {
 
   try {
     logAudit(req, 'GET_DATA',
-      `specId: ${specId}, startDate: ${startDate}, endDate: ${endDate}, ` +
+      `specId: ${specId}, fullModelId: ${fullModelId ?? 'null'}, startDate: ${startDate}, endDate: ${endDate}, ` +  // ← เพิ่ม
       `page: ${page}, limit: ${limit}, useReal: ${useReal}`
     )
 
     const request = qcPool.request()
       .input('SpecInlineID', sql.Int, specId)
+      .input('FullModelID', sql.Int, fullModelId ?? null)  // ← เพิ่ม
       .input('StartDate', sql.Date, new Date(startDate))
       .input('EndDate', sql.Date, new Date(endDate))
 
@@ -498,6 +497,7 @@ router.post('/data', requireAdmin, async (req, res) => {
 
     const result = await qcPool.request()
       .input('SpecInlineID', sql.Int, body.specId)
+      .input('FullModelID', sql.Int, body.fullModelId ?? null)  // ← เพิ่ม
       .input('DateTime', sql.NVarChar(30), body.dateTime)
       .input('LotMO', sql.NVarChar(100), body.lotMO)
       .input('Shift', sql.NChar(1), body.shift)
@@ -506,8 +506,6 @@ router.post('/data', requireAdmin, async (req, res) => {
       .input('X3', sql.Decimal(10, 4), body.x3 ?? null)
       .input('X4', sql.Decimal(10, 4), body.x4 ?? null)
       .input('X5', sql.Decimal(10, 4), body.x5 ?? null)
-
-
       .execute('dbo.sp_SPC_Inline_Data_F_Insert')
 
     // WHY: ไม่ clear specCache เพราะ cache เก็บ Spec Config (limits, unit, frequency)

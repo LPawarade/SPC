@@ -510,8 +510,6 @@ function _IChart({ s }: { s: S }) {
             content={<ITooltip spec={s.spec} isX2867={s.isX2867} isOil={s.isOil} is3Points={s.is3Points} />}
             cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }}
           />
-          <ReferenceLine y={s.spec.drawingMax} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-          <ReferenceLine y={s.spec.drawingMin} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
           {s.spec.ucl != null && <ReferenceLine y={s.spec.ucl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
           {s.spec.lcl != null && <ReferenceLine y={s.spec.lcl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
           {s.spec.cl != null && <ReferenceLine y={s.spec.cl} stroke={s.colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />}
@@ -689,10 +687,11 @@ function _TrendTable({ s }: { s: S }) {
           </thead>
           <tbody>
             {s.tableData.map((rec, i) => {
-              const st = getIStatus(rec.value, s.spec);
-              const isDeleting = s.deletingId === rec.id;
-              const isConfirm = s.confirmDelId === rec.id;
-              const rowBg = rec.judgement === "NG" ? tableStyles.rowOoc : st === "warn" ? tableStyles.rowWarn : "";
+              const isNP = (rec.lot ?? '').trim().toUpperCase() === 'NP' || rec.value == null
+              const st = isNP ? 'ok' : getIStatus(rec.value, s.spec)
+              const isDeleting = s.deletingId === rec.id
+              const isConfirm = s.confirmDelId === rec.id
+              const rowBg = isNP ? '' : rec.judgement === "NG" ? tableStyles.rowOoc : st === "warn" ? tableStyles.rowWarn : ""
               return (
                 <tr
                   key={rec.id}
@@ -725,13 +724,22 @@ function _TrendTable({ s }: { s: S }) {
                     );
                   })}
                   <td className={`${tableStyles.td} ${tableStyles.tdNum} ${tableStyles.tdMono} ${tableStyles.tdPrimary}`}>
-                    {rec.value.toFixed(3)}
+                    {isNP ? <span style={{ color: 'var(--text-300)' }}>—</span> : rec.value.toFixed(3)}
                   </td>
+
+                  {/* ← แก้ judge cell */}
                   <td className={tableStyles.td}>
-                    <span className={`${tableStyles.statusBadge} ${rec.judgement === "OK" ? tableStyles.status_ok : tableStyles.status_ooc}`}>
-                      <span className={tableStyles.statusDot} style={{ background: rec.judgement === "OK" ? "#059669" : "#dc2626" }} />
-                      {rec.judgement}
-                    </span>
+                    {isNP ? (
+                      <span className={tableStyles.statusBadge} style={{ color: '#6b7280' }}>
+                        <span className={tableStyles.statusDot} style={{ background: '#6b7280' }} />
+                        NP
+                      </span>
+                    ) : (
+                      <span className={`${tableStyles.statusBadge} ${rec.judgement === "OK" ? tableStyles.status_ok : tableStyles.status_ooc}`}>
+                        <span className={tableStyles.statusDot} style={{ background: rec.judgement === "OK" ? "#059669" : "#dc2626" }} />
+                        {rec.judgement}
+                      </span>
+                    )}
                   </td>
                   {s.isAdmin && !s.isReal && (
                     <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>

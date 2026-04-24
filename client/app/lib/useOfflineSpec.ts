@@ -1,11 +1,6 @@
 'use client'
 
 // app/lib/useOfflineSpec.ts
-// WHY: เพิ่ม types / models / filter state
-// เพื่อให้ offline pages มี Type และ Model filter แบบเดียวกับ inline page
-// SP sp_Spec_SPC_Offline คืน recordsets[0]=Types, [1]=Models อยู่แล้ว
-// เพียงแต่ useOfflineSpec เดิมไม่ได้ expose ออกมา
-
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import type { OfflineProcess, OfflineSpec } from './offlineTypes'
 import {
@@ -16,32 +11,37 @@ import {
 import { readParam } from './offlineUtils'
 
 export function useOfflineSpec(process: OfflineProcess) {
-  // ── Spec data ──────────────────────────────────────────────────────────
   const [specs, setSpecs] = useState<OfflineSpec[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
 
-  // ── Type / Model data ──────────────────────────────────────────────────
-  // WHY: เก็บ types และ models แยกจาก specs เพราะใช้สำหรับ dropdown
-  // ไม่ได้ใช้สำหรับ findSpec หรือ filteredSpecs โดยตรง
   const [types, setTypes] = useState<OfflineTypeOption[]>([])
   const [allModels, setAllModels] = useState<OfflineModelOption[]>([])
 
-  // ── Selected filter state ──────────────────────────────────────────────
-  // WHY: เก็บ filter state ใน hook แทนใน page
-  // เพราะ filteredSpecs และ machineOptions ต้องการทั้ง selectedTypeId และ selectedModel
-  // ถ้าเก็บใน page แล้วส่งลง hook → circular dependency
   const [selectedTypeId, setSelectedTypeId] = useState<number | null>(() => {
     const p = readParam('typeId')
     return p ? Number(p) : null
   })
+  // WHY: selectedModel เก็บ modelCoreId (string) เพื่อ filter specs
+  // แต่เราต้องการ fullModelId แยกต่างหากสำหรับส่งไป API insert/update
   const [selectedModel, setSelectedModel] = useState<string>(() => readParam('model', 'ALL'))
 
-  // ── Fetch ──────────────────────────────────────────────────────────────
+  // WHY: fullModelId เก็บ FullModelID ของ model ที่เลือก
+  // ใช้สำหรับส่งไป backend ตอน insert/update เหมือนกับ InlinePage
+  // derive จาก selectedModel + allModels โดยไม่ต้อง setState แยก
+ // useOfflineSpec.ts — แก้เฉพาะ fullModelId useMemo
+
+const fullModelId = useMemo((): number | null => {
+  if (!selectedModel || selectedModel === 'ALL') return null
+  const coreId = Number(selectedModel)
+  if (isNaN(coreId)) return null
+  const found = allModels.find(m => m.modelCoreId === coreId)
+  return found?.FullModelID ?? null  // ← FullModelID (PascalCase) ตาม OfflineModelOption
+}, [selectedModel, allModels])
+
   useEffect(() => {
     const ctrl = new AbortController()
-
     setLoading(true)
     setError(null)
 
@@ -62,9 +62,6 @@ export function useOfflineSpec(process: OfflineProcess) {
     return () => ctrl.abort()
   }, [process, refreshToken])
 
-  // ── Reset model เมื่อ type เปลี่ยน ────────────────────────────────────
-  // WHY: ถ้า type เปลี่ยน model options ก็เปลี่ยน
-  // → reset selectedModel เป็น 'ALL' เพื่อไม่ให้ค่าเก่าค้างอยู่
   const mountedRef = useRef(false)
   useEffect(() => {
     if (!mountedRef.current) {
@@ -74,14 +71,10 @@ export function useOfflineSpec(process: OfflineProcess) {
     setSelectedModel('ALL')
   }, [selectedTypeId])
 
-  // ── refetchSpec ────────────────────────────────────────────────────────
   const refetchSpec = useCallback(() => {
     setRefreshToken(t => t + 1)
   }, [])
 
-  // ── findSpec ───────────────────────────────────────────────────────────
-  // WHY: ค้นหาจาก specs ทั้งหมด (ไม่กรอง) เพราะ findSpec ใช้สำหรับดึง spec
-  // ของ machine ที่เลือกแล้ว ไม่ใช่สำหรับ filter dropdown
   const findSpec = useCallback(
     (machine?: string): OfflineSpec | null => {
       if (!specs.length || !machine) return null
@@ -90,115 +83,93 @@ export function useOfflineSpec(process: OfflineProcess) {
     [specs],
   )
 
-  // ── typeOptions ────────────────────────────────────────────────────────
-  // WHY: แปลง types → SelectOption[] สำหรับ FilterSelect component
-  // รวม "All Types" ไว้ด้วยเพื่อให้ user ไม่ filter ตาม type ก็ได้
   const typeOptions = useMemo(
     () => [
-      // { value: '', label: 'All Types' },
       ...types.map(t => ({ value: String(t.id), label: t.type })),
     ],
     [types],
   )
 
-// ── modelOptions ───────────────────────────────────────────────────────────
-const modelOptions = useMemo(() => {
-  const filtered = selectedTypeId
-    ? allModels.filter(m => m.modelTypeId === selectedTypeId)
-    : allModels
-  const unique = [...new Map(filtered.map(m => [m.modelCoreId, m])).values()]
-  return unique.map(m => ({
-    value: String(m.modelCoreId),
-    label: m.fullModelName,
-  }))
-}, [allModels, selectedTypeId])
+  const modelOptions = useMemo(() => {
+    const filtered = selectedTypeId
+      ? allModels.filter(m => m.modelTypeId === selectedTypeId)
+      : allModels
+    const unique = [...new Map(filtered.map(m => [m.modelCoreId, m])).values()]
+    return unique.map(m => ({
+      value: String(m.modelCoreId),
+      label: m.fullModelName,
+    }))
+  }, [allModels, selectedTypeId])
 
-// ── filteredSpecs ──────────────────────────────────────────────────────────
-const filteredSpecs = useMemo(() => {
-  const hasModelOptions = allModels.length > 0
+  const filteredSpecs = useMemo(() => {
+    const hasModelOptions = allModels.length > 0
+    const selectedCoreId = selectedModel && selectedModel !== 'ALL'
+      ? Number(selectedModel)
+      : null
 
-  const selectedCoreId = selectedModel && selectedModel !== 'ALL'
-    ? Number(selectedModel)
-    : null
-
-  const coreIdByName = new Map<string, number>()
-  for (const m of allModels) {
-    if (!coreIdByName.has(m.fullModelName)) {
-      coreIdByName.set(m.fullModelName, m.modelCoreId)
-    }
-  }
-
-  function getCoreIdForSpec(modelCoreName: string): number | null {
-    if (!modelCoreName) return null
-    if (coreIdByName.has(modelCoreName)) return coreIdByName.get(modelCoreName)!
-    const sortedEntries = [...coreIdByName.entries()]
-      .sort((a, b) => b[0].length - a[0].length)
-    for (const [name, id] of sortedEntries) {
-      if (name.startsWith(modelCoreName)) return id
-    }
-    if (!modelCoreName.includes('_')) {
-      for (const [name, id] of sortedEntries) {
-        if (modelCoreName.startsWith(name)) return id
+    const coreIdByName = new Map<string, number>()
+    for (const m of allModels) {
+      if (!coreIdByName.has(m.fullModelName)) {
+        coreIdByName.set(m.fullModelName, m.modelCoreId)
       }
     }
-    return null
-  }
 
-  return specs.filter(s => {
-    const isUniversalSpec = s.ModelCoreName === 'ALL' || !s.ModelCoreName
+    function getCoreIdForSpec(modelCoreName: string): number | null {
+      if (!modelCoreName) return null
+      if (coreIdByName.has(modelCoreName)) return coreIdByName.get(modelCoreName)!
+      const sortedEntries = [...coreIdByName.entries()]
+        .sort((a, b) => b[0].length - a[0].length)
+      for (const [name, id] of sortedEntries) {
+        if (name.startsWith(modelCoreName)) return id
+      }
+      if (!modelCoreName.includes('_')) {
+        for (const [name, id] of sortedEntries) {
+          if (modelCoreName.startsWith(name)) return id
+        }
+      }
+      return null
+    }
 
-    // WHY: Universal spec (ALL) ให้แสดงเสมอ ไม่ filter ตาม type/model
-    if (isUniversalSpec) return true
+    return specs.filter(s => {
+      const isUniversalSpec = s.ModelCoreName === 'ALL' || !s.ModelCoreName
+      if (isUniversalSpec) return true
+      if (!hasModelOptions) return true
 
-    // WHY: ถ้าไม่มี model data เลย (เช่น Oven) → แสดงทั้งหมด
-    if (!hasModelOptions) return true
+      const typeOk = !selectedTypeId
+        || (() => {
+            const coreId = getCoreIdForSpec(s.ModelCoreName)
+            return coreId != null && allModels.some(
+              m => m.modelCoreId === coreId && m.modelTypeId === selectedTypeId
+            )
+          })()
 
-    const typeOk = !selectedTypeId
-      || (() => {
-          const coreId = getCoreIdForSpec(s.ModelCoreName)
-          return coreId != null && allModels.some(
-            m => m.modelCoreId === coreId && m.modelTypeId === selectedTypeId
-          )
-        })()
+      const modelOk = !selectedCoreId
+        || getCoreIdForSpec(s.ModelCoreName) === selectedCoreId
 
-    const modelOk = !selectedCoreId
-      || getCoreIdForSpec(s.ModelCoreName) === selectedCoreId
+      return typeOk && modelOk
+    })
+  }, [specs, selectedTypeId, selectedModel, allModels])
 
-    return typeOk && modelOk
-  })
-}, [specs, selectedTypeId, selectedModel, allModels])
-
-  // ── machineOptions ─────────────────────────────────────────────────────
-  // WHY: expose machineOptions จาก hook โดยตรง
-  // เพื่อให้ page ไม่ต้องคำนวณเอง และ always sync กับ filteredSpecs
   const machineOptions = useMemo(
     () => filteredSpecs.map(s => ({ value: s.Machine, label: s.Machine })),
     [filteredSpecs],
   )
 
   return {
-    // ── raw data ───────────────────────────────────────────────────────
-    specs,           // all specs (ใช้สำหรับ findSpec)
-    filteredSpecs,   // specs หลังกรอง type + model (ใช้สำหรับ machineOptions)
+    specs,
+    filteredSpecs,
     types,
     allModels,
-
-    // ── loading / error ────────────────────────────────────────────────
     loading,
     error,
-
-    // ── derived options ────────────────────────────────────────────────
     typeOptions,
     modelOptions,
-    machineOptions,  // ← derived จาก filteredSpecs อัตโนมัติ
-
-    // ── filter state ───────────────────────────────────────────────────
+    machineOptions,
     selectedTypeId,
     setSelectedTypeId,
     selectedModel,
     setSelectedModel,
-
-    // ── actions ────────────────────────────────────────────────────────
+    fullModelId,        // ← expose ออกมา
     findSpec,
     refetchSpec,
   }

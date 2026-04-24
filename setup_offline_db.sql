@@ -844,9 +844,9 @@ GROUP BY Process
 ORDER BY Process
 GO
 
-PRINT ''
-PRINT '============================================================'
-PRINT '  SPC OFFLINE DB SETUP — COMPLETE'
-PRINT '  ' + CONVERT(VARCHAR, GETDATE(), 120)
-PRINT '============================================================'
+-- PRINT ''
+-- PRINT '============================================================'
+-- PRINT '  SPC OFFLINE DB SETUP — COMPLETE'
+-- PRINT '  ' + CONVERT(VARCHAR, GETDATE(), 120)
+-- PRINT '============================================================'
 GO

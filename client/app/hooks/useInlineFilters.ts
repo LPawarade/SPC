@@ -42,7 +42,8 @@ export interface UseInlineFiltersReturn {
   handleProcessChange: (processName: string) => Promise<void>
   handleParameterChange: (parameter: string) => Promise<void>
   handleMachineChange: (machine: string) => void
-  loadShifts: (specId: number, startDate: string, endDate: string) => Promise<void>
+  // interface — เพิ่ม signature ใหม่
+loadShifts: (specId: number, startDate: string, endDate: string, fullModelId?: number) => Promise<void>
   clearFilters: () => void
 }
 
@@ -83,10 +84,11 @@ export function useInlineFilters({
     () => types.map(t => ({ value: String(t.TypeID), label: t.Type })),
     [types],
   )
-  const modelOptions = useMemo(
-    () => models.map(m => ({ value: String(m.FullModelID), label: m.FullModelName })),
-    [models],
-  )
+  // modelOptions — กลับไปใช้ FullModelID เป็น value
+const modelOptions = useMemo(
+  () => models.map(m => ({ value: String(m.FullModelID), label: m.FullModelName })),
+  [models],
+)
   const processOptions = useMemo(
     () => processes.map(p => ({ value: p.ProcessName, label: p.ProcessName })),
     [processes],
@@ -128,22 +130,23 @@ export function useInlineFilters({
     setModels(data)
   }, [types])
 
-  const handleModelChange = useCallback(async (val: string) => {
-    const modelId = parseInt(val)
-    const modelName = models.find(m => m.FullModelID === modelId)?.FullModelName ?? ''
+ // handleModelChange — val คือ FullModelID, แต่ส่ง ModelCoreID ไปใน modelId
+const handleModelChange = useCallback(async (val: string) => {
+  const fullModelId = parseInt(val)  // FullModelID จาก dropdown
+  const found = models.find(m => m.FullModelID === fullModelId)
+  const modelId = found?.ModelCoreID ?? 0  // ModelCoreID สำหรับ fetch processes
+  const modelName = found?.FullModelName ?? ''
 
-    // WHY: preserve typeId/typeName เมื่อเปลี่ยน model
-    // เพราะ type ยังเลือกอยู่ — reset ทั้งหมดจะทำให้ UI กระตุก
-    setFilters(p => ({ typeId: p.typeId, typeName: p.typeName, modelId, modelName }))
-    setProcesses([])
-    setParameters([])
-    setMachines([])
-    setShifts([])
+  setFilters(p => ({ typeId: p.typeId, typeName: p.typeName, modelId, modelName, fullModelId }))
+  setProcesses([])
+  setParameters([])
+  setMachines([])
+  setShifts([])
 
-    if (!modelId) return
-    const data = await fetchProcesses(modelId).catch(() => [] as ProcessOption[])
-    setProcesses(data)
-  }, [models])
+  if (!modelId) return
+  const data = await fetchProcesses(modelId).catch(() => [] as ProcessOption[])
+  setProcesses(data)
+}, [models])
 
   const handleProcessChange = useCallback(async (processName: string) => {
     setFilters(p => ({
@@ -202,9 +205,10 @@ export function useInlineFilters({
     specId: number,
     startDate: string,
     endDate: string,
+    fullModelId?: number,  // ← เพิ่ม
   ) => {
     if (!specId || !startDate || !endDate) return
-    const data = await fetchShifts(specId, startDate, endDate)
+    const data = await fetchShifts(specId, startDate, endDate, fullModelId)
       .catch(() => [] as string[])
     setShifts(data)
   }, [])
