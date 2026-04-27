@@ -504,9 +504,19 @@ export function useOvenPage() {
     })), [tRecords, trendSpec]);
 
   // WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
-  const tChartData = useMemo(() =>
-    tTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP'),
-    [tTableData])
+  // ถ้าทุก record เป็น NP → inject phantom point ที่ CL เพื่อให้ ReferenceLine ยังแสดง
+  const tChartData = useMemo(() => {
+    const filtered = tTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP');
+    if (filtered.length === 0 && tTableData.length > 0 && trendSpec) {
+      const cl = trendSpec.cl ?? (
+        (trendSpec.iMax != null && trendSpec.iMin != null)
+          ? (trendSpec.iMax! + trendSpec.iMin!) / 2
+          : (trendSpec.max + trendSpec.min) / 2
+      );
+      return [{ label: '', temp: cl, status: 'ok' as const, rawDate: '', rawTime: '', id: 0, lotMO: null }];
+    }
+    return filtered;
+  }, [tTableData, trendSpec])
 
   const tDomain = useMemo((): [number, number] => {
     if (!trendSpec) return [0, 100];
@@ -540,9 +550,19 @@ export function useOvenPage() {
     })), [dRecords, dailySpec]);
 
   // WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
-  const dChartData = useMemo(() =>
-    dTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP'),
-    [dTableData])
+  // ถ้าทุก record เป็น NP → inject phantom point ที่ CL เพื่อให้ ReferenceLine ยังแสดง
+  const dChartData = useMemo(() => {
+    const filtered = dTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP');
+    if (filtered.length === 0 && dTableData.length > 0 && dailySpec) {
+      const cl = dailySpec.cl ?? (
+        (dailySpec.iMax != null && dailySpec.iMin != null)
+          ? (dailySpec.iMax! + dailySpec.iMin!) / 2
+          : (dailySpec.max + dailySpec.min) / 2
+      );
+      return [{ label: '', temp: cl, status: 'ok' as const, time: '', shift: 'A' as const, judge: 'OK' as const, id: 0, lotMO: null }];
+    }
+    return filtered;
+  }, [dTableData, dailySpec])
 
   const dDomain = useMemo((): [number, number] => {
     if (!dailySpec) return [0, 100];

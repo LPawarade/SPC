@@ -571,10 +571,15 @@ const tTableData = useMemo(
 )
 
 // WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
-const tChartData = useMemo(() =>
-  tTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP'),
-  [tTableData]
-)
+// ถ้าทุก record เป็น NP → inject phantom point เพื่อให้ ReferenceLine ยังแสดง
+const tChartData = useMemo(() => {
+  const filtered = tTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP');
+  if (filtered.length === 0 && tTableData.length > 0 && trendSpec) {
+    const cl = trendSpec.cl ?? (trendSpec.max + trendSpec.min) / 2;
+    return [{ label: '', temp: cl, status: 'ok' as const, rawDate: '', rawTime: '', id: 0, lotMO: null }];
+  }
+  return filtered;
+}, [tTableData, trendSpec])
 
   const tDomain = useMemo((): [number, number] => {
     if (!trendSpec) return [0, 100];
@@ -630,10 +635,15 @@ const tChartData = useMemo(() =>
   )
   
   // WHY: filter NP ออกจากกราฟ แต่ยังแสดงในตาราง
-  const dChartData = useMemo(() =>
-    dTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP'),
-    [dTableData]
-  )
+  // ถ้าทุก record เป็น NP → inject phantom point เพื่อให้ ReferenceLine ยังแสดง
+  const dChartData = useMemo(() => {
+    const filtered = dTableData.filter(r => (r.lotMO ?? '').trim().toUpperCase() !== 'NP');
+    if (filtered.length === 0 && dTableData.length > 0 && dailySpec) {
+      const cl = dailySpec.cl ?? (dailySpec.max + dailySpec.min) / 2;
+      return [{ label: '', temp: cl, status: 'ok' as const, time: '', shift: 'A' as const, judge: 'OK' as const, id: 0, lotMO: null }];
+    }
+    return filtered;
+  }, [dTableData, dailySpec])
 
   const dDomain = useMemo((): [number, number] => {
     if (!dailySpec) return [0, 100];

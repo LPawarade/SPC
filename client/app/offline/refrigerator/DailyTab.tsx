@@ -535,7 +535,6 @@ function _DailyTable({ s }: { s: S }) {
     date: 170,
     temp: 160,
     judge: 160,
-    mc: 160,
     actions: 210,
   });
 
@@ -573,10 +572,6 @@ function _DailyTable({ s }: { s: S }) {
       <div className={tableStyles.scroll}>
         <table className={tableStyles.table} style={{ tableLayout: "fixed", width: "100%", minWidth: "max-content" }}>
           <colgroup>
-            <col style={{ width: widths.date }} />
-            <col style={{ width: widths.temp }} />
-            <col style={{ width: widths.judge }} />
-            <col style={{ width: widths.mc }} />
             {s.isAdmin && !s.isReal && <col style={{ width: widths.actions }} />}
           </colgroup>
           <thead>
@@ -592,10 +587,6 @@ function _DailyTable({ s }: { s: S }) {
               <th className={tableStyles.th}>
                 Judge
                 <ResizeHandle colKey="judge" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
-              </th>
-              <th className={tableStyles.th}>
-                MC No
-                <ResizeHandle colKey="mc" onResizeStart={onResizeStart} className={tableStyles.resizeHandle} />
               </th>
               {s.isAdmin && !s.isReal && (
                 <th className={tableStyles.th}>
@@ -639,7 +630,6 @@ function _DailyTable({ s }: { s: S }) {
                       )
                     }
                   </td>
-                  <td className={`${tableStyles.td} ${tableStyles.tdMono}`}>{r.mcNo}</td>
                   {s.isAdmin && !s.isReal && (
                     <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
                       <span className={tableStyles.tdActionsInner}>

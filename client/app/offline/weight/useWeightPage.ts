@@ -344,10 +344,14 @@ export function useWeightPage() {
     })),
     [records, spec])
 
-  const chartData = useMemo(() =>
-    chartPoints.filter(r => (r.lot ?? '').trim().toUpperCase() !== 'NP'),
-    [chartPoints]
-  )
+  const chartData = useMemo(() => {
+    const filtered = chartPoints.filter(r => (r.lot ?? '').trim().toUpperCase() !== 'NP');
+    if (filtered.length === 0 && chartPoints.length > 0) {
+      const cl = spec.cl ?? (spec.drawingMax + spec.drawingMin) / 2;
+      return [{ ...chartPoints[0], label: '', value: cl, mr: 0, id: 0, lot: '' }];
+    }
+    return filtered;
+  }, [chartPoints, spec])
 
   const cpk = useMemo(() => computeWeightCpk(records, spec), [records, spec]);
   const avgI = useMemo(() => records.length > 0 ? records.reduce((s, r) => s + r.value, 0) / records.length : 0, [records]);
