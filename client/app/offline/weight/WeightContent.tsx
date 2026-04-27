@@ -193,7 +193,7 @@ export default function WeightContent({ s }: { s: S }) {
                   {s.parameter === "adhesive" ? "Adhesive amount" : "Oil Amount after Oil fill"}
                 </span>
                 <span className={specStyles.specMachine}>
-                  {s.spec.product} · {s.spec.mcNo}
+                  {s.spec.model} · {s.spec.mcNo}
                 </span>
               </div>
               <div className={specStyles.specLimitsTable}>
@@ -201,17 +201,18 @@ export default function WeightContent({ s }: { s: S }) {
                   [
                     { label: "Max", value: s.spec.drawingMax, color: "#be123c" },
                     s.spec.ucl != null
-                      ? { label: "I-Max", value: s.spec.ucl, color: "#7c3aed" } : null,
+                      ? { label: "UCL", value: s.spec.ucl, color: "#b45309" } : null,
                     s.spec.cl != null
                       ? { label: "CL", value: s.spec.cl, color: "#059669" } : null,
                     s.spec.lcl != null
-                      ? { label: "I-Min", value: s.spec.lcl, color: "#7c3aed" } : null,
+                      ? { label: "LCL", value: s.spec.lcl, color: "#b45309" } : null,
                     { label: "Min", value: s.spec.drawingMin, color: "#be123c" },
-                    // WHY: Oil ใช้ R-chart label, Adh ใช้ MR label
                     s.spec.mrUcl != null
                       ? { label: s.isOil ? "R-UCL" : "MR-Max", value: s.spec.mrUcl, color: "#0891b2" } : null,
                     s.spec.mrCl != null
                       ? { label: s.isOil ? "R-CL" : "MR-CL", value: s.spec.mrCl, color: "#0891b2" } : null,
+                    s.spec.mrLcl != null
+                      ? { label: s.isOil ? "R-LCL" : "MR-Min", value: s.spec.mrLcl, color: "#0891b2" } : null,
                   ] as { label: string; value: number; color: string }[]
                 )
                   .filter((c): c is { label: string; value: number; color: string } => c !== null)
@@ -438,8 +439,7 @@ export default function WeightContent({ s }: { s: S }) {
                 <div className={chartStyles.chartLegend}>
                   {!s.showTable &&
                     [
-                      // { color: s.colors.error, label: `USL ${s.spec.drawingMax} / LSL ${s.spec.drawingMin} ${s.spec.unit}`, dashed: true },
-                      ...(s.spec.ucl != null ? [{ color: s.colors.warning, label: `I-Max ${s.spec.ucl} / I-Min ${s.spec.lcl} ${s.spec.unit}`, dashed: true }] : []),
+                      ...(s.spec.ucl != null ? [{ color: s.colors.warning, label: `UCL ${s.spec.ucl} / LCL ${s.spec.lcl} ${s.spec.unit}`, dashed: true }] : []),
                       { color: s.colors.cl, label: `CL ${s.spec.cl ?? "—"} ${s.spec.unit}`, dashed: false },
                     ].map((item, i) => (
                       <div key={i} style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
@@ -483,9 +483,15 @@ export default function WeightContent({ s }: { s: S }) {
         )
       )}
 
-      {s.applied && s.tableData.length === 0 && !s.loading && (
+      {s.applied && s.tableData.length === 0 && !s.loading && !s.realError && (
         <div className={layoutStyles.emptyState}>
           <p>No records found for {formatMonthDisplay(s.tMonth)}</p>
+        </div>
+      )}
+
+      {s.realError && !s.loading && (
+        <div className={layoutStyles.emptyState} style={{ color: "var(--error-600)" }}>
+          <p>Error: {s.realError}</p>
         </div>
       )}
     </>
@@ -550,6 +556,18 @@ function _MRChart({ s }: { s: S }) {
               {s.isOil ? "R-CL" : "MR-CL"} {s.spec.mrCl}
             </span>
           </div>
+          {s.spec.mrLcl != null && (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+              <span style={{
+                display: "inline-block", width: 22, height: 0,
+                borderTop: `2px dashed ${s.colors.error}`,
+                opacity: 0.9
+              }} />
+              <span style={{ fontSize: 10, color: "var(--text-500)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>
+                {s.isOil ? "R-LCL" : "MR-Min"} {s.spec.mrLcl}
+              </span>
+            </div>
+          )}
         </div>
       </div>
       <div className={chartStyles.chartWrap}>
@@ -576,6 +594,15 @@ function _MRChart({ s }: { s: S }) {
             )}
             {s.spec.mrCl != null && (
               <ReferenceLine y={s.spec.mrCl} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.55} />
+            )}
+            {s.spec.mrLcl != null && (
+              <ReferenceLine
+                y={s.spec.mrLcl}
+                stroke={s.colors.error}
+                strokeDasharray="5 3"
+                strokeWidth={1.5}
+                strokeOpacity={0.85}
+              />
             )}
             <ReferenceLine y={0} stroke={s.colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
             <Area type="monotone" dataKey="mr" stroke="none" fill="url(#mrGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.chartData.length < 200} />
@@ -744,7 +771,7 @@ function _TrendTable({ s }: { s: S }) {
                   {s.isAdmin && !s.isReal && (
                     <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
                       <span className={tableStyles.tdActionsInner}>
-                        <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>
+                        {!isNP && <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>}
                         <button
                           className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ""}`}
                           onClick={() => s.handleDeleteRow(rec.id)}

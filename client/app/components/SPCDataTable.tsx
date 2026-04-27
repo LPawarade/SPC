@@ -567,28 +567,10 @@ export default function SPCDataTable({
                   {isAdmin && (
                     <td className={`${styles.td} ${styles.tdActions}`} onClick={e => e.stopPropagation()}>
                       <span className={styles.tdActionsInner}>
-                        {onEdit && (
+                        {onEdit && !isNP && (
                           <button
                             className={styles.editBtn}
-                            onClick={() => {
-                              if (isNP) {
-                                // NP row → เปิด insert panel พร้อม pre-fill
-                                const dt = d.label ?? ''
-                                const datePart = dt.split('T')[0] ?? ''
-                                const timePart = dt.split('T')[1]?.slice(0, 5) ?? ''
-                                setDraft({
-                                  date: datePart,
-                                  time: timePart,
-                                  lotMO: '',
-                                  x1: '', x2: '', x3: '', x4: '', x5: '',
-                                })
-                                setEditingId(d.ID)
-                                setShowInsert(true)
-                                setInsertError(null)
-                              } else {
-                                onEdit(d)
-                              }
-                            }}
+                            onClick={() => onEdit(d)}
                             type="button"
                           >
                             Edit

@@ -78,8 +78,10 @@ export function useWeightPage() {
 
   const spec = useMemo((): WeightSpec => {
     const found = findSpec(machineNo);
-    const computedCl = (found?.I_Max != null && found?.I_Min != null)
-      ? (found.I_Max + found.I_Min) / 2 : null;
+    const computedCl = found?.CL ?? (
+      (found?.UCL != null && found?.LCL != null)
+        ? (found.UCL + found.LCL) / 2 : null
+    );
     const isOilProcess = specProcess === 'Oil';
     return {
       product: found?.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
@@ -89,11 +91,12 @@ export function useWeightPage() {
       drawingMax: found?.MaxVal ?? 0,
       drawingAvg: computedCl ?? 0,
       drawingMin: found?.MinVal ?? 0,
-      ucl: found?.I_Max ?? null,
+      ucl: found?.UCL ?? null,
       cl: computedCl,
-      lcl: found?.I_Min ?? null,
+      lcl: found?.LCL ?? null,
       mrUcl: isOilProcess ? (found?.R_UCL ?? found?.MR_Max ?? null) : (found?.MR_Max ?? null),
       mrCl: isOilProcess ? (found?.R_CL ?? null) : (found?.MR_CL ?? null),
+      mrLcl: isOilProcess ? (found?.R_LCL ?? found?.MR_Min ?? null) : (found?.MR_Min ?? null),
       unit: found?.Unit ?? "mg",
       frequency: found?.Frequency ?? "",
     };
@@ -178,8 +181,8 @@ export function useWeightPage() {
       if (!found?.SpecOfflineID) throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
 
       const computedCl = found.CL ?? (
-        (found.R_UCL != null && found.R_LCL != null)
-          ? (found.R_UCL + found.R_LCL) / 2
+        (found.UCL != null && found.LCL != null)
+          ? (found.UCL + found.LCL) / 2
           : null
       );
       const specSnapshot: WeightSpec = {
@@ -190,11 +193,12 @@ export function useWeightPage() {
         drawingMax: found.MaxVal ?? 0,
         drawingAvg: computedCl ?? 0,
         drawingMin: found.MinVal ?? 0,
-        ucl: found.I_Max ?? null,
+        ucl: found.UCL ?? null,
         cl: computedCl,
-        lcl: found.I_Min ?? null,
+        lcl: found.LCL ?? null,
         mrUcl: isOil ? (found.R_UCL ?? found.MR_Max ?? null) : (found.MR_Max ?? null),
         mrCl: isOil ? (found.R_CL ?? null) : (found.MR_CL ?? null),
+        mrLcl: isOil ? (found.R_LCL ?? found.MR_Min ?? null) : (found.MR_Min ?? null),
         unit: found.Unit ?? "mg",
         frequency: found.Frequency ?? "",
       };

@@ -32,6 +32,7 @@ export interface OfflineSpec {
   LCL: number | null
   MinVal: number
   I_Max: number | null
+  I_CL:  number | null  // ← I-Chart center line
   I_Min: number | null
   MR_Max: number | null
   MR_CL:  number | null
@@ -60,8 +61,10 @@ export interface TempSpec {
   min: number
   unit: string
   iMax: number | null
+  iCl: number | null   // ← I-Chart center line
   iMin: number | null
   mrMax: number | null
+  mrCl: number | null  // ← MR-Chart center line
   mrMin: number | null
 }
 
@@ -105,6 +108,7 @@ export interface WeightSpec {
   lcl: number | null
   mrUcl: number | null
   mrCl: number | null
+  mrLcl: number | null
   unit: string
   frequency: string
 }
@@ -214,15 +218,18 @@ export interface SpecCell {
 export function getTempSpecCells(spec: TempSpec, avg: number | null): SpecCell[] {
   const cells: SpecCell[] = []
 
-  cells.push({ label: 'USL', value: spec.max, color: '#be123c' })
+  cells.push({ label: 'Max', value: spec.max, color: '#be123c' })
+  // WHY: UCL/CL/LCL แสดงเฉพาะเมื่อมีข้อมูล (Frige มี, Oven ไม่มี)
   if (spec.ucl !== null) cells.push({ label: 'UCL', value: spec.ucl, color: '#b45309' })
   if (spec.cl !== null) cells.push({ label: 'CL', value: spec.cl, color: '#059669' })
   if (spec.lcl !== null) cells.push({ label: 'LCL', value: spec.lcl, color: '#b45309' })
-  cells.push({ label: 'LSL', value: spec.min, color: '#be123c' })
-  cells.push({ label: 'I-Max', value: spec.iMax, color: '#7c3aed' })
-  cells.push({ label: 'I-Min', value: spec.iMin, color: '#7c3aed' })
-  cells.push({ label: 'MR-Max', value: spec.mrMax, color: '#0891b2' })
-  cells.push({ label: 'MR-Min', value: spec.mrMin, color: '#0891b2' })
+  cells.push({ label: 'Min', value: spec.min, color: '#be123c' })
+  // WHY: I-Max/I-Min แสดงทั้ง Oven และ Frige ถ้ามีข้อมูล
+  if (spec.iMax !== null) cells.push({ label: 'I-Max', value: spec.iMax, color: '#7c3aed' })
+  if (spec.iMin !== null) cells.push({ label: 'I-Min', value: spec.iMin, color: '#7c3aed' })
+  // WHY: MR-Max/MR-Min แสดงถ้ามีข้อมูล (ไม่ใช้ MR-CL ตรงนี้)
+  if (spec.mrMax !== null) cells.push({ label: 'MR-Max', value: spec.mrMax, color: '#0891b2' })
+  if (spec.mrMin !== null) cells.push({ label: 'MR-Min', value: spec.mrMin, color: '#0891b2' })
 
   return cells
 }

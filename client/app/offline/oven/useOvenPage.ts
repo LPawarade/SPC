@@ -147,8 +147,10 @@ export function useOvenPage() {
       min: found?.MinVal ?? 0,
       unit: found?.Unit ?? "°C",
       iMax: found?.I_Max ?? null,
+      iCl: found?.I_CL ?? null,   // ← เพิ่ม
       iMin: found?.I_Min ?? null,
       mrMax: found?.MR_Max ?? null,
+      mrCl: found?.MR_CL ?? null,  // ← เพิ่ม
       mrMin: found?.MR_Min ?? null,
     };
   }, [findSpec, tMachineNo]);
@@ -172,8 +174,10 @@ export function useOvenPage() {
       min: found?.MinVal ?? 0,
       unit: found?.Unit ?? "°C",
       iMax: found?.I_Max ?? null,
+      iCl: found?.I_CL ?? null,   // ← เพิ่ม
       iMin: found?.I_Min ?? null,
       mrMax: found?.MR_Max ?? null,
+      mrCl: found?.MR_CL ?? null,  // ← เพิ่ม
       mrMin: found?.MR_Min ?? null,
     };
   }, [findSpec, dMachineNo]);
@@ -278,8 +282,10 @@ export function useOvenPage() {
         min: found.MinVal ?? 0,
         unit: found.Unit ?? "°C",
         iMax: found.I_Max ?? null,
+        iCl: found.I_CL ?? null,
         iMin: found.I_Min ?? null,
         mrMax: found.MR_Max ?? null,
+        mrCl: found.MR_CL ?? null,
         mrMin: found.MR_Min ?? null,
       };
 
@@ -337,8 +343,10 @@ export function useOvenPage() {
         min: found.MinVal ?? 0,
         unit: found.Unit ?? "°C",
         iMax: found.I_Max ?? null,
+        iCl: found.I_CL ?? null,
         iMin: found.I_Min ?? null,
         mrMax: found.MR_Max ?? null,
+        mrCl: found.MR_CL ?? null,
         mrMin: found.MR_Min ?? null,
       };
 

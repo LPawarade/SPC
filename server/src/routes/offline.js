@@ -100,10 +100,6 @@ async function getOfflineRecordsets(process) {
 //   Oil        → UCL, CL, LCL, R-UCL, R-CL, R-LCL
 //   Adh        → I-Max, I-CL, I-Min, MR-Max, MR-CL, MR-Min (ไม่มี UCL/LCL ตรงๆ)
 function mapSpecRow(r, process) {
-  const isAdh = process === 'Adh'
-  const isOil = process === 'Oil'
-  const isWeight = isAdh || isOil  // ← เพิ่ม
-
   return {
     SpecOfflineID: r.ID,
     ProcessName: r.ProcessName,
@@ -112,25 +108,21 @@ function mapSpecRow(r, process) {
     Unit: r.Unit,
     Frequency: r.Frequency ?? null,
 
-    // UCL/CL/LCL — Frige, Oven, Oil มี / Adh ไม่มี
-    UCL: isAdh ? null : (r.UCL ?? null),
-    CL: isAdh ? (r['I-CL'] ?? null) : (r.CL ?? null),
-    LCL: isAdh ? null : (r.LCL ?? null),
+    UCL: r.UCL ?? null,
+    CL: r.CL ?? r['I-CL'] ?? null,
+    LCL: r.LCL ?? null,
 
-    // I-chart — Weight เท่านั้น (Adh + Oil)
-    I_Max: isWeight ? (r['I-Max'] ?? null) : null,
-    I_CL: isWeight ? (r['I-CL'] ?? null) : null,
-    I_Min: isWeight ? (r['I-Min'] ?? null) : null,
+    I_Max: r['I-Max'] ?? r.I_Max ?? null,
+    I_CL: r['I-CL'] ?? r.I_CL ?? null,
+    I_Min: r['I-Min'] ?? r.I_Min ?? null,
 
-    // MR-chart — Adh เท่านั้น
-    MR_Max: isAdh ? (r['MR-Max'] ?? null) : null,
-    MR_CL: isAdh ? (r['MR-CL'] ?? null) : null,
-    MR_Min: isAdh ? (r['MR-Min'] ?? null) : null,
+    MR_Max: r['MR-Max'] ?? r.MR_Max ?? null,
+    MR_CL: r['MR-CL'] ?? r.MR_CL ?? null,
+    MR_Min: r['MR-Min'] ?? r.MR_Min ?? null,
 
-    // R-chart — Oil เท่านั้น
-    R_UCL: isOil ? (r['R-UCL'] ?? null) : null,
-    R_CL: isOil ? (r['R-CL'] ?? null) : null,
-    R_LCL: isOil ? (r['R-LCL'] ?? null) : null,
+    R_UCL: r['R-UCL'] ?? r.R_UCL ?? null,
+    R_CL: r['R-CL'] ?? r.R_CL ?? null,
+    R_LCL: r['R-LCL'] ?? r.R_LCL ?? null,
   }
 }
 // ─── VALIDATION SCHEMAS ───────────────────────────────────────────────────────
@@ -197,11 +189,16 @@ router.get('/filters/models', async (req, res) => {
     // WHY: dedup ด้วย FullModelID แทน ModelCoreID
     // เพราะ ModelCoreID เหมือนกันระหว่าง L/R variant (เช่น X2689L และ X2689R)
     // ถ้า dedup ด้วย ModelCoreID จะเหลือแค่ตัวเดียว ทำให้ L หรือ R หายไป
-    const data = deduplicateByKey(rows, 'FullModelID', r => ({
+    const mappedRows = rows.map(r => ({
+      ...r,
+      DedupKey: r.FullModelID ?? r.FullModelName ?? r.ModelCoreName ?? r.ModelName ?? r.Model ?? r.ModelCoreID
+    }))
+
+    const data = deduplicateByKey(mappedRows, 'DedupKey', r => ({
       FullModelID: r.FullModelID ?? null,
       ModelTypeID: r.ModelTypeID,
       ModelCoreID: r.ModelCoreID,
-      FullModelName: r.FullModelName,
+      FullModelName: r.FullModelName ?? r.ModelCoreName ?? r.ModelName ?? r.Model ?? null,
     }))
 
     res.json({ success: true, data })
@@ -284,7 +281,7 @@ router.get('/specs', async (req, res) => {
       ...mapSpecRow(r, process),
       // WHY: Specs (rs[4]) มี column เพิ่มที่ Spec (rs[3]) ไม่มี
       Type: r.Type ?? null,
-      ModelCoreName: r.ModelCoreName ?? r.ModelName ?? r.Model ?? null,
+      ModelCoreName: r.FullModelName ?? r.ModelCoreName ?? r.ModelName ?? r.Model ?? null,
       Machine: r.Machine ?? null,
     }))
 
@@ -332,9 +329,10 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
       .input('NewMax', sql.Decimal(6, 3), body.MaxVal ?? null)
       .input('NewMin', sql.Decimal(6, 3), body.MinVal ?? null)
       .input('NewUCL', sql.Decimal(6, 3), body.UCL ?? null)
+      .input('NewCL', sql.Decimal(6, 3), body.CL ?? null)
       .input('NewLCL', sql.Decimal(6, 3), body.LCL ?? null)
-      .input('NewR_UCL', sql.Decimal(6, 3), body.R_UCL ?? null)
-      .input('NewR_LCL', sql.NVarChar(3), body.R_LCL != null ? String(body.R_LCL) : null)
+      .input('NewMR_Max', sql.Decimal(6, 3), body.R_UCL ?? body.MR_Max ?? null)
+      .input('NewMR_Min', sql.Decimal(6, 3), body.R_LCL != null ? Number(body.R_LCL) : (body.MR_Min ?? null))
       .input('NewUnit', sql.NVarChar(5), body.Unit ?? null)
       .input('NewFrequency', sql.NVarChar(50), body.Frequency ?? null)
       .input('Reason', sql.NVarChar(sql.MAX), body.Reason ?? null)
@@ -388,7 +386,6 @@ router.post('/data', requireAdmin, async (req, res) => {
       .input('LotMO', sql.NVarChar(100), lotMO ?? null)
       .input('Shift', sql.NVarChar(3), shift ?? null)
       .input('SpecOfflineID', sql.Int, specId)
-      .input('FullModelID', sql.Int, fullModelId != null ? Number(fullModelId) : null)  
       .input('Head', sql.NVarChar(3), head ?? null)
       .input('X1', sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
       .input('X2', sql.Decimal(7, 4), x2 != null ? Number(x2) : null)
@@ -434,7 +431,6 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
     const result = await qcPool.request()
       .input('ID', sql.Int, recordId)
       .input('Process', sql.NVarChar(50), process)
-      .input('FullModelID', sql.Int, fullModelId != null ? Number(fullModelId) : null)
       .input('Head', sql.NVarChar(50), head ?? null)
       .input('X1', sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
       .input('X2', sql.Decimal(7, 4), x2 != null ? Number(x2) : null)
@@ -477,25 +473,21 @@ router.delete('/data/:id', requireAdmin, async (req, res) => {
 
 function normalizeDataRow(r) {
   return {
-    FullModelID: r.FullModelID ?? null,
-    SpecOfflineID: r.ID ?? r.SpecOfflineID ?? r.SpecID ?? null,
-    ProcessName: r.ProcessName ?? r.Process ?? null,
-    MaxVal: r.Max ?? r.MaxVal ?? null,
-    MinVal: r.Min ?? r.MinVal ?? null,
-    Unit: r.Unit ?? null,
-    Frequency: r.Frequency ?? null,
-    UCL: r.UCL ?? null,
-    CL: r.CL ?? null,
-    LCL: r.LCL ?? null,
-    I_Max: r['I-Max'] ?? null,
-    I_CL: r['I-CL'] ?? null,
-    I_Min: r['I-Min'] ?? null,
-    MR_Max: r['MR-Max'] ?? null,
-    MR_CL: r['MR-CL'] ?? null,
-    MR_Min: r['MR-Min'] ?? null,
-    R_UCL: r['R-UCL'] ?? null,
-    R_CL: r['R-CL'] ?? null,
-    R_LCL: r['R-LCL'] ?? null,
+    id: r.ID ?? null,
+    specOfflineID: r.SpecOfflineID ?? r.SpecID ?? null,
+    fullModelID: r.FullModelID ?? null,
+    dateTime: r.DateTime ?? null,
+    shift: r.Shift ?? null,
+    lotMO: r.LotMO ?? r.Lot ?? null,
+    lotMOID: r.LotMOID ?? null,
+    head: r.Head ?? null,
+    x1: r.X1 ?? null,
+    x2: r.X2 ?? null,
+    x3: r.X3 ?? null,
+    x4: r.X4 ?? null,
+    x5: r.X5 ?? null,
+    avg: r.Avg ?? r.Value ?? null,
+    value: r.Value ?? r.Avg ?? null,
   }
 }
 

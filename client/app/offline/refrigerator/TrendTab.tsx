@@ -397,8 +397,8 @@ export default function TrendTab({ s }: { s: S }) {
                     </h3>
                     <div className={chartStyles.chartLegend}>
                       {[
-                        { color: s.colors.error, label: `Spec ${s.trendSpec.max}/${s.trendSpec.min} ${s.trendSpec.unit}`, dash: true },
-                        ...(s.trendSpec.ucl != null ? [{ color: s.colors.warning, label: `UCL ${s.trendSpec.ucl}/LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`, dash: true }] : []),
+                        { color: s.colors.error, label: `Max ${s.trendSpec.max} / Min ${s.trendSpec.min} ${s.trendSpec.unit}`, dash: true },
+                        ...(s.trendSpec.ucl != null ? [{ color: s.colors.warning, label: `UCL ${s.trendSpec.ucl} / LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`, dash: true }] : []),
                         ...(s.trendSpec.cl != null ? [{ color: s.colors.cl, label: `CL ${s.trendSpec.cl} ${s.trendSpec.unit}`, dash: false }] : []),
                       ].map((item, i) => (
                         <div key={i} style={{ display: "flex", alignItems: "center", gap: 5 }}>
@@ -441,9 +441,14 @@ export default function TrendTab({ s }: { s: S }) {
                 </div>
               </>
             )}
-            {s.tApplied && s.tChartData.length === 0 && !s.tLoading && (
+            {s.tApplied && s.tChartData.length === 0 && !s.tLoading && !s.realError && (
               <div className={layoutStyles.emptyState}>
                 <p>No records found for {formatMonthDisplay(s.tMonth)}.</p>
+              </div>
+            )}
+            {s.realError && !s.tLoading && (
+              <div className={layoutStyles.emptyState} style={{ color: "var(--error-600)" }}>
+                <p>Error: {s.realError}</p>
               </div>
             )}
           </>
@@ -707,7 +712,7 @@ function _TrendTable({ s }: { s: S }) {
                   {s.isAdmin && !s.isReal && (
                     <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
                       <span className={tableStyles.tdActionsInner}>
-                        <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>
+                        {!isNP && <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>}
                         <button
                           className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ""}`}
                           onClick={() => s.handleDeleteRow(rec.id)}

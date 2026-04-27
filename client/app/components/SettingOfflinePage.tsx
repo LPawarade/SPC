@@ -170,11 +170,16 @@ async function updateOfflineSpec(specId: number, form: EditForm, process: Offlin
 
 /** Process ที่มี UCL / CL / LCL (Frige, Adh, Oil) */
 function hasControlLimits(process: OfflineProcess): boolean {
-  return process === 'Frige' || process === 'Oven'
+  return process === 'Frige'
 }
-/** Oil ใช้ R-chart, Adh ใช้ MR-chart — ทั้งคู่มี I-Max/I-Min/MR limits */
 function hasRChart(process: OfflineProcess): boolean {
   return process === 'Oil'
+}
+function hasIChart(process: OfflineProcess): boolean {
+  return process === 'Oven' || process === 'Frige'
+}
+function hasMRChart(process: OfflineProcess): boolean {
+  return process === 'Adh' || process === 'Oven' || process === 'Frige'
 }
 // ============================================================
 //  VALIDATION
@@ -553,14 +558,9 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
 
   // ── จำนวนคอลัมน์ใน Current Values grid ──
   // showCL=true → 11 cols (+ UCL, CL, LCL), false → 8 cols
-  // แก้เป็น
   const isRChart = hasRChart(process)
-
-  const currentValsCols = showCL
-    ? 'repeat(11, 1fr)'
-    : isRChart
-      ? 'repeat(10, 1fr)'
-      : 'repeat(9, 1fr)'
+  const isIChart = hasIChart(process)
+  const isMRChart = hasMRChart(process)
 
   const currentValCells = [
     { label: 'MAX', value: row.MaxVal, color: '#be123c' },
@@ -570,21 +570,24 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
       { label: 'CL', value: row.CL, color: 'var(--accent-700)' },
       { label: 'LCL', value: row.LCL, color: '#b45309' },
     ] : []),
-    { label: 'I-Max', value: row.I_Max, color: '#7c3aed' },
-    { label: 'I-CL', value: row.I_CL, color: '#7c3aed' },  // ← เพิ่ม
-    { label: 'I-Min', value: row.I_Min, color: '#7c3aed' },
+    ...(isIChart ? [
+      { label: 'I-Max', value: row.I_Max, color: '#7c3aed' },
+      { label: 'I-Min', value: row.I_Min, color: '#7c3aed' },
+    ] : []),
     ...(isRChart ? [
       { label: 'R-UCL', value: row.R_UCL, color: '#059669' },
       { label: 'R-CL', value: row.R_CL, color: '#059669' },
       { label: 'R-LCL', value: row.R_LCL, color: '#059669' },
-    ] : [
+    ] : isMRChart ? [
       { label: 'MR-Max', value: row.MR_Max, color: '#059669' },
-      { label: 'MR-CL', value: row.MR_CL, color: '#059669' }, // ← เพิ่ม
+      ...(process === 'Adh' ? [{ label: 'MR-CL', value: row.MR_CL, color: '#059669' }] : []),
       { label: 'MR-Min', value: row.MR_Min, color: '#059669' },
-    ]),
+    ] : []),
     { label: 'Unit', value: null as unknown as number, color: 'var(--text-500)', isText: true, text: row.Unit },
     { label: 'Freq', value: null as unknown as number, color: 'var(--text-400)', isText: true, text: row.Frequency },
   ]
+
+  const currentValsCols = `repeat(${currentValCells.length}, 1fr)`
 
   return (
     <div
@@ -672,17 +675,28 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
             </>
           )}
 
-          {/* ── I-Chart & MR Limits ── */}
-          <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#7c3aed', marginBottom: 8 }}>I-Chart &amp; MR Limits</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 4px 1fr 1fr', gap: 10, alignItems: 'end', marginBottom: 14 }}>
-            <ModalNumInput label="I-Max" value={form.I_Max} onChange={set('I_Max')} accent="#7c3aed" disabled={saving} />
-            <ModalNumInput label="I-CL" value={form.I_CL} onChange={set('I_CL')} accent="#7c3aed" disabled={saving} />
-            <ModalNumInput label="I-Min" value={form.I_Min} onChange={set('I_Min')} accent="#7c3aed" disabled={saving} />
-            <div style={{ height: 32, alignSelf: 'flex-end', background: 'var(--border-subtle)', borderRadius: 1 }} />
-            <ModalNumInput label="MR-Max" value={form.MR_Max} onChange={set('MR_Max')} accent="#059669" disabled={saving} />
-            <ModalNumInput label="MR-CL" value={form.MR_CL} onChange={set('MR_CL')} accent="#059669" disabled={saving} />
-            <ModalNumInput label="MR-Min" value={form.MR_Min} onChange={set('MR_Min')} accent="#059669" disabled={saving} />
-          </div>
+          {/* ── I-Chart Limits ── */}
+          {hasIChart(process) && (
+            <>
+              <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#7c3aed', marginBottom: 8 }}>I-Chart Limits</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
+                <ModalNumInput label="I-Max" value={form.I_Max} onChange={set('I_Max')} accent="#7c3aed" disabled={saving} />
+                <ModalNumInput label="I-Min" value={form.I_Min} onChange={set('I_Min')} accent="#7c3aed" disabled={saving} />
+              </div>
+            </>
+          )}
+
+          {/* ── MR-Chart Limits ── */}
+          {hasMRChart(process) && (
+            <>
+              <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#059669', marginBottom: 8 }}>MR-Chart Limits</div>
+              <div style={{ display: 'grid', gridTemplateColumns: process === 'Adh' ? '1fr 1fr 1fr' : '1fr 1fr', gap: 10, marginBottom: 14 }}>
+                <ModalNumInput label="MR-Max" value={form.MR_Max} onChange={set('MR_Max')} accent="#059669" disabled={saving} />
+                {process === 'Adh' && <ModalNumInput label="MR-CL" value={form.MR_CL} onChange={set('MR_CL')} accent="#059669" disabled={saving} />}
+                <ModalNumInput label="MR-Min" value={form.MR_Min} onChange={set('MR_Min')} accent="#059669" disabled={saving} />
+              </div>
+            </>
+          )}
 
           {/* ── R-Chart Limits — แสดงเฉพาะ Oil ── */}
           {hasRChart(process) && (
@@ -875,17 +889,13 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
 
   // ── Filter by Type ───────────────────────────────────────────────────
   const filteredSpecs = useMemo(() => {
-    // Process ที่ไม่ใช่ Weight → ไม่ต้อง filter ด้วย type
-    if (!isWeight) return specs
-  
-    // Weight: ต้องเลือก type ก่อน
     if (types.length > 0 && !selectedType) return []
     if (types.length === 0) return specs
   
     const typeObj = types.find(t => String(t.TypeID) === selectedType)
     if (!typeObj) return []
     return specs.filter(s => s.Type === typeObj.Type)
-  }, [specs, selectedType, types, isWeight])
+  }, [specs, selectedType, types])
 
   // ── Virtualizer ───────────────────────────────────────────────────────
   const virtualizer = useVirtualizer({
@@ -925,12 +935,13 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
 
   const colKeys = [
     'type', 'model', 'process', 'machine',
-    'max', 'min',   // ← เพิ่ม min
+    'max', 'min',
     ...(showCL ? ['ucl', 'cl', 'lcl'] : []),
-    ...((selectedProcess === 'Adh' || selectedProcess === 'Oil') ? [
-      'imax', 'icl', 'imin',
-      ...(isRChartProcess ? ['rucl', 'rcl', 'rlcl'] : ['mrmax', 'mrcl', 'mrmin']),
-    ] : []),
+    ...(hasIChart(selectedProcess) ? ['imax', 'imin'] : []),
+    ...(hasRChart(selectedProcess) ? ['rucl', 'rcl', 'rlcl'] : []),
+    ...(hasMRChart(selectedProcess) ? ['mrmax'] : []),
+    ...(selectedProcess === 'Adh' ? ['mrcl'] : []),
+    ...(hasMRChart(selectedProcess) ? ['mrmin'] : []),
     'unit', 'frequency', 'action',
   ]
 
@@ -987,7 +998,7 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
             )}
 
             {/* Product Type — แสดงทุก process ถ้ามี types */}
-            {isWeight && types.length > 0 && (
+            {types.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                 <label style={{ fontFamily: 'var(--font-sans)', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-500)' }}>
                   Product Type
@@ -1035,7 +1046,7 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
           </div>
         )}
 
-{selectedProcess && isWeight && types.length > 0 && !selectedType && !loading && !specError && (
+{selectedProcess && types.length > 0 && !selectedType && !loading && !specError && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, minHeight: 280, background: 'var(--surface-0)', border: '1px dashed var(--border-subtle)', borderRadius: 10, color: 'var(--text-300)' }}>
             <Settings size={32} strokeWidth={1} />
             <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>Select a product type to view specs</span>
@@ -1043,7 +1054,7 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
         )}
 
 {selectedProcess && !loading && filteredSpecs.length === 0 && !specError && 
- (!isWeight ? true : (types.length === 0 || !!selectedType)) && (
+ (types.length === 0 || !!selectedType) && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 200, background: 'var(--surface-0)', border: '1px solid var(--border-subtle)', borderRadius: 10, fontSize: '0.875rem', color: 'var(--text-400)' }}>
             No specs found for {processLabel}.
           </div>
@@ -1079,15 +1090,14 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
                     {showCL && <TH colKey="ucl">UCL</TH>}
                     {showCL && <TH colKey="cl">CL</TH>}
                     {showCL && <TH colKey="lcl">LCL</TH>}
-                    {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && <TH colKey="imax">I-Max</TH>}
-                    {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && <TH colKey="icl">I-CL</TH>}
-                    {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && <TH colKey="imin">I-Min</TH>}
-                    {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && isRChartProcess && <TH colKey="rucl">R-UCL</TH>}
-                    {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && isRChartProcess && <TH colKey="rcl">R-CL</TH>}
-                    {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && isRChartProcess && <TH colKey="rlcl">R-LCL</TH>}
-                    {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && !isRChartProcess && <TH colKey="mrmax">MR-Max</TH>}
-                    {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && !isRChartProcess && <TH colKey="mrcl">MR-CL</TH>}
-                    {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && !isRChartProcess && <TH colKey="mrmin">MR-Min</TH>}
+                    {hasIChart(selectedProcess) && <TH colKey="imax">I-Max</TH>}
+                    {hasIChart(selectedProcess) && <TH colKey="imin">I-Min</TH>}
+                    {hasRChart(selectedProcess) && <TH colKey="rucl">R-UCL</TH>}
+                    {hasRChart(selectedProcess) && <TH colKey="rcl">R-CL</TH>}
+                    {hasRChart(selectedProcess) && <TH colKey="rlcl">R-LCL</TH>}
+                    {hasMRChart(selectedProcess) && <TH colKey="mrmax">MR-Max</TH>}
+                    {selectedProcess === 'Adh' && <TH colKey="mrcl">MR-CL</TH>}
+                    {hasMRChart(selectedProcess) && <TH colKey="mrmin">MR-Min</TH>}
                     <TH colKey="unit" align="center">Unit</TH>
                     <TH colKey="frequency" align="left">Frequency</TH>
                     <TH colKey="action" align="center">Action</TH>
@@ -1137,15 +1147,17 @@ export default function SettingOfflinePage({ process, onBack }: SettingOfflinePa
                         {showCL && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.UCL} color="#b45309" /></td>}
                         {showCL && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.CL} color="var(--accent-700)" /></td>}
                         {showCL && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.LCL} color="#b45309" /></td>}
-                        {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_Max} color="#7c3aed" /></td>}
-                        {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_CL} color="#7c3aed" /></td>}
-                        {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_Min} color="#7c3aed" /></td>}
-                        {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && isRChartProcess && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_UCL} color="#059669" /></td>}
-                        {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && isRChartProcess && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_CL} color="#059669" /></td>}
-                        {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && isRChartProcess && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_LCL} color="#059669" /></td>}
-                        {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && !isRChartProcess && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_Max} color="#059669" /></td>}
-                        {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && !isRChartProcess && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_CL} color="#059669" /></td>}
-                        {(selectedProcess === 'Adh' || selectedProcess === 'Oil') && !isRChartProcess && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_Min} color="#059669" /></td>}
+                        
+                        {hasIChart(selectedProcess) && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_Max} color="#7c3aed" /></td>}
+                        {hasIChart(selectedProcess) && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.I_Min} color="#7c3aed" /></td>}
+                        
+                        {hasRChart(selectedProcess) && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_UCL} color="#059669" /></td>}
+                        {hasRChart(selectedProcess) && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_CL} color="#059669" /></td>}
+                        {hasRChart(selectedProcess) && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.R_LCL} color="#059669" /></td>}
+                        
+                        {hasMRChart(selectedProcess) && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_Max} color="#059669" /></td>}
+                        {selectedProcess === 'Adh' && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_CL} color="#059669" /></td>}
+                        {hasMRChart(selectedProcess) && <td style={{ ...td, textAlign: 'right' }}><NumCell value={row.MR_Min} color="#059669" /></td>}
                         <td style={{ ...td, textAlign: 'center' }}>
                           <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-700)', background: 'rgba(26,86,219,.06)', padding: '1px 6px', borderRadius: 4 }}>{row.Unit}</span>
                         </td>

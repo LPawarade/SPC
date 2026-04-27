@@ -163,7 +163,7 @@ export default function DailyTab({ s }: { s: S }) {
                       {[
                         {
                           color: s.colors.error,
-                          label: `Spec ${s.dailySpec.max} / ${s.dailySpec.min} ${s.dailySpec.unit}`,
+                          label: `Max ${s.dailySpec.max} / Min ${s.dailySpec.min} ${s.dailySpec.unit}`,
                           dash: true,
                         },
                         // UCL/LCL หรือ I-Max/I-Min ขึ้นกับ process
@@ -193,8 +193,13 @@ export default function DailyTab({ s }: { s: S }) {
                 </div>
               </section>
             )}
-            {s.dApplied && s.dTableData.length === 0 && !s.dLoading && (
+            {s.dApplied && s.dTableData.length === 0 && !s.dLoading && !s.realError && (
               <div className={layoutStyles.emptyState}><p>No records found for {fmtDate(s.dDate)}{s.dShift !== "ALL" ? ` Shift ${s.dShift}` : ""}</p></div>
+            )}
+            {s.realError && !s.dLoading && (
+              <div className={layoutStyles.emptyState} style={{ color: "var(--error-600)" }}>
+                <p>Error: {s.realError}</p>
+              </div>
             )}
           </>
         )
@@ -390,7 +395,7 @@ function _DailyChart({ s }: { s: S }) {
                   {s.isAdmin && !s.isReal && (
                     <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
                       <span className={tableStyles.tdActionsInner}>
-                        <button className={tableStyles.editBtn} onClick={() => s.setEditDailyRecord(r)} type="button">Edit</button>
+                        {!isNP && <button className={tableStyles.editBtn} onClick={() => s.setEditDailyRecord(r)} type="button">Edit</button>}
                         <button
                           className={`${tableStyles.deleteBtn} ${s.confirmDelDailyId === r.id ? tableStyles.deleteBtnConfirm : ""}`}
                           onClick={() => s.handleDailyDeleteRow(r.id)}

@@ -218,19 +218,16 @@ export default function TrendTab({ s }: { s: S }) {
                     <h3 className={chartStyles.chartTitle}>Temperature Monitoring</h3>
                     <div className={chartStyles.chartLegend}>
                       {[
-                        { color: s.colors.accent, label: "Temp", dash: false },
                         {
                           color: s.colors.error,
-                          label: s.trendSpec ? `Spec ${s.trendSpec.max}/${s.trendSpec.min} ${s.trendSpec.unit}` : "---",
+                          label: s.trendSpec ? `Max ${s.trendSpec.max} / Min ${s.trendSpec.min} ${s.trendSpec.unit}` : "---",
                           dash: true,
                         },
-                        // ✅ UCL/LCL หรือ I-Max/I-Min ขึ้นกับ process — ไม่แสดง CL
                         ...(s.trendSpec.ucl != null
-                          ? [{ color: s.colors.warning, label: `UCL ${s.trendSpec.ucl}/LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`, dash: true }]
+                          ? [{ color: s.colors.warning, label: `UCL ${s.trendSpec.ucl} / LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`, dash: true }]
                           : s.trendSpec.iMax != null
-                            ? [{ color: s.colors.warning, label: `I-Max ${s.trendSpec.iMax}/I-Min ${s.trendSpec.iMin} ${s.trendSpec.unit}`, dash: true }]
+                            ? [{ color: s.colors.warning, label: `I-Max ${s.trendSpec.iMax} / I-Min ${s.trendSpec.iMin} ${s.trendSpec.unit}`, dash: true }]
                             : []),
-                        // ✅ ไม่มี CL ใน legend
                       ].map((item, i) => (
                         <div key={i} style={{ display: "flex", alignItems: "center", gap: 5 }}>
                           <span style={{
@@ -252,9 +249,14 @@ export default function TrendTab({ s }: { s: S }) {
                 </div>
               </>
             )}
-            {s.tApplied && s.tTableData.length === 0 && !s.tLoading && (
+            {s.tApplied && s.tTableData.length === 0 && !s.tLoading && !s.realError && (
               <div className={layoutStyles.emptyState}>
                 <p>No records found for {formatMonthDisplay(s.tMonth)}.</p>
+              </div>
+            )}
+            {s.realError && !s.tLoading && (
+              <div className={layoutStyles.emptyState} style={{ color: "var(--error-600)" }}>
+                <p>Error: {s.realError}</p>
               </div>
             )}
           </>
@@ -438,7 +440,7 @@ function _TrendTable({ s }: { s: S }) {
                   {s.isAdmin && !s.isReal && (
                     <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
                       <span className={tableStyles.tdActionsInner}>
-                        <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>
+                        {!isNP && <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>}
                         <button
                           className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ""}`}
                           onClick={() => s.handleDeleteRow(rec.id)}
