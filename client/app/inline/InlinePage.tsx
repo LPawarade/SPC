@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 // InlinePage.tsx — SPC System / Inline Dashboard
 //
 // WHY: ไฟล์นี้ทำหน้าที่เป็น "orchestrator" เท่านั้น
@@ -937,7 +937,7 @@ export default function InlinePage() {
                           tick={{ fontSize: 10, fill: colors.axis }}
                           tickLine={false}
                           axisLine={false}
-                          tickFormatter={(v: number) => v.toFixed(2)}
+                          tickFormatter={(v: number) => v != null ? v.toFixed(2) : ''}
                           width={52}
                           allowDataOverflow={false}  // ← เพิ่ม
                         />
@@ -1092,7 +1092,7 @@ export default function InlinePage() {
                           tick={{ fontSize: 11, fill: colors.axis }}
                           tickLine={false}
                           axisLine={false}
-                          tickFormatter={(v: number) => v.toFixed(2)}
+                          tickFormatter={(v: number) => v != null ? v.toFixed(2) : ''}
                           width={62}
                           allowDataOverflow={false}
                         />

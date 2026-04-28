@@ -40,6 +40,9 @@ export function computeR(d: RawDataPoint): number {
 export function toChartPoint(d: RawDataPoint): ChartDataPoint {
   return {
     ...d,
+    // WHY: guard Avg เป็น 0 ถ้า null — real data SP อาจคืน null เมื่อไม่มี measurement
+    // Recharts เอา null ไปใส่ tickFormatter.toFixed() → crash
+    Avg: d.Avg ?? 0,
     r: computeR(d),
     // server (inline.js) serialize DateTime เป็น "...+07:00" เสมอ
     // formatThaiDateTime ใช้ Intl timezone:'Asia/Bangkok' → แสดงถูกต้อง
