@@ -668,6 +668,7 @@ CREATE TABLE dbo.OfflineData_F (
     LotMO         NVARCHAR(100) NULL,
     Shift         NVARCHAR(3)   NULL,
     SpecOfflineID INT           NOT NULL,
+    FullModelID   INT           NULL,   -- เพิ่ม
     Head          NVARCHAR(50)  NULL,   -- L / R / NULL
     X1            DECIMAL(7,4)  NULL,
     X2            DECIMAL(7,4)  NULL,
@@ -1085,6 +1086,7 @@ CREATE PROCEDURE dbo.sp_SPC_Offline_Data_F_Insert
     @LotMO          NVARCHAR(100) = NULL,
     @Shift          NVARCHAR(3)   = NULL,
     @SpecOfflineID  INT,
+    @FullModelID    INT           = NULL,
     @Head           NVARCHAR(3)   = NULL,
     @X1             DECIMAL(7,4)  = NULL,
     @X2             DECIMAL(7,4)  = NULL,
@@ -1103,10 +1105,10 @@ BEGIN
     IF @Process = 'Oil' SET @DbProcess = 'Oil amount after oil filled'
 
     INSERT INTO dbo.OfflineData_F
-        (Process, DateTime, LotMO, Shift, SpecOfflineID, Head,
+        (Process, DateTime, LotMO, Shift, SpecOfflineID, FullModelID, Head,
          X1, X2, X3, X4, X5, Avg, Value)
     VALUES
-        (@DbProcess, @DateTime, @LotMO, @Shift, @SpecOfflineID, @Head,
+        (@DbProcess, @DateTime, @LotMO, @Shift, @SpecOfflineID, @FullModelID, @Head,
          @X1, @X2, @X3, @X4, @X5, @AvgOrValue, @AvgOrValue)
 
     SELECT

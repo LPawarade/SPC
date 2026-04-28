@@ -388,6 +388,7 @@ router.post('/data', requireAdmin, async (req, res) => {
       .input('LotMO', sql.NVarChar(100), lotMO ?? null)
       .input('Shift', sql.NVarChar(3), shift ?? null)
       .input('SpecOfflineID', sql.Int, specId)
+      .input('FullModelID', sql.Int, fullModelId ?? null)
       .input('Head', sql.NVarChar(3), head ?? null)
       .input('X1', sql.Decimal(7, 4), x1 != null ? Number(x1) : null)
       .input('X2', sql.Decimal(7, 4), x2 != null ? Number(x2) : null)

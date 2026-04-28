@@ -216,8 +216,6 @@ function validateForm(form: Omit<EditForm, 'Reason'>, process: OfflineProcess): 
     if (lcl !== null && cl !== null && ucl !== null) {
       if (lcl < cl && cl < ucl) {
         results.push({ rule: 'Control Limits', status: 'ok', detail: `${lcl} < ${cl} < ${ucl}` })
-      } else {
-        results.push({ rule: 'Control Limits', status: 'error', detail: 'Order error: LCL < CL < UCL' })
       }
     }
   }
@@ -228,8 +226,6 @@ function validateForm(form: Omit<EditForm, 'Reason'>, process: OfflineProcess): 
     if (r_ucl !== null && r_lcl !== null) {
       if (r_lcl <= r_ucl) {
         results.push({ rule: 'Range Limits', status: 'ok', detail: `${r_lcl} <= ${r_ucl}` })
-      } else {
-        results.push({ rule: 'Range Limits', status: 'error', detail: 'Max must be >= Min' })
       }
     }
   }
@@ -657,15 +653,15 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
           {/* ── Spec Limits ── */}
           <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#be123c', marginBottom: 8 }}>Spec Limits (Drawing)</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
-            <ModalNumInput label="USL" value={form.MaxVal} onChange={set('MaxVal')} accent="#be123c" disabled={saving} />
-            <ModalNumInput label="LSL" value={form.MinVal} onChange={set('MinVal')} accent="#be123c" disabled={saving} />
+            <ModalNumInput label="MAX" value={form.MaxVal} onChange={set('MaxVal')} accent="#be123c" disabled={saving} />
+            <ModalNumInput label="MIN" value={form.MinVal} onChange={set('MinVal')} accent="#be123c" disabled={saving} />
           </div>
 
           {/* ── Control Limits ── */}
           {showCL && (
             <>
               <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: '#d97706', marginBottom: 8 }}>
-                Control Limits (I-Chart)
+                Control Limits ({process === 'Oil' ? 'X-Bar' : 'I-Chart'})
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 14 }}>
                 <ModalNumInput label="UCL" value={form.UCL} onChange={set('UCL')} accent="#b45309" disabled={saving} />

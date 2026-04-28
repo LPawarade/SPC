@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 // ============================================================
 // EditModal.tsx — SPC System / Inline Dashboard
@@ -124,11 +124,11 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
           {/* Spec reference strip */}
           <div className={styles.specStrip}>
             {[
-              { label: 'USL', value: spec.MaxVal, cls: styles.specStripUsl },
+              { label: 'MAX', value: spec.MaxVal, cls: styles.specStripUsl },
               { label: 'UCL', value: spec.UCL, cls: styles.specStripUcl },
               { label: 'NOM', value: spec.AvgVal, cls: styles.specStripNom },
               { label: 'LCL', value: spec.LCL, cls: styles.specStripLcl },
-              { label: 'LSL', value: spec.MinVal, cls: styles.specStripLsl },
+              { label: 'MIN', value: spec.MinVal, cls: styles.specStripLsl },
             ].map(cell => (
               <div key={cell.label} className={styles.specStripCell}>
                 <span className={styles.specStripLabel}>{cell.label}</span>

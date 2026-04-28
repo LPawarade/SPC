@@ -176,11 +176,11 @@ export default function WeightEditModal({
         <div className={styles.modalBody}>
           <div className={styles.specStrip}>
             {[
-              { label: 'USL', value: spec.drawingMax, cls: styles.specStripUsl },
+              { label: 'MAX', value: spec.drawingMax, cls: styles.specStripUsl },
               { label: 'UCL', value: spec.ucl, cls: styles.specStripUcl },
               { label: 'CL', value: spec.cl, cls: styles.specStripNom },
               { label: 'LCL', value: spec.lcl, cls: styles.specStripLcl },
-              { label: 'LSL', value: spec.drawingMin, cls: styles.specStripLsl },
+              { label: 'MIN', value: spec.drawingMin, cls: styles.specStripLsl },
             ].map(cell => (
               <div key={cell.label} className={styles.specStripCell}>
                 <span className={styles.specStripLabel}>{cell.label}</span>

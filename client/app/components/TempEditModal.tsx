@@ -116,11 +116,11 @@ export default function TempEditModal({
           {/* Spec reference strip */}
           <div className={styles.specStrip} style={{ display: 'flex', width: '100%' }}>
             {[
-              { label: 'USL', value: spec.max, cls: styles.specStripUsl },
+              { label: 'MAX', value: spec.max, cls: styles.specStripUsl },
               { label: 'UCL', value: spec.ucl, cls: styles.specStripUcl },
               { label: 'CL', value: spec.cl, cls: styles.specStripNom },
               { label: 'LCL', value: spec.lcl, cls: styles.specStripLcl },
-              { label: 'LSL', value: spec.min, cls: styles.specStripLsl },
+              { label: 'MIN', value: spec.min, cls: styles.specStripLsl },
               ...(spec.ucl == null ? [
                 { label: 'I-Max', value: spec.iMax, cls: styles.specStripUcl },
                 { label: 'I-Min', value: spec.iMin, cls: styles.specStripLcl },
