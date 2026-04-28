@@ -163,7 +163,7 @@ export default function WeightContent({ s }: { s: S }) {
           <button
             className={topbarStyles.btnPrimary}
             onClick={s.handleApply}
-            disabled={s.loading || !s.tMonth}
+            disabled={s.loading || s.specLoading || !s.tMonth}
           >
             {s.loading ? (
               <>
@@ -178,7 +178,7 @@ export default function WeightContent({ s }: { s: S }) {
       </section>
 
       {s.showSkeleton ? (
-        <SkeletonSpecSection labels={["Max", "UCL", "CL", "LCL", "Min", s.isOil ? "R-UCL" : "MR-Max"]} kpiLabels={["CPK", "Status"]} />
+        <SkeletonSpecSection labels={s.isOil ? ["Max", "UCL", "CL", "LCL", "Min", "R-UCL"] : ["Max", "I-Max", "I-CL", "I-Min", "Min", "MR-Max"]} kpiLabels={["CPK", "Status"]} />
       ) : (
         s.applied && (
           <section className={specStyles.specSection}>
@@ -201,11 +201,11 @@ export default function WeightContent({ s }: { s: S }) {
                   [
                     { label: "Max", value: s.spec.drawingMax, color: "#be123c" },
                     s.spec.ucl != null
-                      ? { label: "UCL", value: s.spec.ucl, color: "#b45309" } : null,
+                      ? { label: s.isOil ? "UCL" : "I-Max", value: s.spec.ucl, color: "#b45309" } : null,
                     s.spec.cl != null
-                      ? { label: "CL", value: s.spec.cl, color: "#059669" } : null,
+                      ? { label: s.isOil ? "CL" : "I-CL", value: s.spec.cl, color: "#059669" } : null,
                     s.spec.lcl != null
-                      ? { label: "LCL", value: s.spec.lcl, color: "#b45309" } : null,
+                      ? { label: s.isOil ? "LCL" : "I-Min", value: s.spec.lcl, color: "#b45309" } : null,
                     { label: "Min", value: s.spec.drawingMin, color: "#be123c" },
                     s.spec.mrUcl != null
                       ? { label: s.isOil ? "R-UCL" : "MR-Max", value: s.spec.mrUcl, color: "#0891b2" } : null,
@@ -439,8 +439,8 @@ export default function WeightContent({ s }: { s: S }) {
                 <div className={chartStyles.chartLegend}>
                   {!s.showTable &&
                     [
-                      ...(s.spec.ucl != null ? [{ color: s.colors.warning, label: `UCL ${s.spec.ucl} / LCL ${s.spec.lcl} ${s.spec.unit}`, dashed: true }] : []),
-                      { color: s.colors.cl, label: `CL ${s.spec.cl ?? "—"} ${s.spec.unit}`, dashed: false },
+                      ...(s.spec.ucl != null ? [{ color: s.colors.warning, label: `${s.isOil ? 'UCL' : 'I-Max'} ${s.spec.ucl} / ${s.isOil ? 'LCL' : 'I-Min'} ${s.spec.lcl} ${s.spec.unit}`, dashed: true }] : []),
+                      { color: s.colors.cl, label: `${s.isOil ? 'CL' : 'I-CL'} ${s.spec.cl ?? "—"} ${s.spec.unit}`, dashed: false },
                     ].map((item, i) => (
                       <div key={i} style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
                         <span

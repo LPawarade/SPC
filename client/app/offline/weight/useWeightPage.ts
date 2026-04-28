@@ -78,11 +78,16 @@ export function useWeightPage() {
 
   const spec = useMemo((): WeightSpec => {
     const found = findSpec(machineNo);
-    const computedCl = found?.CL ?? (
-      (found?.UCL != null && found?.LCL != null)
-        ? (found.UCL + found.LCL) / 2 : null
-    );
     const isOilProcess = specProcess === 'Oil';
+    const isAdhProcess = specProcess === 'Adh';
+    // WHY: Adh now returns I-Max/I-CL/I-Min from SP (same pattern as I-MR chart)
+    // Oil still returns UCL/CL/LCL for X-Bar chart
+    const ucl = isAdhProcess ? (found?.I_Max ?? null) : (found?.UCL ?? null);
+    const cl = isAdhProcess ? (found?.I_CL ?? null) : (found?.CL ?? null);
+    const lcl = isAdhProcess ? (found?.I_Min ?? null) : (found?.LCL ?? null);
+    const computedCl = cl ?? (
+      (ucl != null && lcl != null) ? (ucl + lcl) / 2 : null
+    );
     return {
       product: found?.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
       parameter: found?.ProcessName ?? "",
@@ -91,9 +96,9 @@ export function useWeightPage() {
       drawingMax: found?.MaxVal ?? 0,
       drawingAvg: computedCl ?? 0,
       drawingMin: found?.MinVal ?? 0,
-      ucl: found?.UCL ?? null,
+      ucl: ucl,
       cl: computedCl,
-      lcl: found?.LCL ?? null,
+      lcl: lcl,
       mrUcl: isOilProcess ? (found?.R_UCL ?? found?.MR_Max ?? null) : (found?.MR_Max ?? null),
       mrCl: isOilProcess ? (found?.R_CL ?? null) : (found?.MR_CL ?? null),
       mrLcl: isOilProcess ? (found?.R_LCL ?? found?.MR_Min ?? null) : (found?.MR_Min ?? null),
@@ -182,12 +187,16 @@ export function useWeightPage() {
       const [y, m] = tMonth.split("-");
       const found = findSpec(machineNo);
 
-      if (!found?.SpecOfflineID) throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
+      if (!found) throw new Error("ไม่พบ Spec สำหรับเครื่องนี้ — กรุณาเลือก Machine No. ใหม่");
+      if (!found.SpecOfflineID) throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
 
-      const computedCl = found.CL ?? (
-        (found.UCL != null && found.LCL != null)
-          ? (found.UCL + found.LCL) / 2
-          : null
+      // WHY: Adh now returns I-Max/I-CL/I-Min from SP
+      const isAdhProcess = !isOil;
+      const ucl = isAdhProcess ? (found.I_Max ?? null) : (found.UCL ?? null);
+      const cl = isAdhProcess ? (found.I_CL ?? null) : (found.CL ?? null);
+      const lcl = isAdhProcess ? (found.I_Min ?? null) : (found.LCL ?? null);
+      const computedCl = cl ?? (
+        (ucl != null && lcl != null) ? (ucl + lcl) / 2 : null
       );
       const specSnapshot: WeightSpec = {
         product: found.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
@@ -197,9 +206,9 @@ export function useWeightPage() {
         drawingMax: found.MaxVal ?? 0,
         drawingAvg: computedCl ?? 0,
         drawingMin: found.MinVal ?? 0,
-        ucl: found.UCL ?? null,
+        ucl: ucl,
         cl: computedCl,
-        lcl: found.LCL ?? null,
+        lcl: lcl,
         mrUcl: isOil ? (found.R_UCL ?? found.MR_Max ?? null) : (found.MR_Max ?? null),
         mrCl: isOil ? (found.R_CL ?? null) : (found.MR_CL ?? null),
         mrLcl: isOil ? (found.R_LCL ?? found.MR_Min ?? null) : (found.MR_Min ?? null),

@@ -44,6 +44,11 @@ const fullModelId = useMemo((): number | null => {
     const ctrl = new AbortController()
     setLoading(true)
     setError(null)
+    // WHY: เคลียร์ข้อมูลเก่าทันทีเมื่อ process เปลี่ยน
+    // ป้องกัน findSpec ค้นหา spec จาก process เดิม (เช่น Adh → Oil)
+    setSpecs([])
+    setTypes([])
+    setAllModels([])
 
     fetchOfflineSpecs(process, ctrl.signal)
       .then(result => {

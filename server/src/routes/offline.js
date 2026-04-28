@@ -15,7 +15,6 @@ const {
   sanitizeString,
   sanitizeNumber,
   deduplicateByKey,
-  createCache,
 } = require('../lib/utils')
 
 // ─── MIDDLEWARE ───────────────────────────────────────────────────────────────
@@ -26,23 +25,9 @@ const SPEC_PROCESSES = ['Oven', 'Frige', 'Weight']
 const DATA_PROCESSES = ['Frige', 'Adh', 'Oil', 'Oven']
 const ALL_SPEC_PROCESSES = ['Oven', 'Frige', 'Weight', 'Adh', 'Oil']
 
-// ─── CACHE ────────────────────────────────────────────────────────────────────
-const specCache = createCache('offline-spec')
-specCache.clear()
-
-// function getDbProcessKey(process) {
-//   return process === 'Oven' ? 'Baking Oven'
-//     : process === 'Frige' ? 'Refrigerator'
-//       : process
-// }
-
 // ─── GET OFFLINE RECORDSETS ───────────────────────────────────────────────────
+// WHY: ไม่ใช้ cache แล้ว — ต้องการให้ข้อมูลอัพเดททันทีเมื่อมีการแก้ไขจาก SP
 async function getOfflineRecordsets(process) {
-  // ✅ ลบ dbProcess mapping ออก — SP รับ 'Frige'/'Oven' ตรงๆ
-  const CACHE_KEY = `sp_Spec_SPC_Offline_${process}`
-  const cached = specCache.get(CACHE_KEY)
-  if (cached) return cached
-
   const result = await masterPool.request()
     .input('Process', sql.NVarChar(100), process)  // ← ส่ง process ตรงๆ
     .execute('dbo.sp_Spec_SPC_Offline')
@@ -90,18 +75,19 @@ async function getOfflineRecordsets(process) {
     normalized = raw
   }
 
-  specCache.set(CACHE_KEY, normalized)
   return normalized
 }
 
 // ─── SPEC ROW MAPPER ──────────────────────────────────────────────────────────
 // WHY: แต่ละ process มี column ต่างกัน
-//   Frige/Oven → UCL, CL, LCL
-//   Oil        → UCL, CL, LCL, R-UCL, R-CL, R-LCL
-//   Adh        → I-Max, I-CL, I-Min, MR-Max, MR-CL, MR-Min (ไม่มี UCL/LCL ตรงๆ)
+//   Oven  → [I-Max], [I-Min], [MR-Max], [MR-Min]   (ไม่มี UCL/CL/LCL)
+//   Frige → UCL, CL, LCL, [I-Max], [I-Min], [MR-Max], [MR-Min]
+//   Adh   → [I-Max]=[UCL alias], [I-CL]=[CL alias], [I-Min]=[LCL alias], [MR-Max], [MR-CL], [MR-Min]
+//   Oil   → UCL, CL, LCL, [R-UCL], [R-CL], [R-LCL]
 function mapSpecRow(r, process) {
   return {
     SpecOfflineID: r.ID,
+    FullModelID: r.FullModelID ?? null,
     ProcessName: r.ProcessName,
     MaxVal: r.Max,
     MinVal: r.Min,
@@ -133,7 +119,16 @@ const specUpdateSchema = z.object({
   UCL: z.number({ invalid_type_error: 'UCL must be a number' }).nullable().optional(),
   CL: z.number({ invalid_type_error: 'CL must be a number' }).nullable().optional(),
   LCL: z.number({ invalid_type_error: 'LCL must be a number' }).nullable().optional(),
+  // WHY: I_Max/I_CL/I_Min สำหรับ Adh (I-MR chart) และ Oven/Frige
+  I_Max: z.number({ invalid_type_error: 'I_Max must be a number' }).nullable().optional(),
+  I_CL: z.number({ invalid_type_error: 'I_CL must be a number' }).nullable().optional(),
+  I_Min: z.number({ invalid_type_error: 'I_Min must be a number' }).nullable().optional(),
+  // WHY: MR_Max/MR_CL/MR_Min สำหรับ Adh/Oven/Frige
+  MR_Max: z.number({ invalid_type_error: 'MR_Max must be a number' }).nullable().optional(),
+  MR_CL: z.number({ invalid_type_error: 'MR_CL must be a number' }).nullable().optional(),
+  MR_Min: z.number({ invalid_type_error: 'MR_Min must be a number' }).nullable().optional(),
   R_UCL: z.number({ invalid_type_error: 'R_UCL must be a number' }).optional(),
+  R_CL: z.number({ invalid_type_error: 'R_CL must be a number' }).nullable().optional(),
   R_LCL: z.number({ invalid_type_error: 'R_LCL must be a number' }).optional(),
   Unit: z.string().max(5).optional(),
   Frequency: z.string().max(50).optional(),
@@ -328,10 +323,14 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
       .input('SpecOfflineID', sql.Int, specId)
       .input('NewMax', sql.Decimal(6, 3), body.MaxVal ?? null)
       .input('NewMin', sql.Decimal(6, 3), body.MinVal ?? null)
-      .input('NewUCL', sql.Decimal(6, 3), body.UCL ?? null)
-      .input('NewCL', sql.Decimal(6, 3), body.CL ?? null)
-      .input('NewLCL', sql.Decimal(6, 3), body.LCL ?? null)
+      // WHY: Adh ส่ง I_Max/I_CL/I_Min ซึ่ง map กลับไปเป็น UCL/CL/LCL ใน DB
+      .input('NewUCL', sql.Decimal(6, 3), body.UCL ?? body.I_Max ?? null)
+      .input('NewCL', sql.Decimal(6, 3), body.CL ?? body.I_CL ?? null)
+      .input('NewLCL', sql.Decimal(6, 3), body.LCL ?? body.I_Min ?? null)
+      .input('NewI_Max', sql.Decimal(6, 3), body.I_Max ?? null)
+      .input('NewI_Min', sql.Decimal(6, 3), body.I_Min ?? null)
       .input('NewMR_Max', sql.Decimal(6, 3), body.R_UCL ?? body.MR_Max ?? null)
+      .input('NewMR_CL', sql.Decimal(6, 3), body.R_CL ?? body.MR_CL ?? null)
       .input('NewMR_Min', sql.Decimal(6, 3), body.R_LCL != null ? Number(body.R_LCL) : (body.MR_Min ?? null))
       .input('NewUnit', sql.NVarChar(5), body.Unit ?? null)
       .input('NewFrequency', sql.NVarChar(50), body.Frequency ?? null)
@@ -340,17 +339,7 @@ router.put('/spec/:id', requireAdmin, async (req, res) => {
       .input('UpdateBy', sql.Int, userId)
       .execute('dbo.sp_Spec_SPC_Offline_Config_Update')
 
-    // WHY: clear cache ตาม process ที่แก้
-    // Adh/Oil/Weight share SP เดียวกัน → ต้อง clear ทั้งกลุ่ม
-    // PUT /api/offline/spec/:id — ใน try block หลัง execute SP
-    specCache.delete(`sp_Spec_SPC_Offline_${body.process}`)
-    if (body.process === 'Adh' || body.process === 'Oil') {
-      specCache.delete(`sp_Spec_SPC_Offline_Weight`)
-    } else if (body.process === 'Weight') {
-      specCache.delete(`sp_Spec_SPC_Offline_Adh`)
-      specCache.delete(`sp_Spec_SPC_Offline_Oil`)
-    }
-
+    // WHY: ไม่ต้อง clear cache แล้ว — ไม่ใช้ cache
     const row = result.recordset?.[0] ?? null
     return res.json({ success: true, data: row })
   } catch (err) {
@@ -633,27 +622,6 @@ router.get('/data', async (req, res) => {
   } catch (err) {
     handleServerError(res, err, 'GET /offline/data')
   }
-})
-
-// ─── CACHE MANAGEMENT ─────────────────────────────────────────────────────────
-
-router.post('/cache/clear', requireAdmin, (req, res) => {
-  logAudit(req, 'CLEAR_OFFLINE_CACHE', 'Manual cache clear triggered')
-  specCache.clear()
-  res.json({ success: true, message: 'Offline cache cleared successfully' })
-})
-
-router.get('/cache/status', requireAdmin, (req, res) => {
-  res.json({
-    success: true,
-    data: {
-      size: specCache._store.size,
-      keys: Array.from(specCache._store.keys()),
-      ttlMs: specCache._store.size > 0
-        ? Math.max(0, [...specCache._store.values()][0].expiresAt - Date.now())
-        : 0,
-    },
-  })
 })
 
 module.exports = router

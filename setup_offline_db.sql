@@ -156,7 +156,8 @@ INSERT INTO dbo.OfflineType ([Type]) VALUES
     (N'ALL'),   -- ID=1
     (N'ABS'),   -- ID=2
     (N'PP'),    -- ID=3
-    (N'POM')    -- ID=4
+    (N'POM'),   -- ID=4
+    (N'DIOV')   -- ID=5
 GO
 
 -- ─── 1.6 INSERT MODELS (จากรูปทั้งหมด) ──────────────────────
@@ -194,6 +195,9 @@ INSERT INTO dbo.OfflineModel (ModelTypeID, ModelCoreID, FullModelName) VALUES
     (3,  22, N'M11B'),
     (3,  23, N'SB3B'),
     (3,  24, N'SB4B'),
+    -- DIOV models (ModelTypeID=5)
+    (5,  50, N'D101L'),
+    (5,  51, N'D101R'),
     -- Special ALL (ModelCoreID=999)
     (1,  999, N'ALL')
 GO
@@ -262,6 +266,17 @@ VALUES
     (N'Oil amount after oil filled', N'OIL-MC13R', 999,
      6.200, 5.500, 6.200, 5.850, 5.500,
      NULL, NULL, 0.000, 0.000, 0.000,
+     N'mg', N'2 times / shift'),
+
+    -- DIOV Oil MC (ModelCoreID 50, 51)
+    (N'Oil amount after oil filled', N'OIL-MC50L', 50,
+     7.500, 6.500, 7.300, 7.000, 6.700,
+     NULL, NULL, 0.300, 0.150, 0.000,
+     N'mg', N'2 times / shift'),
+
+    (N'Oil amount after oil filled', N'OIL-MC50R', 51,
+     7.500, 6.500, 7.300, 7.000, 6.700,
+     NULL, NULL, 0.300, 0.150, 0.000,
      N'mg', N'2 times / shift')
 GO
 
@@ -369,6 +384,17 @@ VALUES
     (N'Adhesive amount', N'BAR-200-R', 16,
      0.060, 0.020, 0.045, 0.040, 0.035,
      NULL, NULL, 0.010, 0.005, 0.000,
+     N'mg', N'2 times / shift'),
+
+    -- DIOV Adhesive (ModelCoreID 50, 51)
+    (N'Adhesive amount', N'BAR-500-L', 50,
+     0.100, 0.020, 0.080, 0.060, 0.040,
+     NULL, NULL, 0.015, 0.008, 0.000,
+     N'mg', N'2 times / shift'),
+
+    (N'Adhesive amount', N'BAR-500-R', 51,
+     0.100, 0.020, 0.080, 0.060, 0.040,
+     NULL, NULL, 0.015, 0.008, 0.000,
      N'mg', N'2 times / shift')
 GO
 
@@ -457,7 +483,8 @@ BEGIN
     END
     ELSE IF @Process = 'Adh'
     BEGIN
-        SELECT s.ID, s.ProcessName, s.[Max], s.UCL, s.CL, s.LCL, s.[Min],
+        SELECT s.ID, s.ProcessName, s.[Max], s.[Min],
+               s.UCL AS [I-Max], s.CL AS [I-CL], s.LCL AS [I-Min],
                s.MR_Max AS [MR-Max], s.MR_CL AS [MR-CL], s.MR_Min AS [MR-Min],
                s.Unit, s.Frequency
         FROM dbo.OfflineSpecConfig s WHERE s.ProcessName = @DbProcess ORDER BY s.ID
@@ -488,9 +515,11 @@ BEGIN
     END
 
     -- [4] Spec full (with Type and Model info)
+    -- NOTE: FullModelID (m.ID) ถูก return เพื่อให้ frontend ใช้สำหรับ insert/update
     IF @Process = 'Oil'
     BEGIN
         SELECT s.ID, ISNULL(t.[Type], N'ALL') AS [Type], ISNULL(m.FullModelName, N'ALL') AS ModelCoreName,
+               m.ID AS FullModelID,
                s.ProcessName, s.Machine, s.[Max], s.UCL, s.CL, s.LCL, s.[Min],
                s.MR_Max AS [R-UCL], s.MR_CL AS [R-CL], s.MR_Min AS [R-LCL],
                s.Unit, s.Frequency
@@ -501,8 +530,11 @@ BEGIN
     END
     ELSE IF @Process = 'Adh'
     BEGIN
+        -- ADH: ใช้ I-Max/I-CL/I-Min (alias จาก UCL/CL/LCL ใน DB) เหมือน I-MR chart
         SELECT s.ID, ISNULL(t.[Type], N'ALL') AS [Type], ISNULL(m.FullModelName, N'ALL') AS ModelCoreName,
-               s.ProcessName, s.Machine, s.[Max], s.UCL, s.CL, s.LCL, s.[Min],
+               m.ID AS FullModelID,
+               s.ProcessName, s.Machine, s.[Max], s.[Min],
+               s.UCL AS [I-Max], s.CL AS [I-CL], s.LCL AS [I-Min],
                s.MR_Max AS [MR-Max], s.MR_CL AS [MR-CL], s.MR_Min AS [MR-Min],
                s.Unit, s.Frequency
         FROM dbo.OfflineSpecConfig s
@@ -513,6 +545,7 @@ BEGIN
     ELSE IF @Process = 'Oven'
     BEGIN
         SELECT s.ID, ISNULL(t.[Type], N'ALL') AS [Type], ISNULL(m.FullModelName, N'ALL') AS ModelCoreName,
+               m.ID AS FullModelID,
                s.ProcessName, s.Machine, s.[Max], s.[Min],
                s.I_Max AS [I-Max], s.I_Min AS [I-Min],
                s.MR_Max AS [MR-Max], s.MR_Min AS [MR-Min],
@@ -525,6 +558,7 @@ BEGIN
     ELSE IF @Process = 'Frige'
     BEGIN
         SELECT s.ID, ISNULL(t.[Type], N'ALL') AS [Type], ISNULL(m.FullModelName, N'ALL') AS ModelCoreName,
+               m.ID AS FullModelID,
                s.ProcessName, s.Machine, s.[Max], s.UCL, s.CL, s.LCL, s.[Min],
                s.I_Max AS [I-Max], s.I_Min AS [I-Min],
                s.MR_Max AS [MR-Max], s.MR_Min AS [MR-Min],
@@ -537,6 +571,7 @@ BEGIN
     ELSE
     BEGIN
         SELECT s.ID, ISNULL(t.[Type], N'ALL') AS [Type], ISNULL(m.FullModelName, N'ALL') AS ModelCoreName,
+               m.ID AS FullModelID,
                s.ProcessName, s.Machine, s.[Max], s.[Min], s.UCL, s.CL, s.LCL,
                s.I_Max AS [I-Max], s.I_Min AS [I-Min],
                s.MR_Max AS [MR-Max], s.MR_CL AS [MR-CL], s.MR_Min AS [MR-Min],
@@ -978,6 +1013,60 @@ CROSS APPLY (
 GO
 
 -- Adhesive data already has Avg set
+GO
+
+-- ── DIOV DATA GENERATION (Adh & Oil) ─────────────────────────
+-- DIOV Adh
+;WITH DiovDates AS (
+    SELECT DATEADD(DAY, n, '2026-04-01') AS dt, n
+    FROM (
+        SELECT TOP 30 ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n
+        FROM sys.all_objects
+    ) v
+)
+INSERT INTO dbo.OfflineData_F
+    (Process, DateTime, LotMOID, LotMO, Shift, SpecOfflineID, Head, X1, X2, X3, X4, X5, Avg, Value)
+SELECT
+    N'Adhesive amount',
+    DATEADD(HOUR, s.h, d.dt),
+    50, N'LotDIOV-ADH', s.shift, spec.SpecID, spec.Head,
+    NULL, NULL, NULL, NULL, NULL,
+    CAST(0.060 + 0.01 * SIN(d.n / 5.0) + ((ABS(CHECKSUM(NEWID())) % 100) / 1000.0) * 0.02 - 0.01 AS DECIMAL(7,4)),
+    CAST(0.060 + 0.01 * SIN(d.n / 5.0) + ((ABS(CHECKSUM(NEWID())) % 100) / 1000.0) * 0.02 - 0.01 AS DECIMAL(7,4))
+FROM DiovDates d
+CROSS APPLY (VALUES (1, 8, N'A'), (2, 14, N'B'), (3, 22, N'C')) s(seq, h, shift)
+CROSS APPLY (
+    SELECT ID AS SpecID, CASE WHEN Machine LIKE N'%-L' THEN N'L' ELSE N'R' END AS Head
+    FROM FDB_Master.dbo.OfflineSpecConfig
+    WHERE ProcessName = N'Adhesive amount' AND Machine LIKE N'BAR-500%'
+) spec(SpecID, Head);
+
+-- DIOV Oil
+;WITH DiovDates AS (
+    SELECT DATEADD(DAY, n, '2026-04-01') AS dt, n
+    FROM (
+        SELECT TOP 30 ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n
+        FROM sys.all_objects
+    ) v
+)
+INSERT INTO dbo.OfflineData_F
+    (Process, DateTime, LotMOID, LotMO, Shift, SpecOfflineID, Head, X1, X2, X3, X4, X5, Avg, Value)
+SELECT
+    N'Oil amount after oil filled',
+    DATEADD(HOUR, s.h, d.dt),
+    51, N'LotDIOV-OIL', s.shift, spec.SpecID, spec.Head,
+    v.val, v.val, v.val, v.val, v.val,
+    v.val, v.val
+FROM DiovDates d
+CROSS APPLY (VALUES (1, 9, N'A'), (2, 15, N'B'), (3, 21, N'C')) s(seq, h, shift)
+CROSS APPLY (
+    SELECT ID AS SpecID, CASE WHEN Machine LIKE N'%-L' THEN N'L' ELSE N'R' END AS Head
+    FROM FDB_Master.dbo.OfflineSpecConfig
+    WHERE ProcessName = N'Oil amount after oil filled' AND Machine LIKE N'OIL-MC50%'
+) spec(SpecID, Head)
+CROSS APPLY (
+    SELECT CAST(7.00 + 0.1 * SIN(d.n / 4.0) + ((ABS(CHECKSUM(NEWID())) % 100) / 100.0) * 0.2 - 0.1 AS DECIMAL(7,4)) AS val
+) v;
 GO
 
 PRINT '  Sample data inserted'
