@@ -183,6 +183,7 @@ function hasMRChart(process: OfflineProcess): boolean {
   return process === 'Adh' || process === 'Oven' || process === 'Frige'
 }
 // ============================================================
+
 //  VALIDATION
 // ============================================================
 

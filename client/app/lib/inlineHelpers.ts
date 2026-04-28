@@ -40,9 +40,6 @@ export function computeR(d: RawDataPoint): number {
 export function toChartPoint(d: RawDataPoint): ChartDataPoint {
   return {
     ...d,
-    // WHY: guard Avg เป็น 0 ถ้า null — real data SP อาจคืน null เมื่อไม่มี measurement
-    // Recharts เอา null ไปใส่ tickFormatter.toFixed() → crash
-    Avg: d.Avg ?? 0,
     r: computeR(d),
     // server (inline.js) serialize DateTime เป็น "...+07:00" เสมอ
     // formatThaiDateTime ใช้ Intl timezone:'Asia/Bangkok' → แสดงถูกต้อง
@@ -130,7 +127,7 @@ export function filtersToParams(f: InlineFilters, useReal?: boolean): URLSearchP
   if (f.typeId) p.set('typeId', String(f.typeId))
   if (f.typeName) p.set('typeName', f.typeName)
   if (f.modelId) p.set('modelId', String(f.modelId))
-  if (f.fullModelId) p.set('fullModelId', String(f.fullModelId)) 
+  if (f.fullModelId) p.set('fullModelId', String(f.fullModelId))
   if (f.modelName) p.set('modelName', f.modelName)
   if (f.processName) p.set('processName', f.processName)
   if (f.parameter) p.set('parameter', f.parameter)
@@ -150,7 +147,7 @@ export function paramsToFilters(p: URLSearchParams): InlineFilters {
     typeId: p.get('typeId') ? +p.get('typeId')! : undefined,
     typeName: p.get('typeName') ?? undefined,
     modelId: p.get('modelId') ? +p.get('modelId')! : undefined,
-    fullModelId: p.get('fullModelId') ? +p.get('fullModelId')! : undefined, 
+    fullModelId: p.get('fullModelId') ? +p.get('fullModelId')! : undefined,
     modelName: p.get('modelName') ?? undefined,
     processName: p.get('processName') ?? undefined,
     parameter: p.get('parameter') ?? undefined,
