@@ -358,6 +358,17 @@ VALUES
     (N'Adhesive amount', N'BAR-044-R', 6,
      0.030, 0.010, 0.020, 0.020, 0.012,
      NULL, NULL, 0.035, 0.018, 0.000,
+     N'mg', N'2 times / shift'),
+
+    -- ── ABS RW1MB (ModelCoreID=16) ───────────────────────────
+    (N'Adhesive amount', N'BAR-200-L', 16,
+     0.060, 0.020, 0.045, 0.040, 0.035,
+     NULL, NULL, 0.010, 0.005, 0.000,
+     N'mg', N'2 times / shift'),
+
+    (N'Adhesive amount', N'BAR-200-R', 16,
+     0.060, 0.020, 0.045, 0.040, 0.035,
+     NULL, NULL, 0.010, 0.005, 0.000,
      N'mg', N'2 times / shift')
 GO
 

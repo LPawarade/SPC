@@ -367,9 +367,11 @@ router.post('/data', requireAdmin, async (req, res) => {
   const { process, specId, dateTime, shift, lotMO, fullModelId, head, x1, x2, x3, x4, x5, avg, value } = req.body
 
   const avgOrValue = avg ?? value
+  // WHY: NP (No Process) ไม่ต้องมีค่า — แค่ date/time/lotMO=NP ก็ insert ได้
+  const isNP = (lotMO ?? '').trim().toUpperCase() === 'NP'
 
-  if (!process || !specId || !dateTime || (avg == null && value == null && x1 == null))
-    return res.status(400).json({ success: false, message: 'process, specId, dateTime, and at least one value/avg/x1 required' })
+  if (!process || !specId || !dateTime || (!isNP && avg == null && value == null && x1 == null))
+    return res.status(400).json({ success: false, message: 'process, specId, dateTime, and at least one value/avg/x1 required (or lotMO=NP)' })
 
   if (!DATA_PROCESSES.includes(process))
     return res.status(400).json({
@@ -392,7 +394,8 @@ router.post('/data', requireAdmin, async (req, res) => {
       .input('X3', sql.Decimal(7, 4), x3 != null ? Number(x3) : null)
       .input('X4', sql.Decimal(7, 4), x4 != null ? Number(x4) : null)
       .input('X5', sql.Decimal(7, 4), x5 != null ? Number(x5) : null)
-      .input('AvgOrValue', sql.Decimal(7, 4), Number(avgOrValue))
+      // WHY: NP lot ไม่มีค่า AvgOrValue → ส่ง null แทน Number(undefined) ซึ่งเป็น NaN
+      .input('AvgOrValue', sql.Decimal(7, 4), isNP ? null : (avgOrValue != null ? Number(avgOrValue) : null))
       .execute('dbo.sp_SPC_Offline_Data_F_Insert')
 
     const row = result.recordset?.[0] ?? null

@@ -131,7 +131,11 @@ export function useWeightPage() {
   const derivedShift = useMemo(() => deriveShift(draft.time), [draft.time]);
 
   const draftValid = useMemo(() => {
-    if (!draft.date || !draft.time || !derivedShift || !draft.lot.trim() || !Number.isFinite(draftValueParsed)) return false;
+    // WHY: NP (No Process) ไม่ต้องมีค่า value — แค่ date/time/shift/lot ก็พอ
+    const isNPLot = draft.lot.trim().toUpperCase() === 'NP';
+    if (!draft.date || !draft.time || !derivedShift || !draft.lot.trim()) return false;
+    if (isNPLot) return true;
+    if (!Number.isFinite(draftValueParsed)) return false;
     if (isOil) {
       const v1 = parseFloat(draft.x1), v2 = parseFloat(draft.x2), v3 = parseFloat(draft.x3);
       if (isNaN(v1) || isNaN(v2) || isNaN(v3)) return false;
@@ -294,10 +298,9 @@ export function useWeightPage() {
       const found = findSpec(machineNo);
       if (!found?.SpecOfflineID) throw new Error("ไม่พบ SpecOfflineID สำหรับเครื่องนี้");
 
-      // WHY: ส่ง fullModelId เหมือน InlinePage
-      // ใช้ found.FullModelID เป็น primary source เพราะตรงกับ machine ที่เลือก
-      // fallback ไป fullModelId จาก hook ถ้า spec ไม่มี field นี้
       const resolvedFullModelId = found.FullModelID ?? fullModelId ?? null;
+      // WHY: NP lot ไม่ส่งค่า avg/x1-x5 ไป server
+      const isNPLot = draft.lot.trim().toUpperCase() === 'NP';
 
       await insertOfflineRow({
         process: isOil ? "Oil" : "Adh",
@@ -305,14 +308,14 @@ export function useWeightPage() {
         dateTime: `${draft.date}T${draft.time}:00`,
         shift: derivedShift || "A",
         lotMO: draft.lot.trim().toUpperCase(),
-        avg: draftValueParsed,
-        fullModelId: resolvedFullModelId ?? undefined,  // ← เพิ่ม
+        avg: isNPLot ? undefined : draftValueParsed,
+        fullModelId: resolvedFullModelId ?? undefined,
         head: isOil && isX2867 ? draft.head : undefined,
-        x1: isOil ? parseFloat(draft.x1) : undefined,
-        x2: isOil ? parseFloat(draft.x2) : undefined,
-        x3: isOil ? parseFloat(draft.x3) : undefined,
-        x4: isOil && !is3Points ? parseFloat(draft.x4) : undefined,
-        x5: isOil && !is3Points ? parseFloat(draft.x5) : undefined,
+        x1: isOil && !isNPLot ? parseFloat(draft.x1) : undefined,
+        x2: isOil && !isNPLot ? parseFloat(draft.x2) : undefined,
+        x3: isOil && !isNPLot ? parseFloat(draft.x3) : undefined,
+        x4: isOil && !is3Points && !isNPLot ? parseFloat(draft.x4) : undefined,
+        x5: isOil && !is3Points && !isNPLot ? parseFloat(draft.x5) : undefined,
       });
       setDraft(EMPTY_DRAFT); setShowInsert(false); await handleApply();
     } catch (e) { setInsertError(e instanceof Error ? e.message : "Insert failed"); }

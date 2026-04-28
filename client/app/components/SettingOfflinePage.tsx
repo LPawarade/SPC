@@ -170,7 +170,7 @@ async function updateOfflineSpec(specId: number, form: EditForm, process: Offlin
 
 /** Process ที่มี UCL / CL / LCL (Frige, Adh, Oil) */
 function hasControlLimits(process: OfflineProcess): boolean {
-  return process === 'Frige'
+  return process === 'Frige' || process === 'Adh' || process === 'Oil'
 }
 function hasRChart(process: OfflineProcess): boolean {
   return process === 'Oil'
