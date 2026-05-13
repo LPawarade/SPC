@@ -131,10 +131,10 @@ export default function LoginPage() {
                 <input
                   id="username"
                   type="text"
-                  className={styles.input}
+                  className={`${styles.input} ${styles.upper}`}
                   placeholder="Enter username"
                   value={username}
-                  onChange={(e) => { setUsername(e.target.value); setError('') }}
+                  onChange={(e) => { setUsername(e.target.value.toUpperCase()); setError('') }}
                   autoComplete="username"
                   required
                 />

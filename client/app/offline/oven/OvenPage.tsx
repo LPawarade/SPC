@@ -105,17 +105,29 @@ export default function OvenPage() {
             temp: s.editDailyRecord.temp,
             judgement: s.editDailyRecord.judge,
             shift: s.editDailyRecord.shift,
+            lotMO: s.editDailyRecord.lotMO,
           }}
           spec={s.dailySpec}
           process="Oven"
+          processId={s.dailySpec.processId}
           onClose={() => s.setEditDailyRecord(null)}
-          onSaved={(updated: { id: number; temp: number; judgement: string }) => {
+          onSaved={(updated: any) => {
             s.setDRecords((prev) =>
-              prev.map((r) =>
-                r.id === updated.id
-                  ? { ...r, temp: updated.temp, judge: updated.judgement as "OK" | "NG" }
-                  : r,
-              ),
+              prev
+                .map((r) =>
+                  r.id === updated.id
+                    ? {
+                        ...r,
+                        date: updated.date,
+                        time: updated.time,
+                        temp: updated.temp,
+                        shift: updated.shift,
+                        lotMO: updated.lotMO,
+                        judge: updated.judgement,
+                      }
+                    : r,
+                )
+                .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)),
             );
             s.setEditDailyRecord(null);
           }}
@@ -137,6 +149,7 @@ export default function OvenPage() {
           record={s.editRecord}
           spec={s.trendSpec}
           process="Oven"
+          processId={s.trendSpec.processId}
           onClose={() => s.setEditRecord(null)}
           onSaved={s.handleSaved}
           onDelete={(id: number) => {

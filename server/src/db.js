@@ -51,6 +51,7 @@ const BASE_CONFIG = {
     encrypt: dbConfig.encrypt === true,
     trustServerCertificate: dbConfig.trustCert === true,
     enableArithAbort: true,
+    useUTC: false, // ⚠️ CRITICAL: ป้องกัน SQL Driver บวกลบเวลา 7 ชั่วโมงเอง (Thai Time <-> UTC)
   },
   pool: POOL_CONFIG,
   requestTimeout: REQUEST_TIMEOUT,

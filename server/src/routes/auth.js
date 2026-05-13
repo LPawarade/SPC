@@ -58,14 +58,15 @@ const loginSchema = z.object({
 })
 
 // ─── ROLE MAPPING ─────────────────────────────────────────────────────────────
-function mapRightsToRole(rights, section) {
+function mapRightsToRole(rights, section, subsection) {
   const r = (rights || '').toLowerCase()
   const s = (section || '').toLowerCase()
+  const sub = (subsection || '').toLowerCase()
 
   if (r === 'admin') {
     return 'admin'
   } else if (r === 'supervisor') {
-    if (s === 'qc') {
+    if (s === 'qc' && sub === 'c100' || sub === 'qc') {
       return 'supervisor'
     } else {
       return 'viewer'
@@ -93,7 +94,7 @@ async function validateCredentials(username, password) {
     fullname: row.Fullname,
     rights: row.Rights,
     section: row.Section,
-    role: mapRightsToRole(row.Rights,row.Section),
+    role: mapRightsToRole(row.Rights, row.Section, row.Subsection),
     subsection: row.Subsection,
   }
 }
@@ -101,7 +102,13 @@ async function validateCredentials(username, password) {
 // ─── TOKEN GENERATION ─────────────────────────────────────────────────────────
 function generateToken(user) {
   return jwt.sign(
-    { userId: user.id, username: user.username, role: user.role },
+    {
+      userId: user.id,
+      username: user.username,
+      role: user.role,
+      section: user.section,
+      subsection: user.subsection
+    },
     JWT_CONFIG.secret,
     { expiresIn: JWT_CONFIG.expiresIn, issuer: JWT_CONFIG.issuer, audience: JWT_CONFIG.audience }
   )
@@ -134,7 +141,7 @@ router.post('/login', async (req, res) => {
     res.cookie('spc_token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
+      sameSite: 'lax',
       maxAge: COOKIE_MAX_AGE_MS,
       path: '/',
     })
@@ -195,7 +202,13 @@ router.get('/me', async (req, res) => {
 
     return res.json({
       success: true,
-      user: { id: decoded.userId, username: decoded.username, role: decoded.role },
+      user: {
+        id: decoded.userId,
+        username: decoded.username,
+        role: decoded.role,
+        section: decoded.section,
+        subsection: decoded.subsection
+      },
     })
   } catch (err) {
     if (err.name === 'TokenExpiredError')

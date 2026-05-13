@@ -1,5 +1,5 @@
-// weight/tooltips.tsx — I-Chart & MR-Chart tooltips
 import type { WeightSpec } from "@/app/lib/offlineTypes";
+import { fmtDate } from "@/app/lib/offlineUtils";
 import { type IChartPoint, SHIFT_COLOR } from "./types";
 
 export function ITooltip({
@@ -38,34 +38,33 @@ export function ITooltip({
       background: "var(--surface-0)",
       border: `1px solid ${isOoc ? "#fca5a5" : "var(--border-default)"}`,
       borderRadius: 8,
-      padding: "10px 14px",
-      fontSize: 12,
+      padding: "12px 16px",
+      fontSize: 14,
       fontFamily: "var(--font-mono)",
       boxShadow: "0 8px 24px rgba(0,0,0,.14)",
-      minWidth: 180,
+      minWidth: 200,
     }}>
       {(isOoc || isWarn) && (
         <div style={{
           background: isOoc ? "#dc2626" : "#d97706",
           color: "#fff",
-          fontSize: 9,
+          fontSize: 11,
           fontWeight: 800,
           letterSpacing: ".12em",
-          padding: "2px 7px",
+          padding: "2px 8px",
           borderRadius: 4,
           display: "inline-block",
-          marginBottom: 7,
+          marginBottom: 8,
         }}>
           {isOoc ? "OUT OF CONTROL" : "WARNING"}
         </div>
       )}
 
-      <div style={{ fontWeight: 700, fontSize: 11, color: "var(--text-700)", marginBottom: 2 }}>
-        {d.rawDate} {d.rawTime}
+      <div style={{ fontWeight: 700, fontSize: 14, color: "var(--text-700)", marginBottom: 6 }}>
+        {fmtDate(d.rawDate)} {d.rawTime}
       </div>
-      <div style={{ fontSize: 10, color: "var(--text-400)", marginBottom: 8 }}>
-        Shift <span style={{ color: SHIFT_COLOR[d.shift], fontWeight: 700 }}>{d.shift}</span>
-        &nbsp;·&nbsp;{d.lot}
+      <div style={{ fontSize: 12, color: "var(--text-400)", marginBottom: 10 }}>
+        LOT: {d.lot}
         {isOil && d.head && <>&nbsp;·&nbsp;Head <span style={{ fontWeight: 700 }}>{d.head}</span></>}
       </div>
 
@@ -99,13 +98,13 @@ export function ITooltip({
         justifyContent: "space-between",
         alignItems: "baseline",
         borderTop: "1px solid var(--border-default)",
-        paddingTop: 6,
+        paddingTop: 8,
       }}>
-        <span style={{ fontSize: 11, color: "var(--text-500)", fontWeight: 600 }}>
+        <span style={{ fontSize: 13, color: "var(--text-500)", fontWeight: 600 }}>
           {hasXData ? "Avg" : "Value"}
         </span>
         <span style={{
-          fontSize: 22,
+          fontSize: 26,
           fontWeight: 800,
           fontVariantNumeric: "tabular-nums",
           color: isOoc ? "#dc2626" : isWarn ? "#d97706" : "#059669",
@@ -135,11 +134,11 @@ export function MRTooltip({
         background: "var(--surface-0)",
         border: `1px solid ${isOoc ? "#fca5a5" : "var(--border-default)"}`,
         borderRadius: 8,
-        padding: "10px 14px",
-        fontSize: 12,
+        padding: "12px 16px",
+        fontSize: 14,
         fontFamily: "var(--font-mono)",
         boxShadow: "0 8px 24px rgba(0,0,0,.12)",
-        minWidth: 160,
+        minWidth: 180,
       }}
     >
       {isOoc && (
@@ -147,13 +146,13 @@ export function MRTooltip({
           style={{
             background: "#dc2626",
             color: "#fff",
-            fontSize: 9,
+            fontSize: 11,
             fontWeight: 800,
             letterSpacing: ".12em",
-            padding: "2px 7px",
+            padding: "2px 8px",
             borderRadius: 4,
             display: "inline-block",
-            marginBottom: 7,
+            marginBottom: 8,
           }}
         >
           OOC
@@ -162,12 +161,12 @@ export function MRTooltip({
       <div
         style={{
           fontWeight: 700,
-          fontSize: 11,
+          fontSize: 14,
           color: "var(--text-700)",
-          marginBottom: 8,
+          marginBottom: 10,
         }}
       >
-        {d.rawDate} {d.rawTime}
+        {fmtDate(d.rawDate)} {d.rawTime}
       </div>
       <div
         style={{
@@ -175,16 +174,16 @@ export function MRTooltip({
           justifyContent: "space-between",
           alignItems: "center",
           borderTop: "1px solid var(--border-default)",
-          paddingTop: 6,
+          paddingTop: 8,
         }}
       >
-        <span style={{ fontSize: 11, color: "var(--text-400)" }}>MR</span>
+        <span style={{ fontSize: 13, color: "var(--text-400)" }}>MR</span>
         <span
           style={{
             color: isOoc ? "#dc2626" : "#059669",
             fontWeight: 800,
             fontVariantNumeric: "tabular-nums",
-            fontSize: 14,
+            fontSize: 18,
           }}
         >
          {d.mr != null ? Number(d.mr).toFixed(3) : '—'}

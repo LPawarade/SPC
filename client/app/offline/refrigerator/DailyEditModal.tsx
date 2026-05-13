@@ -9,10 +9,12 @@ import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from '@/app/components/styles/EditModal.module.css'
 import { deleteOfflineRow, updateOfflineRow } from '@/app/lib/api'
 import { preventPageUpDown, preventScrollChange } from '@/app/utils/inputHelpers'
+import { deriveShift } from '@/app/lib/inlineHelpers'
 
 export interface DailyEditModalProps {
   record: RefrigDailyRecord
   spec: RefrigDailySpec
+  processId?: number
   onClose: () => void
   onSaved: (updated: RefrigDailyRecord) => void
   onDelete: (id: number) => void
@@ -41,13 +43,15 @@ const SHIFT_COLOR: Record<string, string> = { A: '#2563eb',
 
 // ══════════════════════════════════════════════════════════════════════════
 export default function DailyEditModal({
-  record, spec, onClose, onSaved, onDelete,
+  record, spec, onClose, onSaved, onDelete, processId
 }: DailyEditModalProps) {
   const [tempVal, setTempVal] = useState(String(record.temp))
+  const [dt, setDt] = useState(`${record.date}T${record.time.substring(0, 5)}`)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
+  const shift = deriveShift(dt)
 
   const parsed = parseFloat(tempVal)
   const isValid = !isNaN(parsed)
@@ -74,8 +78,18 @@ export default function DailyEditModal({
       await updateOfflineRow(record.id, {
         process: 'Frige',
         avg: parsed,
+        dateTime: dt.replace('T', ' ') + ':00',
+        shift: shift,
+        processId: processId,
       })
-      onSaved({ ...record, temp: parsed, judge: getJudge(parsed, spec) })
+      onSaved({
+        ...record,
+        temp: parsed,
+        date: dt.split('T')[0],
+        time: dt.split('T')[1] + ':00',
+        shift: shift as any,
+        judge: getJudge(parsed, spec)
+      })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
     } finally { setSaving(false) }
@@ -109,15 +123,13 @@ export default function DailyEditModal({
               Edit Daily Record
             </h3>
             <div className={styles.modalMeta}>
-              <span>{fmtDate(record.date)}</span>
+              <span>{record.date ? fmtDate(record.date) : '—'}</span>
               <span className={styles.modalMetaDot} />
-              <span>{fmtTime(record.time)}</span>
+              <span>{record.time ? fmtTime(record.time) : '—'}</span>
               <span className={styles.modalMetaDot} />
-              <span style={{ color: SHIFT_COLOR[record.shift], fontWeight: 700 }}>
-                Shift {record.shift}
+              <span style={{ color: SHIFT_COLOR[shift], fontWeight: 700 }}>
+                Shift {shift}
               </span>
-              <span className={styles.modalMetaDot} />
-              <span>{record.mcNo}</span>
             </div>
           </div>
           <button className={styles.closeBtn} onClick={onClose} aria-label="Close">✕</button>
@@ -125,27 +137,46 @@ export default function DailyEditModal({
 
         {/* ── Body ─────────────────────────────────────────────────────── */}
         <div className={styles.modalBody}>
-
-          {/* Spec reference strip */}
-          <div className={styles.specStrip}>
+          {/* 1. Spec Header (High) */}
+          <div className={styles.specStrip} style={{ display: 'flex', width: '100%', marginBottom: 24 }}>
             {[
-              { label: 'USL', value: spec.specMax, cls: styles.specStripUsl },
+              { label: 'MAX', value: spec.specMax, cls: styles.specStripUsl },
               { label: 'UCL', value: spec.upperControl, cls: styles.specStripUcl },
               { label: 'CL', value: spec.control, cls: styles.specStripNom },
               { label: 'LCL', value: spec.lowerControl, cls: styles.specStripLcl },
-              { label: 'LSL', value: spec.specMin, cls: styles.specStripLsl },
+              { label: 'MIN', value: spec.specMin, cls: styles.specStripLsl },
             ].map(cell => (
-              <div key={cell.label} className={styles.specStripCell}>
+              <div key={cell.label} className={styles.specStripCell} style={{ flex: 1 }}>
                 <span className={styles.specStripLabel}>{cell.label}</span>
-                <span className={`${styles.specStripValue} ${cell.cls}`}>
-                  {Number(cell.value).toFixed(1)}
+                <span 
+                  className={`${styles.specStripValue} ${cell.cls}`}
+                  style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {Number(cell.value).toFixed(2)}
                 </span>
               </div>
             ))}
           </div>
 
-          {/* Section label */}
-          <div className={styles.sectionLabel}>Temperature ({spec.unit})</div>
+          {/* 2. Middle Section (Date & Time) */}
+          <div style={{ marginBottom: 20, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <label className={styles.valLabel} style={{ fontSize: 13, fontWeight: 700, color: '#64748b', textTransform: 'none', marginBottom: 8 }}>Date & Time</label>
+            <input
+              type="datetime-local"
+              className={styles.valInput}
+              style={{ width: '100%', maxWidth: 320, textAlign: 'center', height: 48, borderRadius: 12, border: '1px solid #e2e8f0' }}
+              value={dt}
+              onChange={e => { setDt(e.target.value); setError(null) }}
+              disabled={saving}
+            />
+          </div>
+
+          {/* 3. Lower Section (Temperature Input) */}
+          <div className={styles.sectionLabel} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, marginBottom: 20 }}>
+            <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+            <span style={{ fontSize: 12, fontWeight: 800, color: '#94a3b8', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>TEMPERATURE ({spec.unit})</span>
+            <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+          </div>
 
           {/* Single value input */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
@@ -184,7 +215,11 @@ export default function DailyEditModal({
           </div>
 
           {/* Live preview */}
-          <div className={styles.sectionLabel}>Live Preview</div>
+          <div className={styles.sectionLabel} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, marginBottom: 20, marginTop: 24 }}>
+            <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+            <span style={{ fontSize: 12, fontWeight: 800, color: '#94a3b8', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>LIVE PREVIEW</span>
+            <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+          </div>
           <div className={styles.previewStats} style={{ gridTemplateColumns: '1fr 1fr' }}>
 
             {/* Temperature status */}

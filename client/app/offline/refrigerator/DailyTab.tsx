@@ -19,6 +19,7 @@ import {
   SkeletonSpecSection,
   SkeletonChartSection,
 } from "@/app/components/SkeletonDashboard";
+import { LegendGroup } from "@/app/components/InlineChartPrimitives";
 import { OfflineDot } from "@/app/components/OfflineDot";
 import type { DailyShift, RefrigDailyRecord } from "@/app/lib/offlineTypes";
 import { getTempStatus } from "@/app/lib/offlineTypes";
@@ -314,52 +315,25 @@ export default function DailyTab({ s }: { s: S }) {
                           margin: "0 4px",
                         }}
                       /> */}
-                      {[
-                        {
-                          color: s.colors.error,
-                          label: `Max ${s.dailySpec.max} / Min ${s.dailySpec.min} ${s.dailySpec.unit}`,
-                          dash: true,
-                        },
-                        {
-                          color: s.colors.warning,
-                          label: `UCL ${s.dailySpec.ucl} / LCL ${s.dailySpec.lcl} ${s.dailySpec.unit}`,
-                          dash: true,
-                        },
-                        {
-                          color: "#16a34a",
-                          label: `CL ${s.dailySpec.cl} ${s.dailySpec.unit}`,
-                          dash: false,
-                        },
-                      ].map((item, i) => (
-                        <div
-                          key={i}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 5,
-                          }}
-                        >
-                          <span
-                            style={{
-                              display: "inline-block",
-                              width: 18,
-                              height: 0,
-                              borderTop: `2px ${item.dash ? "dashed" : "solid"} ${item.color}`,
-                              opacity: 0.9,
-                            }}
-                          />
-                          <span
-                            style={{
-                              fontSize: 10,
-                              color: "var(--text-400)",
-                              fontFamily: "var(--font-mono)",
-                              fontWeight: 600,
-                            }}
-                          >
-                            {item.label}
-                          </span>
-                        </div>
-                      ))}
+                      <LegendGroup
+                        items={[
+                          {
+                            color: s.colors.error,
+                            label: `Max ${s.dailySpec.max} / Min ${s.dailySpec.min} ${s.dailySpec.unit}`,
+                            dashed: true,
+                          },
+                          {
+                            color: s.colors.warning,
+                            label: `UCL ${s.dailySpec.ucl} / LCL ${s.dailySpec.lcl} ${s.dailySpec.unit}`,
+                            dashed: true,
+                          },
+                          {
+                            color: s.colors.cl,
+                            label: `CL ${s.dailySpec.cl} ${s.dailySpec.unit}`,
+                            solid: true,
+                          },
+                        ]}
+                      />
                       <button
                         className={chartStyles.tableToggleBtn}
                         onClick={() => s.setShowDailyTable((p) => !p)}
@@ -404,7 +378,7 @@ function _DailyChart({ s }: { s: S }) {
     <div className={chartStyles.chartWrap}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart
-          data={s.dChartData}
+          data={s.dChartData as any[]}
           margin={{ top: 16, right: 24, left: 0, bottom: 40 }}
         >
           <defs>
@@ -421,21 +395,35 @@ function _DailyChart({ s }: { s: S }) {
           <XAxis
             dataKey="label"
             stroke={s.colors.axis}
-            tick={{ fontSize: 9, dy: 8, fill: s.colors.axis }}
+            tick={{ fontSize: 14, dy: 8, fill: s.colors.accent, fontWeight: 700 }}
             tickLine={false}
             axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }}
             interval={s.dTickInterval}
-            height={40}
+            height={45}
           />
           <YAxis
             domain={s.dDomain}
             ticks={s.dTicks}
             interval={0}
-            tick={{ fontSize: 11, fill: s.colors.axis }}
+            tick={(props: any) => {
+              const { x, y, payload } = props;
+              const val = payload.value;
+              let fill = "#111827";
+              if (s.dailySpec) {
+                if (Math.abs(val - s.dailySpec.max) < 0.01 || Math.abs(val - s.dailySpec.min) < 0.01) fill = s.colors.error;
+                else if (s.dailySpec.ucl != null && Math.abs(val - s.dailySpec.ucl) < 0.01) fill = s.colors.warning;
+                else if (s.dailySpec.lcl != null && Math.abs(val - s.dailySpec.lcl) < 0.01) fill = s.colors.warning;
+                else if (s.dailySpec.cl != null && Math.abs(val - s.dailySpec.cl) < 0.01) fill = s.colors.cl;
+              }
+              return (
+                <text x={x - 8} y={y + 4} textAnchor="end" fill={fill} fontSize={16} fontWeight={700}>
+                  {val.toFixed(1)}
+                </text>
+              );
+            }}
             tickLine={false}
             axisLine={false}
-            tickFormatter={(v: number) => v.toFixed(1)}
-            width={56}
+            width={70}
           />
           <Tooltip
             content={<DailyTooltip />}
@@ -450,23 +438,26 @@ function _DailyChart({ s }: { s: S }) {
             y={s.dailySpec.max}
             stroke={s.colors.error}
             strokeDasharray="7 4"
-            strokeWidth={1.5}
+            strokeWidth={2}
             strokeOpacity={0.85}
+            
           />
           <ReferenceLine
             y={s.dailySpec.min}
             stroke={s.colors.error}
             strokeDasharray="7 4"
-            strokeWidth={1.5}
+            strokeWidth={2}
             strokeOpacity={0.85}
+            
           />
           {s.dailySpec.ucl != null && (
             <ReferenceLine
               y={s.dailySpec.ucl}
               stroke={s.colors.warning}
               strokeDasharray="5 3"
-              strokeWidth={1.2}
+              strokeWidth={1.5}
               strokeOpacity={0.85}
+              
             />
           )}
           {s.dailySpec.lcl != null && (
@@ -474,20 +465,22 @@ function _DailyChart({ s }: { s: S }) {
               y={s.dailySpec.lcl}
               stroke={s.colors.warning}
               strokeDasharray="5 3"
-              strokeWidth={1.2}
+              strokeWidth={1.5}
               strokeOpacity={0.85}
+              
             />
           )}
           {s.dailySpec.cl != null && (
             <ReferenceLine
               y={s.dailySpec.cl}
-              stroke="#16a34a"
-              strokeWidth={1.5}
+              stroke={s.colors.cl}
+              strokeWidth={2}
               strokeOpacity={0.6}
+              
             />
           )}
           <Area
-            type="monotone"
+            type="linear"
             dataKey="temp"
             stroke="none"
             fill="url(#dGradRefrig)"
@@ -497,7 +490,7 @@ function _DailyChart({ s }: { s: S }) {
             isAnimationActive={false}
           />
           <Line
-            type="monotone"
+            type="linear"
             dataKey="temp"
             stroke={s.colors.accent}
             strokeWidth={1.5}
@@ -520,7 +513,23 @@ function _DailyChart({ s }: { s: S }) {
                 />
               );
             }}
-            activeDot={false}
+            activeDot={(p: any) => {
+              if (!p.payload?.id) return <g />;
+              const status = getTempStatus(p.payload.temp, s.dailySpec);
+              return (
+                <OfflineDot
+                  cx={p.cx}
+                  cy={p.cy}
+                  status={status}
+                  active
+                  isAdmin={s.isAdmin && !s.isReal}
+                  onClick={() => {
+                    const rec = s.dRecords.find((r) => r.id === p.payload?.id);
+                    if (rec) s.setEditDailyRecord(rec);
+                  }}
+                />
+              );
+            }}
             isAnimationActive={false}
           />
         </LineChart>
@@ -709,20 +718,20 @@ function _DailyTable({ s }: { s: S }) {
               <label className={tableStyles.insertLabel}>&nbsp;</label>
               <div style={{ display: "flex", gap: 6 }}>
                 <button
-                  className={tableStyles.clearInsertBtn}
-                  onClick={() => { s.setDailyDraft({ date: "", time: "", temp: "" }); s.setDailyInsertError(null); }}
-                  disabled={s.dailyInserting}
-                  type="button"
-                >
-                  Clear
-                </button>
-                <button
                   className={tableStyles.saveInsertBtn}
                   onClick={s.handleDailyInsert}
                   disabled={s.dailyInserting || !s.dailyDraftValid}
                   type="button"
                 >
                   {s.dailyInserting ? "Saving..." : "Save"}
+                </button>
+                <button
+                  className={tableStyles.clearInsertBtn}
+                  onClick={() => { s.setDailyDraft({ date: "", time: "", temp: "" }); s.setDailyInsertError(null); }}
+                  disabled={s.dailyInserting}
+                  type="button"
+                >
+                  Clear
                 </button>
               </div>
             </div>

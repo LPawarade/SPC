@@ -35,6 +35,7 @@ export type DailyDotPayload = {
   judge: string;
   shift: string;
   time: string;
+  date: string;
   temp: number;
   label: string;
   id: number;

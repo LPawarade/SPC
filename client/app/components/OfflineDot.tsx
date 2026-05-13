@@ -31,6 +31,7 @@ export interface OfflineDotProps {
   status: DotStatus
   isAdmin?: boolean
   onClick?: () => void
+  active?: boolean // ← เพิ่ม
 }
 
 // ── Style config ──────────────────────────────────────────────────────────
@@ -55,11 +56,13 @@ const DOT_STYLE: Record<DotStatus, { fill: string; r: number; pulse: boolean }> 
  * WHY แยกเป็น named export ไม่ใช่ default:
  * ทำให้ import ชัดเจนและ tree-shaking ทำงานได้ดีกว่า
  */
-export function OfflineDot({ cx, cy, status, isAdmin, onClick }: OfflineDotProps) {
+export function OfflineDot({ cx, cy, status, isAdmin, onClick, active }: OfflineDotProps) {
   if (cx == null || cy == null) return null
 
-
-  const cfg = DOT_STYLE[status]
+  const cfg = { ...DOT_STYLE[status] }
+  if (active) {
+    cfg.r += 2 // Increase radius when active
+  }
 
   return (
     <g
@@ -123,16 +126,18 @@ export interface DailyDotProps {
   shift: string
   isAdmin?: boolean
   onClick?: () => void
+  active?: boolean // ← เพิ่ม
 }
 
-export function DailyDot({ cx, cy, judge, shift, isAdmin, onClick }: DailyDotProps) {
+export function DailyDot({ cx, cy, judge, shift, isAdmin, onClick, active }: DailyDotProps) {
   if (cx == null || cy == null) return null
 
   const isNG = judge === 'NG'
   // WHY: NG override shift color เป็น red เพื่อให้เห็นปัญหาชัดเจน
   // ถ้าใช้ shift color ตลอด NG dot จะถูก shift color บัง ดูยาก
   const fill = isNG ? '#dc2626' : (SHIFT_FILL[shift] ?? '#059669')
-  const r = isNG ? 6.5 : 5
+  let r = isNG ? 6.5 : 5
+  if (active) r += 2 // Increase radius when active
 
   return (
     <g

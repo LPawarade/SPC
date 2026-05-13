@@ -23,9 +23,7 @@ const MAX_PAGE_SIZE = 500
 // ข้อแตกต่างเดียวคือ prefix log ([inline] vs [offline]) → รับเป็น parameter แทน
 function handleServerError(res, err, context) {
   console.error(`[server] ${context}:`, err?.message || err, err?.stack || '')
-  const message = process.env.NODE_ENV === 'production'
-    ? 'An internal server error occurred. Please contact support.'
-    : err?.message || String(err)
+  const message = err?.message || String(err)
   return res.status(500).json({ success: false, message })
 }
 
@@ -52,13 +50,15 @@ function serializeRow(row) {
   const out = {}
   for (const [key, val] of Object.entries(row)) {
     if (val instanceof Date) {
-      const YYYY = val.getUTCFullYear()
-      const MM = String(val.getUTCMonth() + 1).padStart(2, '0')
-      const DD = String(val.getUTCDate()).padStart(2, '0')
-      const hh = String(val.getUTCHours()).padStart(2, '0')
-      const mm = String(val.getUTCMinutes()).padStart(2, '0')
-      const ss = String(val.getUTCSeconds()).padStart(2, '0')
-      out[key] = `${YYYY}-${MM}-${DD}T${hh}:${mm}:${ss}${TZ_OFFSET}`
+      // WHY: ใช้ local time ของ server (ซึ่งเซ็ตเป็น Asia/Bangkok ไว้ที่บรรทัด 11)
+      // แทนการใช้ getUTC* เพื่อป้องกันเวลาเพี้ยน 7 ชั่วโมงเมื่อส่งไป client
+      const YYYY = val.getFullYear()
+      const MM = String(val.getMonth() + 1).padStart(2, '0')
+      const DD = String(val.getDate()).padStart(2, '0')
+      const hh = String(val.getHours()).padStart(2, '0')
+      const mm = String(val.getMinutes()).padStart(2, '0')
+      const ss = String(val.getSeconds()).padStart(2, '0')
+      out[key] = `${YYYY}-${MM}-${DD}T${hh}:${mm}:${ss}` // ส่งแบบ Naive ISO (ไม่มี timezone suffix)
     } else {
       out[key] = val
     }
@@ -106,6 +106,7 @@ function deduplicateByKey(rows, keyField, outputMapper) {
 // WHY: inline.js และ offline.js ต่างมี specCache object เหมือนกันทุกอย่าง
 // ยกเว้น log prefix — ใช้ factory function สร้างแทนเพื่อไม่ duplicate logic
 // แต่ยังคง cache แยกกันระหว่าง inline และ offline (ข้อมูลคนละชุด)
+
 function createCache(label = 'cache') {
   return {
     _store: new Map(),

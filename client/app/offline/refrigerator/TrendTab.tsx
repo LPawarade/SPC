@@ -19,6 +19,7 @@ import {
   SkeletonSpecSection,
   SkeletonChartSection,
 } from "@/app/components/SkeletonDashboard";
+import { LegendGroup } from "@/app/components/InlineChartPrimitives";
 import { OfflineDot } from "@/app/components/OfflineDot";
 import { getTempStatus } from "@/app/lib/offlineTypes";
 import { formatMonthDisplay, fmtDate, fmtTime } from "@/app/lib/offlineUtils";
@@ -45,39 +46,53 @@ export default function TrendTab({ s }: { s: S }) {
     <>
       <section className={filterStyles.filterSection}>
         <div
-          className={`${filterStyles.filterGrid} ${filterStyles.filterGrid3col}`}
+          className={filterStyles.filterGrid}
+          style={{ gridTemplateColumns: "repeat(3, minmax(0,1fr))" }}
         >
-          {/* Type filter — temporarily hidden */}
-          {/* <div className={filterStyles.filterField}>
-    <label className={filterStyles.filterLabel}>Type</label>
-    <FilterSelect
-      value={s.selectedTypeId ? String(s.selectedTypeId) : "— Select —"}
-      options={[...s.typeOptions]}
-      onChange={(v) => {
-        s.setSelectedTypeId(v ? Number(v) : null);
-        s.setSelectedModel("— Select —");
-        s.setTMachineNo("");
-        s.setTApplied(false);
-        s.setTRecords([]);
-      }}
-    />
-  </div> */}
+          <div className={filterStyles.filterField}>
+            <label className={filterStyles.filterLabel}>Type</label>
+            <FilterSelect
+              value={s.selectedTypeId ? String(s.selectedTypeId) : "— Select —"}
+              options={[...s.typeOptions]}
+              onChange={(v) => {
+                s.setSelectedTypeId(v ? Number(v) : null);
+                s.setSelectedModel("— Select —");
+                s.setTMachineNo("");
+                s.setTApplied(false);
+                s.setTRecords([]);
+              }}
+            />
+          </div>
 
-          {/* Model filter — temporarily hidden */}
-          {/* <div className={filterStyles.filterField}>
-    <label className={filterStyles.filterLabel}>Model</label>
-    <FilterSelect
-      value={s.selectedModel}
-      options={s.modelOptions}
-      disabled={!s.selectedTypeId}
-      onChange={(v) => {
-        s.setSelectedModel(v);
-        s.setTMachineNo("");
-        s.setTApplied(false);
-        s.setTRecords([]);
-      }}
-    />
-  </div> */}
+          <div className={filterStyles.filterField}>
+            <label className={filterStyles.filterLabel}>Model</label>
+            <FilterSelect
+              value={s.selectedModel}
+              options={s.modelOptions}
+              disabled={!s.selectedTypeId}
+              onChange={(v) => {
+                s.setSelectedModel(v);
+                s.setTMachineNo("");
+                s.setTApplied(false);
+                s.setTRecords([]);
+              }}
+            />
+          </div>
+
+          {/* Machine No. — ต้องเลือก Year ก่อน */}
+          <div className={filterStyles.filterField}>
+            <label className={filterStyles.filterLabel}>Machine No.</label>
+            <FilterSelect
+              value={s.tMachineNo}
+              options={s.trendMachineOptions}
+              disabled={!s.selectedModel || s.selectedModel === "— Select —"}
+              onChange={(v) => {
+                s.setTMachineNo(v);
+                s.setTApplied(false);
+                s.setTRecords([]);
+              }}
+            />
+          </div>
 
           {/* Year — เลือกได้เลย ไม่ต้อง disabled */}
           <div className={filterStyles.filterField}>
@@ -106,21 +121,6 @@ export default function TrendTab({ s }: { s: S }) {
               disabled={!s.tYear}
               onChange={(v) => {
                 s.setTMonth(v);
-                s.setTApplied(false);
-                s.setTRecords([]);
-              }}
-            />
-          </div>
-
-          {/* Machine No. — ต้องเลือก Year ก่อน */}
-          <div className={filterStyles.filterField}>
-            <label className={filterStyles.filterLabel}>Machine No.</label>
-            <FilterSelect
-              value={s.tMachineNo}
-              options={s.trendMachineOptions}
-              disabled={!s.tYear}
-              onChange={(v) => {
-                s.setTMachineNo(v);
                 s.setTApplied(false);
                 s.setTRecords([]);
               }}
@@ -396,33 +396,33 @@ export default function TrendTab({ s }: { s: S }) {
                       Temperature Monitoring
                     </h3>
                     <div className={chartStyles.chartLegend}>
-                      {[
-                        { color: s.colors.error, label: `Max ${s.trendSpec.max} / Min ${s.trendSpec.min} ${s.trendSpec.unit}`, dash: true },
-                        ...(s.trendSpec.ucl != null ? [{ color: s.colors.warning, label: `UCL ${s.trendSpec.ucl} / LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`, dash: true }] : []),
-                        ...(s.trendSpec.cl != null ? [{ color: s.colors.cl, label: `CL ${s.trendSpec.cl} ${s.trendSpec.unit}`, dash: false }] : []),
-                      ].map((item, i) => (
-                        <div key={i} style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                          <span
-                            style={{
-                              display: "inline-block",
-                              width: 18,
-                              height: 0,
-                              borderTop: `2px ${item.dash ? "dashed" : "solid"} ${item.color}`,
-                              opacity: 0.9,
-                            }}
-                          />
-                          <span
-                            style={{
-                              fontSize: 10,
-                              color: "var(--text-400)",
-                              fontFamily: "var(--font-mono)",
-                              fontWeight: 600,
-                            }}
-                          >
-                            {item.label}
-                          </span>
-                        </div>
-                      ))}
+                      <LegendGroup
+                        items={[
+                          {
+                            color: s.colors.error,
+                            label: `Max ${s.trendSpec.max} / Min ${s.trendSpec.min} ${s.trendSpec.unit}`,
+                            dashed: true,
+                          },
+                          ...(s.trendSpec.ucl != null
+                            ? [
+                                {
+                                  color: s.colors.warning,
+                                  label: `UCL ${s.trendSpec.ucl} / LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`,
+                                  dashed: true,
+                                },
+                              ]
+                            : []),
+                          ...(s.trendSpec.cl != null
+                            ? [
+                                {
+                                  color: s.colors.cl,
+                                  label: `CL ${s.trendSpec.cl} ${s.trendSpec.unit}`,
+                                  solid: true,
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
                       <button
                         className={chartStyles.tableToggleBtn}
                         onClick={() => s.setShowTTable((p) => !p)}
@@ -464,7 +464,7 @@ function _TrendChart({ s }: { s: S }) {
     <div className={chartStyles.chartWrap}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart
-          data={s.tChartData}
+          data={s.tChartData as any[]}
           margin={{ top: 16, right: 24, left: 0, bottom: 40 }}
         >
           <defs>
@@ -478,78 +478,85 @@ function _TrendChart({ s }: { s: S }) {
             </linearGradient>
           </defs>
           <CartesianGrid stroke={s.colors.grid} vertical={false} />
-          <XAxis
-            dataKey="label"
-            stroke={s.colors.axis}
-            tick={{ fontSize: 9, dy: 8, fill: s.colors.axis }}
-            tickLine={false}
-            axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }}
-            angle={40}
-            textAnchor="start"
-            interval={s.tTickInterval}
-            height={80}
-          />
-          <YAxis
-            domain={s.tDomain}
-            ticks={s.tTicks}
-            interval={0}
-            tick={{ fontSize: 11, fill: s.colors.axis }}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(v: number) => v.toFixed(1)}
-            width={52}
-          />
-          <Tooltip
-            content={<TrendTooltip spec={s.trendSpec} />}
-            cursor={{
-              stroke: s.colors.axis,
-              strokeWidth: 1,
-              strokeDasharray: "4 2",
-              opacity: 0.5,
-            }}
-          />
-          <ReferenceLine
-            y={s.trendSpec.max}
-            stroke={s.colors.error}
-            strokeDasharray="7 4"
-            strokeWidth={1.5}
-            strokeOpacity={0.85}
-          />
-          <ReferenceLine
-            y={s.trendSpec.min}
-            stroke={s.colors.error}
-            strokeDasharray="7 4"
-            strokeWidth={1.5}
-            strokeOpacity={0.85}
-          />
-          {s.trendSpec.ucl != null && (
-            <ReferenceLine
-              y={s.trendSpec.ucl}
-              stroke={s.colors.warning}
-              strokeDasharray="5 3"
-              strokeWidth={1.2}
-              strokeOpacity={0.85}
-            />
-          )}
-          {s.trendSpec.lcl != null && (
-            <ReferenceLine
-              y={s.trendSpec.lcl}
-              stroke={s.colors.warning}
-              strokeDasharray="5 3"
-              strokeWidth={1.2}
-              strokeOpacity={0.85}
-            />
-          )}
+           <XAxis
+             dataKey="label"
+             stroke={s.colors.axis}
+             tick={{ fontSize: 14, dy: 8, fill: "#4b5563", fontWeight: 700 }}
+             tickLine={false}
+             axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }}
+             angle={40}
+             textAnchor="start"
+             interval={s.tTickInterval}
+             height={85}
+           />
+           <YAxis
+             domain={s.tDomain}
+             ticks={s.tTicks}
+             interval={0}
+             tick={(props: any) => {
+               const { x, y, payload } = props;
+               const val = payload.value;
+               let fill = "#111827";
+               if (s.trendSpec) {
+                 if (Math.abs(val - s.trendSpec.max) < 0.01 || Math.abs(val - s.trendSpec.min) < 0.01) fill = s.colors.error;
+                 else if (s.trendSpec.ucl != null && Math.abs(val - s.trendSpec.ucl) < 0.01) fill = s.colors.warning;
+                 else if (s.trendSpec.lcl != null && Math.abs(val - s.trendSpec.lcl) < 0.01) fill = s.colors.warning;
+                 else if (s.trendSpec.cl != null && Math.abs(val - s.trendSpec.cl) < 0.01) fill = s.colors.cl;
+               }
+               return (
+                 <text x={x - 8} y={y + 4} textAnchor="end" fill={fill} fontSize={16} fontWeight={700}>
+                   {val.toFixed(1)}
+                 </text>
+               );
+             }}
+             tickLine={false}
+             axisLine={false}
+             width={70}
+           />
+           <Tooltip content={<TrendTooltip spec={s.trendSpec} />} cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }} />
+           <ReferenceLine
+             y={s.trendSpec.max}
+             stroke={s.colors.error}
+             strokeDasharray="7 4"
+             strokeWidth={2}
+             strokeOpacity={0.85}
+           />
+           <ReferenceLine
+             y={s.trendSpec.min}
+             stroke={s.colors.error}
+             strokeDasharray="7 4"
+             strokeWidth={2}
+             strokeOpacity={0.85}
+           />
+           {s.trendSpec.ucl != null && (
+             <ReferenceLine
+               y={s.trendSpec.ucl}
+               stroke={s.colors.warning}
+               strokeDasharray="5 3"
+               strokeWidth={1.5}
+               strokeOpacity={0.85}
+             />
+           )}
+           {s.trendSpec.lcl != null && (
+             <ReferenceLine
+               y={s.trendSpec.lcl}
+               stroke={s.colors.warning}
+               strokeDasharray="5 3"
+               strokeWidth={1.5}
+               strokeOpacity={0.85}
+             />
+           )}
           {s.trendSpec.cl != null && (
             <ReferenceLine
               y={s.trendSpec.cl}
               stroke={s.colors.cl}
-              strokeWidth={1.5}
+              strokeWidth={2}
               strokeOpacity={0.6}
+              
             />
           )}
           <Area
-            type="monotone"
+            type="linear"
             dataKey="temp"
             stroke="none"
             fill="url(#tGradRefrig)"
@@ -559,7 +566,7 @@ function _TrendChart({ s }: { s: S }) {
             isAnimationActive={s.tChartData.length < 200}
           />
           <Line
-            type="monotone"
+            type="linear"
             dataKey="temp"
             stroke={s.colors.accent}
             strokeWidth={2.5}
@@ -578,7 +585,19 @@ function _TrendChart({ s }: { s: S }) {
                 />
               );
             }}
-            activeDot={false}
+            activeDot={(p: any) => {
+              if (!p.payload?.id) return <g />;
+              return (
+                <OfflineDot
+                  cx={p.cx}
+                  cy={p.cy}
+                  status={p.payload?.status ?? "ok"}
+                  active
+                  isAdmin={s.isAdmin && !s.isReal}
+                  onClick={() => p.payload && s.handleDotClick(p.payload.id)}
+                />
+              );
+            }}
             isAnimationActive={s.tChartData.length < 200}
           />
         </LineChart>
@@ -789,20 +808,20 @@ function _TrendTable({ s }: { s: S }) {
               <label className={tableStyles.insertLabel}>&nbsp;</label>
               <div style={{ display: "flex", gap: 6 }}>
                 <button
-                  className={tableStyles.clearInsertBtn}
-                  onClick={() => { s.setDraft(EMPTY_DRAFT); s.setInsertError(null); }}
-                  disabled={s.inserting}
-                  type="button"
-                >
-                  Clear
-                </button>
-                <button
                   className={tableStyles.saveInsertBtn}
                   onClick={s.handleInsert}
                   disabled={s.inserting || !s.draftValid}
                   type="button"
                 >
                   {s.inserting ? "Saving…" : "Save"}
+                </button>
+                <button
+                  className={tableStyles.clearInsertBtn}
+                  onClick={() => { s.setDraft(EMPTY_DRAFT); s.setInsertError(null); }}
+                  disabled={s.inserting}
+                  type="button"
+                >
+                  Clear
                 </button>
               </div>
             </div>
@@ -817,3 +836,4 @@ function _TrendTable({ s }: { s: S }) {
     </div>
   );
 }
+

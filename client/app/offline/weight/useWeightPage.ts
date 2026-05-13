@@ -64,7 +64,7 @@ export function useWeightPage() {
   const [head, setHead] = useState<"ALL" | "A" | "B">(() => readParam("head", "ALL") as "ALL" | "A" | "B");
 
   const isOil = parameter === "oil";
-  const isAdmin = role === "admin";
+  const isAdmin = role === "admin" || role === "supervisor";
   const specProcess = isOil ? "Oil" : "Adh";
 
   const {
@@ -92,6 +92,7 @@ export function useWeightPage() {
       product: found?.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
       parameter: found?.ProcessName ?? "",
       model: found?.ModelCoreName ?? "",
+      processId: found?.ProcessID ?? 0,
       mcNo: machineNo ?? "",
       drawingMax: found?.MaxVal ?? 0,
       drawingAvg: computedCl ?? 0,
@@ -202,6 +203,7 @@ export function useWeightPage() {
         product: found.ProcessName ?? (isOil ? "Oil Amount" : "Adhesive Amount"),
         parameter: found.ProcessName ?? "",
         model: found.ModelCoreName ?? "",
+        processId: found.ProcessID ?? 0,
         mcNo: machineNo ?? "",
         drawingMax: found.MaxVal ?? 0,
         drawingAvg: computedCl ?? 0,
@@ -220,9 +222,10 @@ export function useWeightPage() {
         process: isOil ? "Oil" : "Adh",
         specId: found.SpecOfflineID,
         month: Number(m), year: Number(y),
-        head: (isX2867 && head !== "ALL") ? head : undefined,
+        head: head !== "ALL" ? head : undefined,
         model: selectedModel !== "ALL" ? selectedModel : found.ModelCoreName,
         useReal: isRealRef.current,
+        fullModelId: found.FullModelID ?? fullModelId ?? undefined,
       }, ctrl.signal);
 
       const mapped: WeightRecord[] = rows
@@ -285,7 +288,13 @@ export function useWeightPage() {
   }, [router]);
 
   const handleSaved = useCallback((updated: WeightRecord) => {
-    setRecords((prev) => recalcMR(prev.map((r) => (r.id === updated.id ? updated : r))));
+    setRecords((prev) =>
+      recalcMR(
+        prev
+          .map((r) => (r.id === updated.id ? updated : r))
+          .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+      )
+    );
     setEditRecord(null);
   }, []);
 
@@ -314,6 +323,7 @@ export function useWeightPage() {
       await insertOfflineRow({
         process: isOil ? "Oil" : "Adh",
         specId: found.SpecOfflineID,
+        processId: found.ProcessID,
         dateTime: `${draft.date}T${draft.time}:00`,
         shift: derivedShift || "A",
         lotMO: draft.lot.trim().toUpperCase(),

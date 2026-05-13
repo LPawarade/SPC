@@ -78,7 +78,8 @@ async function apiFetch<T>(
 
   const data = await res.json()
   if (!res.ok || !data.success) {
-    throw new Error(data.message ?? `Request failed: ${res.status}`)
+    const errMsg = data.sqlError || data.details || data.message || `Request failed: ${res.status}`
+    throw new Error(errMsg)
   }
   return data
 }
@@ -209,9 +210,16 @@ export interface UpsertPayload {
   x1: number | null; x2: number | null; x3: number | null
   x4: number | null; x5: number | null
   lotMO?: string
+  dateTime?: string // ← เพิ่ม
 }
 
-export async function updateInlineRow(id: number, values: UpsertPayload): Promise<RawDataPoint> {
+export interface UpdatePayload extends UpsertPayload {
+  processId: number
+  dateTime: string
+  shift: string // ← เพิ่ม
+}
+
+export async function updateInlineRow(id: number, values: UpdatePayload): Promise<RawDataPoint> {
   const res = await apiFetch<{ data: RawDataPoint }>(ENDPOINTS.inline.dataById(id), {
     method: 'PUT',
     body: JSON.stringify(values),
@@ -225,6 +233,7 @@ export async function deleteInlineRow(id: number): Promise<void> {
 
 export interface InsertPayload extends UpsertPayload {
   specId: number
+  processId: number  // ← เพิ่ม
   fullModelId: number  // ← เพิ่ม
   dateTime: string
   lotMO: string
@@ -300,6 +309,7 @@ export interface OfflineSpecsResult {
   types: OfflineTypeOption[]
   models: OfflineModelOption[]
   specs: any[]
+  machines: any[]
 }
 
 // WHY: fetchOfflineSpecs ดึง 3 datasets พร้อมกัน (Promise.all)
@@ -310,7 +320,7 @@ export async function fetchOfflineSpecs(
   process: string,
   signal?: AbortSignal,
 ): Promise<OfflineSpecsResult> {
-  const [specsRes, types, models] = await Promise.all([
+  const [specsRes, types, models, machinesRes] = await Promise.all([
     apiFetch<{ data: any[] }>(
       ENDPOINTS.offline.specs(process),
       { credentials: 'include' },
@@ -318,12 +328,18 @@ export async function fetchOfflineSpecs(
     ),
     fetchOfflineTypes(process, signal),
     fetchOfflineModels(process, signal),
+    apiFetch<{ data: any[] }>(
+      '/api/offline/filters/machines?process=' + encodeURIComponent(process),
+      { credentials: 'include' },
+      signal
+    )
   ])
 
   return {
     types,
     models,
     specs: specsRes.data,
+    machines: machinesRes.data,
   }
 }
 
@@ -343,6 +359,7 @@ export interface FetchOfflineDataParams {
   head?: string
   useReal?: boolean
   model?: string
+  fullModelId?: number
 }
 
 export async function fetchOfflineData(
@@ -362,6 +379,7 @@ export async function fetchOfflineData(
   if (params.head) queryParams.head = params.head
   if (params.useReal !== undefined) queryParams.useReal = String(params.useReal)
   if (params.model) queryParams.model = params.model
+  if (params.fullModelId != null) queryParams.fullModelId = String(params.fullModelId)
 
   const res = await apiFetch<{ data: OfflineDataRow[] }>(
     ENDPOINTS.offline.data(queryParams),
@@ -381,6 +399,10 @@ export interface OfflineUpsertPayload {
   x1?: number; x2?: number; x3?: number; x4?: number; x5?: number
   avg?: number
   value?: number
+  lotMO?: string | null
+  dateTime?: string
+  shift?: string
+  processId?: number
 }
 
 export async function updateOfflineRow(id: number, values: OfflineUpsertPayload): Promise<OfflineDataRow> {
@@ -402,7 +424,8 @@ export interface OfflineInsertPayload extends OfflineUpsertPayload {
   dateTime: string
   shift?: string
   lotMO?: string
-  fullModelId?: number   // ← เพิ่ม
+  fullModelId?: number
+  processId?: number
 }
 
 export async function insertOfflineRow(payload: OfflineInsertPayload): Promise<OfflineDataRow> {

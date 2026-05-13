@@ -26,22 +26,29 @@ function decodeToken(req) {
     const headerToken = (req.headers?.authorization ?? '').replace('Bearer ', '')
     const token = cookieToken || headerToken
 
-    if (!token) return null
+    if (!token) {
+      console.log('[AUTH DEBUG] No token found in cookies or headers')
+      return null
+    }
+
     if (!JWT_SECRET) {
       console.error('[AUTH ERROR] JWT_SECRET is not configured!')
       return null
     }
 
-    // ← ส่วนนี้หายไปทั้งหมด เพิ่มกลับเข้ามา
+    console.log('[AUTH DEBUG] Verifying token...')
     const decoded = jwt.verify(token, JWT_SECRET, {
       issuer: 'spc-system',
       audience: 'spc-client',
     })
+
+    console.log('[AUTH DEBUG] Token verified successfully. Role:', decoded.role)
     return {
-      role: decoded.role ?? null,
+      role: (decoded.role ?? null),
       userId: decoded.userId ?? null,
     }
-  } catch {
+  } catch (err) {
+    console.error('[AUTH DEBUG] JWT verification failed:', err.message)
     return null
   }
 }
@@ -65,10 +72,14 @@ function attachAuth(req, _res, next) {
 // เพราะถ้าไม่มี req.auth จะ decode ซ้ำ — แต่ยังถูกต้องอยู่ ไม่ break
 function requireAdmin(req, res, next) {
   const auth = req.auth !== undefined ? req.auth : decodeToken(req)
-  const role = auth?.role ?? null
+  const role = (auth?.role ?? '').toLowerCase()
 
-  if (role !== 'admin' && role !== 'supervisor')
+  console.log(`[AUTH DEBUG] requireAdmin | role: ${role} | userId: ${auth?.userId}`)
+
+  if (role !== 'admin' && role !== 'supervisor') {
+    console.warn(`[AUTH WARN] Permission denied for role: ${role}`)
     return res.status(403).json({ success: false, message: 'Permission denied.' })
+  }
 
   if (req.auth === undefined) req.auth = auth
   next()

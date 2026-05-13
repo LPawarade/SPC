@@ -173,14 +173,14 @@ function hasControlLimits(process: OfflineProcess): boolean {
   return process === 'Frige' || process === 'Oil'
 }
 function hasRChart(process: OfflineProcess): boolean {
-  return process === 'Oil'
+  return process === 'Oil' || process === 'Frige' || process === 'Oven'
 }
-/** Process ที่มี I-Max / I-CL / I-Min (Oven, Frige, Adh) */
+/** Process ที่มี I-Max / I-CL / I-Min (Adh) */
 function hasIChart(process: OfflineProcess): boolean {
-  return process === 'Oven' || process === 'Frige' || process === 'Adh'
+  return process === 'Adh'
 }
 function hasMRChart(process: OfflineProcess): boolean {
-  return process === 'Adh' || process === 'Oven' || process === 'Frige'
+  return process === 'Adh'
 }
 // ============================================================
 
@@ -475,20 +475,20 @@ function SpecEditModal({ row, process, onClose, onSaved }: SpecEditModalProps) {
   const showCL = hasControlLimits(process)
 
   const [form, setForm] = useState<EditForm>({
-    MaxVal: String(row.MaxVal ?? ''),
-    MinVal: String(row.MinVal ?? ''),
-    UCL: row.UCL !== null ? String(row.UCL) : '',
-    CL: row.CL !== null ? String(row.CL) : '',
-    LCL: row.LCL !== null ? String(row.LCL) : '',
-    I_Max: String(row.I_Max ?? ''),
-    I_CL: row.I_CL != null ? String(row.I_CL) : '',   // ← เพิ่ม
-    I_Min: String(row.I_Min ?? ''),
-    MR_Max: String(row.MR_Max ?? ''),
-    MR_CL: row.MR_CL != null ? String(row.MR_CL) : '', // ← เพิ่ม
-    MR_Min: String(row.MR_Min ?? ''),
-    R_UCL: row.R_UCL != null ? String(row.R_UCL) : '',
-    R_CL: row.R_CL != null ? String(row.R_CL) : '',
-    R_LCL: row.R_LCL != null ? String(row.R_LCL) : '',
+    MaxVal: row.MaxVal != null ? String(row.MaxVal) : '-',
+    MinVal: row.MinVal != null ? String(row.MinVal) : '-',
+    UCL: row.UCL != null ? String(row.UCL) : '-',
+    CL: row.CL != null ? String(row.CL) : '-',
+    LCL: row.LCL != null ? String(row.LCL) : '-',
+    I_Max: row.I_Max != null ? String(row.I_Max) : '-',
+    I_CL: row.I_CL != null ? String(row.I_CL) : '-',
+    I_Min: row.I_Min != null ? String(row.I_Min) : '-',
+    MR_Max: row.MR_Max != null ? String(row.MR_Max) : '-',
+    MR_CL: row.MR_CL != null ? String(row.MR_CL) : '-',
+    MR_Min: row.MR_Min != null ? String(row.MR_Min) : '-',
+    R_UCL: row.R_UCL != null ? String(row.R_UCL) : '-',
+    R_CL: row.R_CL != null ? String(row.R_CL) : '-',
+    R_LCL: row.R_LCL != null ? String(row.R_LCL) : '-',
     Unit: row.Unit ?? '',
     Frequency: row.Frequency ?? '',
     Reason: '',

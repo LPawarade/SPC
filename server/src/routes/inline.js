@@ -66,7 +66,8 @@ const measurementFields = {
 
 const postDataSchema = z.object({
   specId: z.number({ invalid_type_error: 'specId must be a number' }).int().positive(),
-  fullModelId: z.number({ invalid_type_error: 'fullModelId must be a number' }).int().positive(),  // ← เพิ่ม
+  processId: z.number({ invalid_type_error: 'processId must be a number' }).int().positive().nullable().optional(), // ← เปลี่ยนเป็น optional
+  fullModelId: z.number({ invalid_type_error: 'fullModelId must be a number' }).int().positive().nullable().optional(),
   dateTime: z.string().min(1, 'dateTime is required'),
   lotMO: z.string().min(1, 'lotMO is required'),
   shift: z.string().length(1, 'shift must be a single character'),
@@ -76,6 +77,9 @@ const postDataSchema = z.object({
 const putDataSchema = z.object({
   ...measurementFields,
   lotMO: z.string().max(100).optional(),
+  dateTime: z.string().min(1, 'dateTime is required'),
+  processId: z.number().int().positive().nullable().optional(),
+  shift: z.string().length(1, 'shift must be A, B, or C'),
 })
 
 const dateRangeSchema = z.object({
@@ -100,7 +104,8 @@ const specUpdateSchema = z.object({
 function validate(schema, body) {
   const result = schema.safeParse(body)
   if (!result.success) {
-    return { error: result.error.errors.map(e => e.message).join(', ') }
+    const issues = result.error.issues || result.error.errors || []
+    return { error: issues.map(e => e.message).join(', ') }
   }
   return { data: result.data }
 }
@@ -214,7 +219,7 @@ router.get('/filters/machines', async (req, res) => {
         const spec = specMap.get(r.ID)
         if (!spec) return null
         return {
-          ProcessID: r.ID,
+          ProcessID: r.ProcessID,
           Machine: r.Machine,
           SpecInlineID: spec.ID,
         }
@@ -497,7 +502,8 @@ router.post('/data', requireAdmin, async (req, res) => {
 
     const result = await qcPool.request()
       .input('SpecInlineID', sql.Int, body.specId)
-      .input('FullModelID', sql.Int, body.fullModelId ?? null)  // ← เพิ่ม
+      .input('ProcessID', sql.Int, body.processId) // ← เพิ่ม
+      .input('FullModelID', sql.Int, body.fullModelId ?? null)
       .input('DateTime', sql.NVarChar(30), body.dateTime)
       .input('LotMO', sql.NVarChar(100), body.lotMO)
       .input('Shift', sql.NChar(1), body.shift)
@@ -519,7 +525,12 @@ router.post('/data', requireAdmin, async (req, res) => {
 })
 
 router.put('/data/:id', requireAdmin, async (req, res) => {
+  console.log('[DEBUG] Entering PUT /data/:id | ID:', req.params.id)
+  console.log('[DEBUG] RAW BODY:', JSON.stringify(req.body))
+  
   const { error, data: body } = validate(putDataSchema, req.body)
+  console.log('[DEBUG] Validation result:', { hasError: !!error, error, hasBody: !!body })
+  
   if (error) return res.status(400).json({ success: false, message: error })
 
   const recordId = sanitizeNumber(req.params.id, 1, 99999999)
@@ -529,24 +540,49 @@ router.put('/data/:id', requireAdmin, async (req, res) => {
   try {
     logAudit(req, 'PUT_DATA', `id: ${recordId}`)
 
+    console.log('[DEBUG] SQL PARAMS:', {
+      ID: recordId,
+      DateTime: body.dateTime,
+      ProcessID: body.processId,
+      Shift: body.shift,
+      LotMO: body.lotMO,
+      X1: body.x1,
+      X2: body.x2,
+      X3: body.x3,
+      X4: body.x4,
+      X5: body.x5
+    })
+
     const result = await qcPool.request()
       .input('ID', sql.Int, recordId)
-      .input('X1', sql.Decimal(10, 4), body.x1 ?? null)
-      .input('X2', sql.Decimal(10, 4), body.x2 ?? null)
-      .input('X3', sql.Decimal(10, 4), body.x3 ?? null)
-      .input('X4', sql.Decimal(10, 4), body.x4 ?? null)
-      .input('X5', sql.Decimal(10, 4), body.x5 ?? null)
-
+      .input('DateTime', sql.NVarChar(30), body.dateTime)
+      .input('ProcessID', sql.Int, body.processId)
+      .input('Shift', sql.NVarChar(100), body.shift)
+      .input('LotMO', sql.NVarChar(100), body.lotMO ?? null)
+      .input('X1', sql.Decimal(5, 2), body.x1 ?? null)
+      .input('X2', sql.Decimal(5, 2), body.x2 ?? null)
+      .input('X3', sql.Decimal(5, 2), body.x3 ?? null)
+      .input('X4', sql.Decimal(5, 2), body.x4 ?? null)
+      .input('X5', sql.Decimal(5, 2), body.x5 ?? null)
       .execute('dbo.sp_SPC_Inline_Data_F_Update')
+    
+    console.log('[DEBUG] SQL SUCCESS. recordset length:', result.recordset?.length)
 
-    if (result.recordset.length === 0)
-      return res.status(404).json({ success: false, message: 'Record not found' })
+    if (!result.recordset || result.recordset.length === 0) {
+      // If SP doesn't return the row, we just return success without the row data
+      return res.json({ success: true, message: 'Record updated successfully' })
+    }
 
-    // WHY: ไม่ clear specCache — การแก้ measurement value ไม่เปลี่ยน Spec Config
     const row = serializeRow(result.recordset[0])
     res.json({ success: true, data: row })
   } catch (err) {
-    handleServerError(res, err, `PUT /data/${req.params.id}`)
+    console.error('[SQL ERROR]', err)
+    res.status(500).json({ 
+      success: false, 
+      message: 'Internal server error', 
+      details: err.message, // ← เพิ่มตรงนี้เพื่อให้เราเห็น Error จริงๆ
+      sqlError: err.originalError?.message || err.message 
+    })
   }
 })
 

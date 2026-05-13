@@ -225,6 +225,7 @@ export default function InlinePage() {
     add("startDate", filters.startDate);
     add("endDate", filters.endDate);
     add("shift", filters.shift);
+    add("processId", filters.processId);
     if (isReal) params.set("useReal", "true");
 
     // WHY: อ่าน pathname จาก window.location แทน usePathname()
@@ -844,17 +845,17 @@ export default function InlinePage() {
                       items={[
                         {
                           color: colors.error,
-                          label: `MAX ${spec.MaxVal?.toFixed(2) ?? "—"} / MIN ${spec.MinVal?.toFixed(2) ?? "—"}`,
+                          label: `MAX ${spec.MaxVal?.toFixed(2) ?? "—"} / MIN ${spec.MinVal?.toFixed(2) ?? "—"} ${spec.Unit}`,
                           dashed: true,
                         },
                         {
                           color: colors.warning,
-                          label: `UCL ${spec.UCL?.toFixed(2) ?? '—'} / LCL ${spec.LCL?.toFixed(2) ?? '—'}`,
+                          label: `UCL ${spec.UCL?.toFixed(2) ?? '—'} / LCL ${spec.LCL?.toFixed(2) ?? '—'} ${spec.Unit}`,
                           dashed: true,
                         },
                         {
                           color: colors.cl,
-                          label: `CL ${spec.CL?.toFixed(2) ?? '—'}`,
+                          label: `CL ${spec.CL?.toFixed(2) ?? '—'} ${spec.Unit}`,
                           solid: true,
                         },
                       ]}
@@ -874,6 +875,7 @@ export default function InlinePage() {
                     data={tableData}
                     spec={spec}
                     specId={filters.specId!}
+                    processId={filters.processId}
                     fullModelId={filters.fullModelId}
                     mode="xbar"
                     isAdmin={isPrivileged(role) && !isReal}
@@ -915,7 +917,7 @@ export default function InlinePage() {
                           dataKey="label"
                           stroke={colors.axis}
                           tick={{
-                            fontSize: 10,
+                            fontSize: 14,
                             dy: 10,
                             dx: 14,
                             fill: colors.axis,
@@ -925,7 +927,7 @@ export default function InlinePage() {
                           angle={40}
                           textAnchor="start"
                           interval={tickInterval}
-                          height={80}
+                          height={90}
                           tickFormatter={(val: string) =>
                             formatThaiDateTime(val)
                           }
@@ -934,12 +936,26 @@ export default function InlinePage() {
                           domain={xBarDomain}
                           ticks={xBarTicks}
                           interval={0}
-                          tick={{ fontSize: 10, fill: colors.axis }}
+                          tick={(props: any) => {
+                            const { x, y, payload } = props;
+                            const val = payload.value;
+                            let fill = "#111827";
+                            if (spec) {
+                              if (Math.abs(val - spec.MaxVal) < 0.01 || Math.abs(val - spec.MinVal) < 0.01) fill = colors.error;
+                              else if (spec.UCL != null && Math.abs(val - spec.UCL) < 0.01) fill = colors.warning;
+                              else if (spec.LCL != null && Math.abs(val - spec.LCL) < 0.01) fill = colors.warning;
+                              else if (spec.CL != null && Math.abs(val - spec.CL) < 0.01) fill = colors.cl;
+                            }
+                            return (
+                              <text x={x - 8} y={y + 4} textAnchor="end" fill={fill} fontSize={16} fontWeight={700}>
+                                {val.toFixed(2)}
+                              </text>
+                            );
+                          }}
                           tickLine={false}
                           axisLine={false}
-                          tickFormatter={(v: number) => v.toFixed(2)}
-                          width={52}
-                          allowDataOverflow={false}  // ← เพิ่ม
+                          width={85}
+                          allowDataOverflow={false}
                         />
                         <Tooltip
                           content={<XBarTooltip spec={spec} />}
@@ -956,7 +972,7 @@ export default function InlinePage() {
                         <ReferenceLine y={spec.LCL} stroke={colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} ifOverflow="extendDomain" />
                         <ReferenceLine y={spec.CL} stroke={colors.cl} strokeWidth={1.5} strokeOpacity={0.55} ifOverflow="extendDomain" />
                         <Area
-                          type="monotone"
+                          type="linear"
                           dataKey="Avg"
                           stroke="none"
                           fill="url(#xbarGrad)"
@@ -966,7 +982,7 @@ export default function InlinePage() {
                           isAnimationActive={chartData.length < 200}
                         />
                         <Line
-                          type="monotone"
+                          type="linear"
                           dataKey="Avg"
                           stroke={colors.accent}
                           strokeWidth={2.5}
@@ -981,7 +997,16 @@ export default function InlinePage() {
                               onClick={handleDotClick}
                             />
                           )}
-                          activeDot={false}
+                          activeDot={(p: any) => (
+                            <DotRenderer
+                              {...p}
+                              spec={spec}
+                              valueKey="avg"
+                              active
+                              isAdmin={isPrivileged(role) && !isReal}
+                              onClick={handleDotClick}
+                            />
+                          )}
                           isAnimationActive={chartData.length < 200}
                         />
                       </LineChart>
@@ -999,18 +1024,13 @@ export default function InlinePage() {
                       items={[
                         {
                           color: colors.error,
-                          label: `R-UCL ${spec.R_UCL?.toFixed(2) ?? '—'}`,
+                          label: `R-UCL ${spec.R_UCL?.toFixed(2) ?? '—'} / R-LCL ${spec.R_LCL?.toFixed(2) ?? '—'} ${spec.Unit}`,
                           dashed: true,
                         },
                         {
                           color: colors.rCl,
-                          label: `R-CL ${spec.R_CL?.toFixed(2) ?? '—'}`,
+                          label: `R-CL ${spec.R_CL?.toFixed(2) ?? '—'} ${spec.Unit}`,
                           solid: true,
-                        },
-                        {
-                          color: colors.error,
-                          label: `R-LCL ${spec.R_LCL?.toFixed(2) ?? '—'}`,
-                          dashed: true,
                         },
                       ]}
                     />
@@ -1028,6 +1048,7 @@ export default function InlinePage() {
                     data={tableData}
                     spec={spec}
                     specId={filters.specId!}
+                    processId={filters.processId}
                     fullModelId={filters.fullModelId} 
                     mode="r"
                     isAdmin={isPrivileged(role) && !isReal}
@@ -1071,7 +1092,7 @@ export default function InlinePage() {
                           dataKey="label"
                           stroke={colors.axis}
                           tick={{
-                            fontSize: 10,
+                            fontSize: 14,
                             dy: 10,
                             dx: 14,
                             fill: colors.axis,
@@ -1081,7 +1102,7 @@ export default function InlinePage() {
                           angle={40}
                           textAnchor="start"
                           interval={tickInterval}
-                          height={80}
+                          height={90}
                           tickFormatter={(val: string) =>
                             formatThaiDateTime(val)
                           }
@@ -1089,11 +1110,24 @@ export default function InlinePage() {
                         <YAxis
                           domain={rDomain}
                           ticks={rTicks}
-                          tick={{ fontSize: 11, fill: colors.axis }}
+                          tick={(props: any) => {
+                            const { x, y, payload } = props;
+                            const val = payload.value;
+                            let fill = "#111827";
+                            if (spec) {
+                              if (spec.R_UCL != null && Math.abs(val - spec.R_UCL) < 0.01) fill = colors.error;
+                              else if (spec.R_LCL != null && Math.abs(val - spec.R_LCL) < 0.01) fill = colors.error;
+                              else if (spec.R_CL != null && Math.abs(val - spec.R_CL) < 0.01) fill = colors.cl;
+                            }
+                            return (
+                              <text x={x - 8} y={y + 4} textAnchor="end" fill={fill} fontSize={16} fontWeight={700}>
+                                {val.toFixed(2)}
+                              </text>
+                            );
+                          }}
                           tickLine={false}
                           axisLine={false}
-                          tickFormatter={(v: number) => v.toFixed(2)}
-                          width={62}
+                          width={85}
                           allowDataOverflow={false}
                         />
                         <Tooltip
@@ -1110,7 +1144,7 @@ export default function InlinePage() {
                         <ReferenceLine y={spec.R_LCL} stroke={colors.error} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} ifOverflow="extendDomain" />
                         <ReferenceLine y={0} stroke={colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} ifOverflow="extendDomain" />
                         <Area
-                          type="monotone"
+                          type="linear"
                           dataKey="r"
                           stroke="none"
                           fill="url(#rGrad)"
@@ -1120,7 +1154,7 @@ export default function InlinePage() {
                           isAnimationActive={chartData.length < 200}
                         />
                         <Line
-                          type="monotone"
+                          type="linear"
                           dataKey="r"
                           stroke={colors.success}
                           strokeWidth={2.5}
@@ -1135,7 +1169,16 @@ export default function InlinePage() {
                               onClick={handleDotClick}
                             />
                           )}
-                          activeDot={false}
+                          activeDot={(p: any) => (
+                            <DotRenderer
+                              {...p}
+                              spec={spec}
+                              valueKey="r"
+                              active
+                              isAdmin={isPrivileged(role) && !isReal}
+                              onClick={handleDotClick}
+                            />
+                          )}
                           isAnimationActive={chartData.length < 200}
                         />
                       </LineChart>
@@ -1158,6 +1201,7 @@ export default function InlinePage() {
         <EditModal
           point={editPoint}
           spec={spec}
+          processId={filters.processId}
           onClose={() => setEditPoint(null)}
           onSaved={handleEditSaved}
           onDelete={handleDeleteRow}

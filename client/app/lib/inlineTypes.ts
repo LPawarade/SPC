@@ -39,6 +39,7 @@ export interface InlineFilters {
   parameter?: string
   machine?: string
   specId?: number
+  processId?: number
   startDate?: string   // 'YYYY-MM-DD'
   endDate?: string   // 'YYYY-MM-DD'
   shift?: string   // 'A' | 'B' | 'C' | '' (ทุก shift)
@@ -72,6 +73,7 @@ export interface RawDataPoint {
   X4: number | null
   X5: number | null
   Avg: number
+  ProcessID: number
 }
 
 // ── Processed chart data point ────────────────────────────────────────────

@@ -18,6 +18,7 @@ export interface OfflineMachineOption {
   SpecOfflineID: number
   ProcessName: string
   Machine: string
+  ProcessID: number
 }
 
 export interface OfflineSpec {
@@ -26,6 +27,7 @@ export interface OfflineSpec {
   FullModelID: number | null   // ← เพิ่ม
   ProcessName: string
   Machine: string
+  ProcessID: number
   MaxVal: number
   UCL: number | null
   CL: number | null
@@ -59,6 +61,7 @@ export interface TempSpec {
   cl: number | null
   lcl: number | null
   min: number
+  processId: number
   unit: string
   iMax: number | null
   iCl: number | null   // ← I-Chart center line
@@ -66,6 +69,9 @@ export interface TempSpec {
   mrMax: number | null
   mrCl: number | null  // ← MR-Chart center line
   mrMin: number | null
+  rUcl: number | null
+  rCl: number | null
+  rLcl: number | null
 }
 
 export interface TempRecord {
@@ -99,6 +105,7 @@ export interface WeightSpec {
   product: string
   parameter: string
   model: string
+  processId: number
   mcNo: string
   drawingMax: number
   drawingAvg: number
@@ -201,12 +208,17 @@ export interface RefrigDailySpec {
   upperControl: number
   control: number
   lowerControl: number
+  processId: number
   unit: string
 }
 
 export function getAvgTemp(records: RefrigDailyRecord[]): number {
-  if (!records.length) return 0
-  return records.reduce((s, r) => s + r.temp, 0) / records.length
+  const valid = records.filter(r => {
+    const isNP = (r.lotMO ?? '').trim().toUpperCase() === 'NP'
+    return !isNP && r.temp != null && !isNaN(r.temp)
+  })
+  if (!valid.length) return 0
+  return valid.reduce((s, r) => s + r.temp, 0) / valid.length
 }
 
 export interface SpecCell {
@@ -224,10 +236,19 @@ export function getTempSpecCells(spec: TempSpec, avg: number | null): SpecCell[]
   if (spec.cl !== null) cells.push({ label: 'CL', value: spec.cl, color: '#059669' })
   if (spec.lcl !== null) cells.push({ label: 'LCL', value: spec.lcl, color: '#b45309' })
   cells.push({ label: 'Min', value: spec.min, color: '#be123c' })
-  // WHY: I-Max/I-Min แสดงทั้ง Oven และ Frige ถ้ามีข้อมูล
+  // WHY: R-UCL/R-CL/R-LCL แสดงถ้ามีข้อมูล (Oven, Frige, Oil)
+  if (spec.rUcl !== null) cells.push({ label: 'R-UCL', value: spec.rUcl, color: '#059669' })
+  if (spec.rCl !== null) cells.push({ label: 'R-CL', value: spec.rCl, color: '#059669' })
+  if (spec.rLcl !== null) cells.push({ label: 'R-LCL', value: spec.rLcl, color: '#059669' })
+
+  if (avg !== null) {
+    cells.push({ label: 'Avg', value: avg, color: 'var(--text-600)' })
+  }
+
+  // WHY: I-Max/I-Min แสดงถ้ามีข้อมูล (Adh)
   if (spec.iMax !== null) cells.push({ label: 'I-Max', value: spec.iMax, color: '#7c3aed' })
   if (spec.iMin !== null) cells.push({ label: 'I-Min', value: spec.iMin, color: '#7c3aed' })
-  // WHY: MR-Max/MR-Min แสดงถ้ามีข้อมูล (ไม่ใช้ MR-CL ตรงนี้)
+  // WHY: MR-Max/MR-Min แสดงถ้ามีข้อมูล
   if (spec.mrMax !== null) cells.push({ label: 'MR-Max', value: spec.mrMax, color: '#0891b2' })
   if (spec.mrMin !== null) cells.push({ label: 'MR-Min', value: spec.mrMin, color: '#0891b2' })
 

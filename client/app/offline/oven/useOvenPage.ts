@@ -97,7 +97,7 @@ export function useOvenPage() {
   const [editDailyRecord, setEditDailyRecord] = useState<RefrigDailyRecord | null>(null);
 
   // ── custom hooks ──────────────────────────────────────────────────────
-  const isAdmin = role === "admin";
+  const isAdmin = role === "admin" || role === "supervisor";
   const {
     findSpec,
     loading: specLoading,
@@ -145,6 +145,7 @@ export function useOvenPage() {
       cl: computedCl, // ✅
       lcl: found?.LCL ?? null,
       min: found?.MinVal ?? 0,
+      processId: found?.ProcessID ?? 0,
       unit: found?.Unit ?? "°C",
       iMax: found?.I_Max ?? null,
       iCl: found?.I_CL ?? null,   // ← เพิ่ม
@@ -152,6 +153,9 @@ export function useOvenPage() {
       mrMax: found?.MR_Max ?? null,
       mrCl: found?.MR_CL ?? null,  // ← เพิ่ม
       mrMin: found?.MR_Min ?? null,
+      rUcl: found?.R_UCL ?? null,
+      rCl: found?.R_CL ?? null,
+      rLcl: found?.R_LCL ?? null,
     };
   }, [findSpec, tMachineNo]);
 
@@ -172,6 +176,7 @@ export function useOvenPage() {
       cl: computedCl, // ✅
       lcl: found?.LCL ?? null,
       min: found?.MinVal ?? 0,
+      processId: found?.ProcessID ?? 0,
       unit: found?.Unit ?? "°C",
       iMax: found?.I_Max ?? null,
       iCl: found?.I_CL ?? null,   // ← เพิ่ม
@@ -179,6 +184,9 @@ export function useOvenPage() {
       mrMax: found?.MR_Max ?? null,
       mrCl: found?.MR_CL ?? null,  // ← เพิ่ม
       mrMin: found?.MR_Min ?? null,
+      rUcl: found?.R_UCL ?? null,
+      rCl: found?.R_CL ?? null,
+      rLcl: found?.R_LCL ?? null,
     };
   }, [findSpec, dMachineNo]);
 
@@ -192,21 +200,22 @@ export function useOvenPage() {
   const showDailySkeleton = dLoading || !dApplied;
 
   const draftTempParsed = parseFloat(draft.temp);
+  const isTrendNP = draft.lotMO.trim().toUpperCase() === "NP";
   const draftValid =
     Boolean(draft.date) &&
     Boolean(draft.time) &&
-    Number.isFinite(draftTempParsed) &&
-    Boolean(draft.lotMO.trim());
+    (isTrendNP || (draft.lotMO.trim().length > 0 && Number.isFinite(draftTempParsed)));
   const draftStatus = Number.isFinite(draftTempParsed)
     ? getTempStatus(draftTempParsed, trendSpec)
     : null;
   const derivedShiftVal = useMemo(() => deriveShift(draft.time), [draft.time]);
 
   const dailyDraftTempParsed = parseFloat(dailyDraft.temp);
+  const isDailyNP = dailyDraft.lotMO.trim().toUpperCase() === "NP";
   const dailyDraftValid =
     Boolean(dailyDraft.date) &&
     Boolean(dailyDraft.time) &&
-    Number.isFinite(dailyDraftTempParsed);
+    (isDailyNP || (dailyDraft.lotMO.trim().length > 0 && Number.isFinite(dailyDraftTempParsed)));
   const derivedDailyShift = useMemo(() => deriveShift(dailyDraft.time), [dailyDraft.time]);
   const dailyDraftStatus = Number.isFinite(dailyDraftTempParsed)
     ? getTempStatus(dailyDraftTempParsed, dailySpec)
@@ -275,6 +284,7 @@ export function useOvenPage() {
         process: (found.ProcessName ?? "Oven") as OfflineProcess,
         machineNo: tMachineNo ?? "",
         model: found.ModelCoreName ?? "",
+        processId: found.ProcessID ?? 0,
         max: found.MaxVal ?? 0,
         ucl: found.UCL ?? null,
         cl: found.CL ?? null,
@@ -287,11 +297,14 @@ export function useOvenPage() {
         mrMax: found.MR_Max ?? null,
         mrCl: found.MR_CL ?? null,
         mrMin: found.MR_Min ?? null,
+        rUcl: found.R_UCL ?? null,
+        rCl: found.R_CL ?? null,
+        rLcl: found.R_LCL ?? null,
       };
 
       const [y, m] = tMonth.split("-");
       const rows = await fetchData(
-        { process: "Oven", specId: found.SpecOfflineID, monthlyOrDaily: "Monthly", month: Number(m), year: Number(y), useReal: isReal },
+        { process: "Oven", specId: found.SpecOfflineID, monthlyOrDaily: "Monthly", month: Number(m), year: Number(y), useReal: isReal, fullModelId: found.FullModelID ?? fullModelId ?? undefined },
         ctrl.signal,
       );
       const mapped: TempRecord[] = rows
@@ -336,6 +349,7 @@ export function useOvenPage() {
         process: (found.ProcessName ?? "Oven") as OfflineProcess,
         machineNo: dMachineNo ?? "",
         model: found.ModelCoreName ?? "",
+        processId: found.ProcessID ?? 0,
         max: found.MaxVal ?? 0,
         ucl: found.UCL ?? null,
         cl: found.CL ?? null,
@@ -348,10 +362,13 @@ export function useOvenPage() {
         mrMax: found.MR_Max ?? null,
         mrCl: found.MR_CL ?? null,
         mrMin: found.MR_Min ?? null,
+        rUcl: found.R_UCL ?? null,
+        rCl: found.R_CL ?? null,
+        rLcl: found.R_LCL ?? null,
       };
 
       const rows = await fetchData(
-        { process: "Oven", specId: found.SpecOfflineID, monthlyOrDaily: "Daily", startDate: dDate, endDate: dDate, shift: dShift && dShift !== "ALL" ? dShift : undefined, useReal: isReal },
+        { process: "Oven", specId: found.SpecOfflineID, monthlyOrDaily: "Daily", startDate: dDate, endDate: dDate, shift: dShift && dShift !== "ALL" ? dShift : undefined, useReal: isReal, fullModelId: found.FullModelID ?? fullModelId ?? undefined },
         ctrl.signal,
       );
       const mapped: RefrigDailyRecord[] = rows
@@ -360,13 +377,13 @@ export function useOvenPage() {
       .map((row, index) => {
         const raw = String(row.dateTime);
         const { date, time } = parseThaiDateTime(raw);
-        const temp = Number(row.avg);
-        const status = getTempStatus(temp, specSnapshot);
+        const temp = row.avg !== null ? Number(row.avg) : null;
+        const status = temp !== null ? getTempStatus(temp, specSnapshot) : ((row.lotMO ?? '').trim().toUpperCase() === 'NP' ? 'ok' : 'ooc');
         return {
           id: row.id ?? index + 1,
           date, time,
           shift: (row.shift ?? "A") as DailyShift,
-          temp,
+          temp: temp ?? 0,
           judge: (status === "ooc" ? "NG" : "OK") as "OK" | "NG",
           mcNo: dMachineNo,
           lotMO: row.lotMO ?? null,
@@ -404,7 +421,11 @@ export function useOvenPage() {
 
   // ── CRUD ──────────────────────────────────────────────────────────────
   const handleSaved = useCallback((updated: TempRecord) => {
-    setTRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    setTRecords((prev) =>
+      prev
+        .map((r) => (r.id === updated.id ? updated : r))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+    );
     setEditRecord(null);
   }, []);
 
@@ -442,12 +463,14 @@ export function useOvenPage() {
 
       const resolvedFullModelId = found.FullModelID ?? fullModelId ?? null;
 
+      console.log('[DEBUG] Oven insert - Machine:', found.Machine, 'ProcessID:', found.ProcessID);
       await insertOfflineRow({
         process: "Oven",
         specId: found.SpecOfflineID,
+        processId: found.ProcessID,
         dateTime: `${draft.date}T${draft.time}:00`,
         lotMO: draft.lotMO.trim().toUpperCase(),
-        avg: draftTempParsed,
+        avg: Number.isFinite(draftTempParsed) ? draftTempParsed : undefined,
         shift: derivedShiftVal || 'A',
         fullModelId: resolvedFullModelId ?? undefined,  // ← เพิ่ม
       });
@@ -472,12 +495,14 @@ export function useOvenPage() {
 
       const resolvedFullModelId = found.FullModelID ?? fullModelId ?? null;
 
+      console.log('[DEBUG] Oven insert - Machine:', found.Machine, 'ProcessID:', found.ProcessID);
       await insertOfflineRow({
         process: "Oven",
         specId: found.SpecOfflineID,
+        processId: found.ProcessID,
         dateTime: `${dailyDraft.date}T${dailyDraft.time}:00`,
         shift: derivedDailyShift || "A",
-        avg: dailyDraftTempParsed,
+        avg: Number.isFinite(dailyDraftTempParsed) ? dailyDraftTempParsed : undefined,
         lotMO: dailyDraft.lotMO || undefined,
         fullModelId: resolvedFullModelId ?? undefined,  // ← เพิ่ม
       });
@@ -542,6 +567,7 @@ export function useOvenPage() {
       label: fmtTime(r.time),
       temp: r.temp,
       time: r.time,
+      date: r.date,
       shift: r.shift,
       judge: r.judge,
       id: r.id,

@@ -7,15 +7,18 @@
 import { useEffect, useState } from 'react'
 import type { OfflineProcess, TempRecord, TempSpec, TempStatus } from '@/app/lib/offlineTypes'
 import { getTempStatus } from '@/app/lib/offlineTypes'
+import { getXBarStatus, getRStatus, deriveShift } from '@/app/lib/inlineHelpers'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from '@/app/components/styles/EditModal.module.css'
 import { deleteOfflineRow, updateOfflineRow } from '../lib/api'
 import { preventPageUpDown, preventScrollChange } from '../utils/inputHelpers'
+import { fmtDate } from '../lib/offlineUtils'
 
 export interface TempEditModalProps {
   record: TempRecord
   spec: TempSpec
   process: OfflineProcess
+  processId?: number
   onClose: () => void
   onSaved: (updated: TempRecord) => void
   onDelete: (id: number) => void
@@ -28,17 +31,23 @@ const STATUS_COLOR: Record<TempStatus, string> = {
 }
 
 export default function TempEditModal({
-  record, spec, process: offlineProcess, onClose, onSaved, onDelete,
+  record, spec, process: offlineProcess, onClose, onSaved, onDelete, processId
 }: TempEditModalProps) {
   const [tempVal, setTempVal] = useState(String(record.temp))
+  const [lotMO, setLotMO] = useState(record.lotMO || '')
+  const [dt, setDt] = useState(`${record.date}T${record.time.substring(0, 5)}`) // ← เพิ่ม
+
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
+  const shift = deriveShift(dt) // ← คำนวณ shift อัตโนมัติ
 
   const parsed = parseFloat(tempVal)
-  const isValid = !isNaN(parsed)
-  const status = isValid ? getTempStatus(parsed, spec) : null
+  const isNP = lotMO.trim().toUpperCase() === 'NP'
+  const isOven = offlineProcess === 'Oven'
+  const isValid = isNP || (!isNaN(parsed) && (!isOven || lotMO.trim().length > 0))
+  const status = isValid && !isNP ? getTempStatus(parsed, spec) : null
 
   // FIX: ใช้ >= และ <= เพื่อให้ boundary (เท่ากับ USL/LSL) นับเป็น ooc เหมือน getTempStatus
   const outSpec = isValid && (parsed >= spec.max || parsed <= spec.min)
@@ -62,9 +71,21 @@ export default function TempEditModal({
       await updateOfflineRow(record.id, {
         process: offlineProcess,
         avg: parsed,
+        lotMO: lotMO.trim().toUpperCase() || null,
+        dateTime: dt.replace('T', ' ') + ':00',
+        shift: shift,
+        processId: processId,
       })
       // FIX: ใช้ > และ < เพื่อให้ judgement ตรงกับ boundary condition เดียวกับ outSpec
-      onSaved({ ...record, temp: parsed, judgement: parsed > spec.min && parsed < spec.max ? 'OK' : 'NG' })
+      onSaved({
+        ...record,
+        temp: parsed,
+        lotMO: lotMO.trim().toUpperCase() || null,
+        date: dt.split('T')[0],
+        time: dt.split('T')[1] + ':00',
+        shift: shift as any, // ← อัพเดท shift ใน UI
+        judgement: parsed > spec.min && parsed < spec.max ? 'OK' : 'NG',
+      })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
     } finally { setSaving(false) }
@@ -96,13 +117,19 @@ export default function TempEditModal({
           <div className={styles.modalTitleGroup}>
             <h3 id="temp-edit-title" className={styles.modalTitle}>Edit Temperature Record</h3>
             <div className={styles.modalMeta}>
-              <span>{record.date}</span>
-              <span className={styles.modalMetaDot} />
+              <span>{fmtDate(record.date)}</span>
+              {/* <span className={styles.modalMetaDot} /> */}
               <span>{record.time}</span>
-              {record.shift && (
+              {record.lotMO && (
                 <>
                   <span className={styles.modalMetaDot} />
-                  <span>Shift {record.shift}</span>
+                  <span>{record.lotMO}</span>
+                </>
+              )}
+              {shift && (
+                <>
+                  <span className={styles.modalMetaDot} />
+                  <span>Shift {shift}</span>
                 </>
               )}
             </div>
@@ -113,18 +140,14 @@ export default function TempEditModal({
         {/* Body */}
         <div className={styles.modalBody}>
 
-          {/* Spec reference strip */}
-          <div className={styles.specStrip} style={{ display: 'flex', width: '100%' }}>
+          {/* 1. Spec Header (High) */}
+          <div className={styles.specStrip} style={{ display: 'flex', width: '100%', marginBottom: 24 }}>
             {[
               { label: 'MAX', value: spec.max, cls: styles.specStripUsl },
               { label: 'UCL', value: spec.ucl, cls: styles.specStripUcl },
               { label: 'CL', value: spec.cl, cls: styles.specStripNom },
               { label: 'LCL', value: spec.lcl, cls: styles.specStripLcl },
               { label: 'MIN', value: spec.min, cls: styles.specStripLsl },
-              ...(spec.ucl == null ? [
-                { label: 'I-Max', value: spec.iMax, cls: styles.specStripUcl },
-                { label: 'I-Min', value: spec.iMin, cls: styles.specStripLcl },
-              ] : []),
             ]
               .filter(cell => cell.value !== null && cell.value !== undefined)
               .map(cell => (
@@ -134,14 +157,47 @@ export default function TempEditModal({
                     className={`${styles.specStripValue} ${cell.cls}`}
                     style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}
                   >
-                    {cell.value!.toFixed(1)}
+                    {cell.value!.toFixed(2)}
                   </span>
                 </div>
               ))}
           </div>
 
-          {/* Section label */}
-          <div className={styles.sectionLabel}>Temperature ({spec.unit})</div>
+          {/* 2. Middle Section (Date & Time and Lot / MO) */}
+          <div style={{ marginBottom: 20, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <label className={styles.valLabel} style={{ fontSize: 13, fontWeight: 700, color: '#64748b', textTransform: 'none', marginBottom: 8 }}>Date & Time</label>
+            <input
+              type="datetime-local"
+              className={styles.valInput}
+              style={{ width: '100%', maxWidth: 320, textAlign: 'center', height: 48, borderRadius: 12, border: '1px solid #e2e8f0' }}
+              value={dt}
+              onChange={e => { setDt(e.target.value); setError(null) }}
+              disabled={saving}
+            />
+          </div>
+
+          {offlineProcess !== 'Frige' && (
+            <div style={{ marginBottom: 32, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <label className={styles.valLabel} style={{ fontSize: 13, fontWeight: 700, color: '#64748b', textTransform: 'none', marginBottom: 8 }}>Lot / MO</label>
+              <input
+                type="text"
+                className={styles.valInput}
+                style={{ width: '100%', maxWidth: 320, textAlign: 'center', height: 48, borderRadius: 12, border: '1px solid #e2e8f0', textTransform: 'uppercase', fontWeight: 600 }}
+                value={lotMO}
+                onChange={e => { setLotMO(e.target.value); setError(null) }}
+                disabled={saving}
+                placeholder="Lot Number..."
+              />
+            </div>
+          )}
+
+          {/* 3. Lower Section (Temperature Input) */}
+          <div className={styles.sectionLabel} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, marginBottom: 20 }}>
+            <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+            <span style={{ fontSize: 12, fontWeight: 800, color: '#94a3b8', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>TEMPERATURE ({spec.unit})</span>
+            <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+          </div>
+
 
           {/* Single value input */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>

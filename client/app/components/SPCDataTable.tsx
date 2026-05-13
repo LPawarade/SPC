@@ -6,7 +6,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Plus } from 'lucide-react'
 import type { ChartDataPoint, InlineSpec, SPCStatus } from '@/app/lib/inlineTypes'
 import { deleteInlineRow, insertInlineRow, updateInlineRow } from '@/app/lib/api'
-import { getXBarStatus, getRStatus } from '@/app/lib/inlineHelpers'
+import { getXBarStatus, getRStatus, deriveShift } from '@/app/lib/inlineHelpers'
 import styles from './styles/SPCDataTable.module.css'
 import DateInput from './DateInput'
 import TimeInput from './TimeInput'
@@ -17,42 +17,14 @@ interface SPCDataTableProps {
   data: ChartDataPoint[]
   spec: InlineSpec
   specId: number
-  fullModelId?: number  // ← เพิ่ม
+  processId?: number
+  fullModelId?: number
   mode: TableMode
   isAdmin?: boolean
   isReal?: boolean
   onEdit?: (point: ChartDataPoint) => void
   onDeleted?: () => void
   onInserted?: () => Promise<void> | void
-}
-// ─── Shift schedule (global, inclusive start boundary) ───────────────────────
-interface ShiftRange { label: string; startH: number; startM: number; endH: number; endM: number }
-
-const SHIFT_SCHEDULE: ShiftRange[] = [
-  { label: 'A', startH: 7, startM: 0, endH: 15, endM: 9 },
-  { label: 'B', startH: 15, startM: 10, endH: 22, endM: 59 },
-  { label: 'C', startH: 23, startM: 0, endH: 6, endM: 59 },
-]
-
-function toMinutes(h: number, m: number): number { return h * 60 + m }
-
-function deriveShift(timeStr: string): string {
-  const [hStr, mStr] = timeStr.split(':')
-  const h = parseInt(hStr ?? '0', 10)
-  const m = parseInt(mStr ?? '0', 10)
-  if (isNaN(h) || isNaN(m)) return '—'
-  const t = toMinutes(h, m)
-
-  for (const s of SHIFT_SCHEDULE) {
-    const start = toMinutes(s.startH, s.startM)
-    const end = toMinutes(s.endH, s.endM)
-    if (start <= end) {
-      if (t >= start && t <= end) return s.label
-    } else {
-      if (t >= start || t <= end) return s.label
-    }
-  }
-  return '—'
 }
 
 // ─── Insert draft ─────────────────────────────────────────────────────────────
@@ -183,7 +155,7 @@ function useColResize(initial: Record<string, number>) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 export default function SPCDataTable({
-  data, spec, specId, fullModelId, mode, isAdmin, isReal, onEdit, onDeleted, onInserted,
+  data, spec, specId, processId, fullModelId, mode, isAdmin, isReal, onEdit, onDeleted, onInserted,
 }: SPCDataTableProps) {
   const isXBar = mode === 'xbar'
   const tableId = useId()
@@ -254,12 +226,18 @@ export default function SPCDataTable({
     [draftFinite],
   )
 
+  const isDraftNP = useMemo(() => (draft.lotMO ?? '').trim().toUpperCase() === 'NP', [draft.lotMO])
+
   const draftValid = useMemo(
     () =>
       Boolean(draft.date) &&
       Boolean(draft.time) &&
-      derivedShift !== '—',
-    [draft.date, draft.time, derivedShift],
+      derivedShift !== '—' &&
+      (isDraftNP || (
+        (draft.lotMO ?? '').trim().length > 0 &&
+        draftParsed.every(v => Number.isFinite(v))
+      )),
+    [draft.date, draft.time, derivedShift, isDraftNP, draft.lotMO, draftParsed],
   )
 
   const navigateTo = useCallback((idx: number) => {
@@ -327,12 +305,16 @@ export default function SPCDataTable({
           x3: toVal(draftParsed[2]),
           x4: toVal(draftParsed[3]),
           x5: toVal(draftParsed[4]),
+          processId: processId ?? 0,
+          dateTime: dateTime,
+          shift: derivedShift, // ← เพิ่ม
         })
       } else {
         // Insert mode → POST row ใหม่
         const toVal = (v: number) => Number.isFinite(v) ? v : null
         await insertInlineRow({
           specId,
+          processId: processId ?? 0, // ← ใช้จาก props
           fullModelId: fullModelId ?? 0,  
           dateTime,
           lotMO: (draft.lotMO ?? '').trim().toUpperCase(),
@@ -353,7 +335,7 @@ export default function SPCDataTable({
     } finally {
       setInserting(false)
     }
-  }, [draftValid, isReal, draft, draftParsed, derivedShift, specId, onInserted, editingId])
+  }, [draftValid, isReal, draft, draftParsed, derivedShift, specId, onInserted, editingId, processId, fullModelId])
 
   const activeRowId = focusedIdx !== null ? `${tableId}-row-${focusedIdx}` : undefined
 
@@ -398,7 +380,7 @@ export default function SPCDataTable({
               onClick={() => {
                 setShowInsert(p => !p)
                 setInsertError(null)
-                setEditingId(null)  // ← เพิ่ม
+                setEditingId(null)
                 setDraft(EMPTY_DRAFT)
               }}
               type="button"
@@ -507,7 +489,7 @@ export default function SPCDataTable({
                     !isNP && status === 'ooc' ? styles.rowOoc : '',
                     !isNP && status === 'warn' ? styles.rowWarn : '',
                     focused ? styles.rowFocused : '',
-                    isNP ? styles.rowNP : '',   // ← class สำหรับ NP (เพิ่มใน CSS)
+                    isNP ? styles.rowNP : '',
                   ].filter(Boolean).join(' ')}
                   onClick={() => { navigateTo(vRow.index); setConfirmDelId(null) }}
                   onDoubleClick={() => { if (isAdmin && onEdit) onEdit(d) }}
@@ -567,7 +549,7 @@ export default function SPCDataTable({
                   {isAdmin && (
                     <td className={`${styles.td} ${styles.tdActions}`} onClick={e => e.stopPropagation()}>
                       <span className={styles.tdActionsInner}>
-                        {onEdit && !isNP && (
+                        {onEdit && (
                           <button
                             className={styles.editBtn}
                             onClick={() => onEdit(d)}
@@ -688,24 +670,24 @@ export default function SPCDataTable({
               <label className={styles.insertLabel}>&nbsp;</label>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
-                  className={styles.clearInsertBtn}
-                  onClick={() => {
-                    setDraft(EMPTY_DRAFT)
-                    setInsertError(null)
-                    setEditingId(null)  // ← เพิ่ม
-                  }}
-                  disabled={inserting}
-                  type="button"
-                >
-                  Clear
-                </button>
-                <button
                   className={styles.saveInsertBtn}
                   onClick={handleInsert}
                   disabled={inserting || !draftValid}
                   type="button"
                 >
                   {inserting ? 'Saving…' : 'Save'}
+                </button>
+                <button
+                  className={styles.clearInsertBtn}
+                  onClick={() => {
+                    setDraft(EMPTY_DRAFT)
+                    setInsertError(null)
+                    setEditingId(null)
+                  }}
+                  disabled={inserting}
+                  type="button"
+                >
+                  Clear
                 </button>
               </div>
             </div>

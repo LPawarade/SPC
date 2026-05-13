@@ -21,6 +21,7 @@ import layoutStyles from "../styles/layout.module.css";
 import { useColResize, ResizeHandle } from "../TableResize";
 import { STATUS_COLOR, EMPTY_DRAFT, type OvenDotPayload, SHIFT_COLOR } from "./types";
 import { OvenTooltip } from "./tooltips";
+import { LegendGroup } from "@/app/components/InlineChartPrimitives";
 import type { useOvenPage } from "./useOvenPage";
 
 type S = ReturnType<typeof useOvenPage>;
@@ -217,29 +218,21 @@ export default function TrendTab({ s }: { s: S }) {
                   <div className={chartStyles.chartHeader}>
                     <h3 className={chartStyles.chartTitle}>Temperature Monitoring</h3>
                     <div className={chartStyles.chartLegend}>
-                      {[
-                        {
-                          color: s.colors.error,
-                          label: s.trendSpec ? `Max ${s.trendSpec.max} / Min ${s.trendSpec.min} ${s.trendSpec.unit}` : "---",
-                          dash: true,
-                        },
-                        ...(s.trendSpec.ucl != null
-                          ? [{ color: s.colors.warning, label: `UCL ${s.trendSpec.ucl} / LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`, dash: true }]
-                          : s.trendSpec.iMax != null
-                            ? [{ color: s.colors.warning, label: `I-Max ${s.trendSpec.iMax} / I-Min ${s.trendSpec.iMin} ${s.trendSpec.unit}`, dash: true }]
-                            : []),
-                      ].map((item, i) => (
-                        <div key={i} style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                          <span style={{
-                            display: "inline-block", width: 18, height: 0,
-                            borderTop: `2px ${item.dash ? "dashed" : "solid"} ${item.color}`,
-                            opacity: 0.9,
-                          }} />
-                          <span style={{ fontSize: 10, color: "var(--text-400)", fontFamily: "var(--font-mono)", fontWeight: 600, whiteSpace: "nowrap" }}>
-                            {item.label}
-                          </span>
-                        </div>
-                      ))}
+                      <LegendGroup
+                        items={[
+                          {
+                            color: s.colors.error,
+                            label: s.trendSpec ? `Max ${s.trendSpec.max} / Min ${s.trendSpec.min} ${s.trendSpec.unit}` : "---",
+                            dashed: true,
+                          },
+                          ...(s.trendSpec.ucl != null
+                            ? [{ color: s.colors.warning, label: `UCL ${s.trendSpec.ucl} / LCL ${s.trendSpec.lcl} ${s.trendSpec.unit}`, dashed: true }]
+                            : s.trendSpec.iMax != null
+                              ? [{ color: s.colors.warning, label: `I-Max ${s.trendSpec.iMax} / I-Min ${s.trendSpec.iMin} ${s.trendSpec.unit}`, dashed: true }]
+                              : []),
+                          ...(s.trendSpec.cl != null ? [{ color: s.colors.cl, label: `CL ${s.trendSpec.cl} ${s.trendSpec.unit}`, solid: true }] : []),
+                        ]}
+                      />
                       <button className={chartStyles.tableToggleBtn} onClick={() => { s.setShowTTable((p) => !p); s.setConfirmDelId(null); }} aria-pressed={s.showTTable}>
                         {s.showTTable ? "Chart" : "Table"}
                       </button>
@@ -271,7 +264,7 @@ function _TrendChart({ s }: { s: S }) {
   return (
     <div className={chartStyles.chartWrap}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={s.tChartData} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
+        <LineChart data={s.tChartData as any[]} margin={{ top: 16, right: 56, left: 0, bottom: 80 }}>
           <defs>
             <linearGradient id="ovenGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={s.colors.accent} stopOpacity={0.15} />
@@ -279,31 +272,67 @@ function _TrendChart({ s }: { s: S }) {
             </linearGradient>
           </defs>
           <CartesianGrid stroke={s.colors.grid} vertical={false} />
-          <XAxis dataKey="label" stroke={s.colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: s.colors.axis }} tickLine={false} axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={s.tTickInterval} height={80} />
-          <YAxis domain={s.tDomain} ticks={s.tTicks} interval={0} tick={{ fontSize: 11, fill: s.colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(1)} width={52} />
+          <XAxis dataKey="label" stroke={s.colors.axis} tick={{ fontSize: 14, dy: 10, dx: 14, fill: "#4b5563", fontWeight: 700 }} tickLine={false} axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={s.tTickInterval} height={90} />
+          <YAxis 
+            domain={s.tDomain} 
+            ticks={s.tTicks} 
+            interval={0} 
+            tick={(props: any) => {
+              const { x, y, payload } = props;
+              const val = payload.value;
+              let fill = "#111827"; // Default dark gray
+              if (s.trendSpec) {
+                if (Math.abs(val - s.trendSpec.max) < 0.01 || Math.abs(val - s.trendSpec.min) < 0.01) fill = s.colors.error;
+                else if (s.trendSpec.ucl != null && Math.abs(val - s.trendSpec.ucl) < 0.01) fill = s.colors.warning;
+                else if (s.trendSpec.lcl != null && Math.abs(val - s.trendSpec.lcl) < 0.01) fill = s.colors.warning;
+                else if (s.trendSpec.cl != null && Math.abs(val - s.trendSpec.cl) < 0.01) fill = s.colors.cl;
+              }
+              return (
+                <text x={x - 8} y={y + 4} textAnchor="end" fill={fill} fontSize={16} fontWeight={700}>
+                  {val.toFixed(1)}
+                </text>
+              );
+            }}
+            tickLine={false} 
+            axisLine={false} 
+            width={80} 
+          />
           <Tooltip content={<OvenTooltip spec={s.trendSpec} />} cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }} />
           
           {s.trendSpec && (
             <>
-              <ReferenceLine y={s.trendSpec.max}  stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-              <ReferenceLine y={s.trendSpec.min}  stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={1.5} strokeOpacity={0.85} />
-              {s.trendSpec.ucl != null && <ReferenceLine y={s.trendSpec.ucl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-              {s.trendSpec.lcl != null && <ReferenceLine y={s.trendSpec.lcl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-              {s.trendSpec.ucl == null && s.trendSpec.iMax != null && <ReferenceLine y={s.trendSpec.iMax} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-              {s.trendSpec.lcl == null && s.trendSpec.iMin != null && <ReferenceLine y={s.trendSpec.iMin} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
+              <ReferenceLine y={s.trendSpec.max} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={2} strokeOpacity={0.85} />
+              <ReferenceLine y={s.trendSpec.min} stroke={s.colors.error} strokeDasharray="7 4" strokeWidth={2} strokeOpacity={0.85} />
+              {s.trendSpec.ucl != null && <ReferenceLine y={s.trendSpec.ucl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />}
+              {s.trendSpec.lcl != null && <ReferenceLine y={s.trendSpec.lcl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />}
+              {s.trendSpec.ucl == null && s.trendSpec.iMax != null && <ReferenceLine y={s.trendSpec.iMax} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />}
+              {s.trendSpec.lcl == null && s.trendSpec.iMin != null && <ReferenceLine y={s.trendSpec.iMin} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />}
               {s.trendSpec.cl != null && (
-                <ReferenceLine y={s.trendSpec.cl} stroke={s.colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />
+                <ReferenceLine y={s.trendSpec.cl} stroke={s.colors.cl} strokeWidth={2} strokeOpacity={0.6} />
               )}
             </>
           )}
-          <Area type="monotone" dataKey="temp" stroke="none" fill="url(#ovenGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.tChartData.length < 200} />
-          <Line type="monotone" dataKey="temp" stroke={s.colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
+          <Area type="linear" dataKey="temp" stroke="none" fill="url(#ovenGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.tChartData.length < 200} />
+          <Line type="linear" dataKey="temp" stroke={s.colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
            dot={(p: { cx?: number; cy?: number; payload?: OvenDotPayload }) => {
             if (!p.payload?.id && !p.payload?.label) return <g key="empty" />;
             if ((p.payload?.lotMO ?? '').trim().toUpperCase() === 'NP') return <g key="np" />;
             return <OfflineDot key={`o-${p.payload?.id}`} cx={p.cx} cy={p.cy} status={p.payload?.status ?? "ok"} isAdmin={s.isAdmin && !s.isReal} onClick={() => p.payload && s.handleDotClick(p.payload.id)} />;
           }}
-            activeDot={false} isAnimationActive={s.tChartData.length < 200}
+            activeDot={(p: any) => {
+              if (!p.payload?.id) return <g />;
+              return (
+                <OfflineDot
+                  cx={p.cx}
+                  cy={p.cy}
+                  status={p.payload?.status ?? "ok"}
+                  active
+                  isAdmin={s.isAdmin && !s.isReal}
+                  onClick={() => p.payload && s.handleDotClick(p.payload.id)}
+                />
+              );
+            }} 
+            isAnimationActive={s.tChartData.length < 200}
           />
         </LineChart>
       </ResponsiveContainer>
@@ -440,7 +469,7 @@ function _TrendTable({ s }: { s: S }) {
                   {s.isAdmin && !s.isReal && (
                     <td className={`${tableStyles.td} ${tableStyles.tdActions}`} onClick={(e) => e.stopPropagation()}>
                       <span className={tableStyles.tdActionsInner}>
-                        {!isNP && <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>}
+                        <button className={tableStyles.editBtn} onClick={() => s.setEditRecord(rec)} type="button">Edit</button>
                         <button
                           className={`${tableStyles.deleteBtn} ${isConfirm ? tableStyles.deleteBtnConfirm : ""}`}
                           onClick={() => s.handleDeleteRow(rec.id)}
@@ -524,20 +553,20 @@ function _TrendTable({ s }: { s: S }) {
               <label className={tableStyles.insertLabel}>&nbsp;</label>
               <div style={{ display: "flex", gap: 6 }}>
                 <button
-                  className={tableStyles.clearInsertBtn}
-                  onClick={() => { s.setDraft(EMPTY_DRAFT); s.setInsertError(null); }}
-                  disabled={s.inserting}
-                  type="button"
-                >
-                  Clear
-                </button>
-                <button
                   className={tableStyles.saveInsertBtn}
                   onClick={s.handleInsert}
                   disabled={s.inserting || !s.draftValid}
                   type="button"
                 >
                   {s.inserting ? "Saving…" : "Save"}
+                </button>
+                <button
+                  className={tableStyles.clearInsertBtn}
+                  onClick={() => { s.setDraft(EMPTY_DRAFT); s.setInsertError(null); }}
+                  disabled={s.inserting}
+                  type="button"
+                >
+                  Clear
                 </button>
               </div>
             </div>

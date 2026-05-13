@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { updateInlineRow, deleteInlineRow } from '@/app/lib/api'
 import type { ChartDataPoint, InlineSpec } from '@/app/lib/inlineTypes'
-import { getXBarStatus, getRStatus } from '@/app/lib/inlineHelpers'  // ← เพิ่ม import
+import { getXBarStatus, getRStatus, deriveShift } from '@/app/lib/inlineHelpers'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from './styles/EditModal.module.css'
 import { preventScrollChange } from '../utils/inputHelpers'
@@ -15,6 +15,7 @@ import { preventScrollChange } from '../utils/inputHelpers'
 export interface EditModalProps {
   point: ChartDataPoint
   spec: InlineSpec
+  processId?: number
   onClose: () => void
   onSaved: () => void
   onDelete: () => void
@@ -29,27 +30,30 @@ function formatThaiDateTime(raw: string | undefined): string {
   const yyyy = d.getFullYear()
   const hh = String(d.getHours()).padStart(2, '0')
   const min = String(d.getMinutes()).padStart(2, '0')
-  return `${dd}/${mm}/${yyyy} ${hh}.${min} น.`
+  const ss = String(d.getSeconds()).padStart(2, '0')
+  return `${dd}/${mm}/${yyyy} ${hh}:${min}:${ss}`
 }
 
-export default function EditModal({ point, spec, onClose, onSaved, onDelete }: EditModalProps) {
+export default function EditModal({ point, spec, processId, onClose, onSaved, onDelete }: EditModalProps) {
   const [vals, setVals] = useState(
     [point.X1, point.X2, point.X3, point.X4, point.X5].map(String)
   )
+  const [lot, setLot] = useState(point.LotMO || '')
+  const [dt, setDt] = useState(point.label ? point.label.substring(0, 16) : '')
   const [saving, setSaving] = useState(false)
+  const shift = deriveShift(dt)
+
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
 
   const parsed = vals.map(v => parseFloat(v))
-  const allValid = parsed.every(v => !isNaN(v))
-  const avg = allValid ? parsed.reduce((a, b) => a + b, 0) / 5 : null
-  const r = allValid ? Math.max(...parsed) - Math.min(...parsed) : null
+  const isNP = lot.trim().toUpperCase() === 'NP'
+  const allValid = isNP || (parsed.every(v => !isNaN(v)) && lot.trim().length > 0)
+  const avg = allValid && !isNP ? parsed.reduce((a, b) => a + b, 0) / 5 : null
+  const r = allValid && !isNP ? Math.max(...parsed) - Math.min(...parsed) : null
 
-  // ← แก้: ใช้ getXBarStatus จาก helpers แทน inline logic
   const avgStatus = avg !== null ? getXBarStatus(avg, spec) : null
-
-  // ← เพิ่ม: rStatus
   const rStatus = r !== null ? getRStatus(r, spec) : null
 
   useEffect(() => {
@@ -64,12 +68,20 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
   }, [onClose])
 
   const handleSave = async () => {
-    if (!allValid) return
-    setSaving(true); setError(null)
-    try {
-      await updateInlineRow(point.ID, {
+    setSaving(true)
+    setError(null)
+    console.log('[DEBUG] handleSave | point:', point)
+    console.log('[DEBUG] handleSave | props processId:', processId)
+    const payload = {
         x1: parsed[0], x2: parsed[1], x3: parsed[2], x4: parsed[3], x5: parsed[4],
-      })
+        lotMO: lot.trim().toUpperCase(),
+        dateTime: dt.replace('T', ' ') + ':00',
+        processId: point.ProcessID || (point as any).processId || processId,
+        shift: shift,
+    }
+    console.log('[DEBUG] handleSave | payload to send:', payload)
+    try {
+      await updateInlineRow(point.ID, payload)
       onSaved()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
@@ -97,7 +109,6 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
         aria-modal="true"
         aria-labelledby="edit-modal-title"
       >
-        {/* ── Header ── */}
         <div className={styles.modalHeader}>
           <div className={styles.modalTitleGroup}>
             <h3 id="edit-modal-title" className={styles.modalTitle}>
@@ -108,7 +119,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
               <span className={styles.modalMetaDot} />
               <span>{point.LotMO}</span>
               <span className={styles.modalMetaDot} />
-              <span>Shift {point.Shift}</span>
+              <span>Shift {shift}</span>
             </div>
           </div>
           <button
@@ -118,10 +129,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
           >✕</button>
         </div>
 
-        {/* ── Body ── */}
         <div className={styles.modalBody}>
-
-          {/* Spec reference strip */}
           <div className={styles.specStrip}>
             {[
               { label: 'MAX', value: spec.MaxVal, cls: styles.specStripUsl },
@@ -139,9 +147,34 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
             ))}
           </div>
 
+          <div style={{ marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <label className={styles.valLabel}>Date & Time</label>
+              <input
+                type="datetime-local"
+                className={styles.valInput}
+                style={{ width: 280, textAlign: 'center', marginTop: 4 }}
+                value={dt}
+                onChange={e => { setDt(e.target.value); setError(null) }}
+                disabled={saving}
+              />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <label className={styles.valLabel}>Lot / MO</label>
+              <input
+                type="text"
+                className={styles.valInput}
+                style={{ width: 280, textAlign: 'center', marginTop: 4, textTransform: 'toUpperCase' }}
+                value={lot}
+                onChange={e => { setLot(e.target.value); setError(null) }}
+                disabled={saving}
+                placeholder="Lot..."
+              />
+            </div>
+          </div>
+
           <div className={styles.sectionLabel}>Measurements X1 – X5</div>
 
-          {/* Value inputs */}
           <div className={styles.valInputs}>
             {vals.map((v, i) => {
               const num = parseFloat(v)
@@ -167,18 +200,6 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
                     disabled={saving}
                     aria-label={`X${i + 1} measurement`}
                   />
-                  {outSpec && !invalid && (
-                    <span className={styles.valWarnText}>
-                      {/* {num > spec.MaxVal
-                        ? `▲ +${(num - spec.MaxVal).toFixed(2)}`
-                        : `▼ -${Math.abs(num - spec.MinVal).toFixed(2)}`} */}
-                    </span>
-                  )}
-                  {/* {outSpec && !invalid && (
-                    <span className={styles.valWarnText}>
-                      {num > spec.MaxVal ? '▲ USL' : '▼ LSL'}
-                    </span>
-                  )} */}
                   {invalid && (
                     <span className={styles.valErrorText}>Invalid</span>
                   )}
@@ -189,10 +210,7 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
 
           <div className={styles.sectionLabel}>Live Preview</div>
 
-          {/* Preview stats */}
           <div className={styles.previewStats}>
-
-            {/* ── X̄ Mean ── */}
             <div
               className={styles.previewStat}
               style={{
@@ -206,17 +224,15 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
               <span
                 className={styles.previewValue}
                 style={{
-                  // ← แก้: สีตาม status ทั้ง 3 ระดับ
                   color: avgStatus === 'ooc' ? '#dc2626'
                     : avgStatus === 'warn' ? '#d97706'
-                      : avg !== null ? '#059669'
-                        : 'var(--text-300)',
+                    : avg !== null ? '#059669'
+                    : 'var(--text-300)',
                 }}
               >
                 {avg !== null ? avg.toFixed(2) : '—'}
               </span>
               <span className={styles.previewSub}>
-                {/* ← แก้: text ตาม status */}
                 {avgStatus === 'ooc' ? '⚠ Out of spec'
                   : avgStatus === 'warn' ? '⚠ Near limit'
                     : avg !== null ? 'In range'
@@ -224,11 +240,9 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
               </span>
             </div>
 
-            {/* ── R Range ── */}
             <div
               className={styles.previewStat}
               style={{
-                // ← แก้: สีตาม rStatus
                 '--stat-color': rStatus === 'ooc' ? '#dc2626'
                   : rStatus === 'warn' ? '#d97706'
                     : r !== null ? '#059669'
@@ -239,38 +253,27 @@ export default function EditModal({ point, spec, onClose, onSaved, onDelete }: E
               <span
                 className={styles.previewValue}
                 style={{
-                  // ← แก้: สีตาม rStatus
                   color: rStatus === 'ooc' ? '#dc2626'
                     : rStatus === 'warn' ? '#d97706'
-                      : r !== null ? '#059669'
-                        : 'var(--text-300)',
+                    : r !== null ? '#059669'
+                    : 'var(--text-300)',
                 }}
               >
                 {r !== null ? r.toFixed(2) : '—'}
               </span>
               <span className={styles.previewSub}>
-                {/* ← แก้: text ตาม rStatus */}
                 {rStatus === 'ooc' ? '⚠ Exceeds R-UCL'
                   : rStatus === 'warn' ? '⚠ Near R-UCL'
                     : r !== null ? 'max − min'
                       : 'Enter values'}
               </span>
             </div>
-
           </div>
 
           {error && <p className={styles.modalError}>{error}</p>}
         </div>
 
-        {/* ── Footer ── */}
         <div className={styles.modalFooter}>
-          {/*<button
-            className={`${topbarStyles.btnDanger} ${confirmDel ? topbarStyles.btnDangerConfirm : ''}`}
-            onClick={handleDelete}
-            disabled={saving || deleting}
-          >
-            {deleting ? 'Deleting…' : confirmDel ? '⚠ Confirm Delete' : 'Delete'}
-          </button>*/}
           {confirmDel && (
             <button
               className={topbarStyles.btnSecondary}

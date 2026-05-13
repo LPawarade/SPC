@@ -159,6 +159,7 @@ export default function RefrigeratorPage() {
           record={s.editRecord}
           spec={s.trendSpec}
           process="Frige"
+          processId={s.trendSpec.processId}
           onClose={() => s.setEditRecord(null)}
           onSaved={s.handleSaved}
           onDelete={(id: number) => {
@@ -192,11 +193,27 @@ export default function RefrigeratorPage() {
             control: s.dailySpec.cl ?? (s.dailySpec.max + s.dailySpec.min) / 2,
             lowerControl: s.dailySpec.lcl ?? s.dailySpec.min,
             unit: s.dailySpec.unit,
+            processId: s.dailySpec.processId,
           }}
+          processId={s.dailySpec.processId}
           onClose={() => s.setEditDailyRecord(null)}
-          onSaved={(updated: { id: number; date: string; time: string; shift: string; temp: number; judge: string; mcNo: string }) => {
+          onSaved={(updated: any) => {
             s.setDRecords((prev) =>
-              prev.map((r) => (r.id === updated.id ? updated as typeof r : r)),
+              prev
+                .map((r) =>
+                  r.id === updated.id
+                    ? {
+                        ...r,
+                        date: updated.date,
+                        time: updated.time,
+                        temp: updated.temp,
+                        shift: updated.shift,
+                        mcNo: updated.mcNo,
+                        judge: updated.judge,
+                      }
+                    : r,
+                )
+                .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)),
             );
             s.setEditDailyRecord(null);
           }}

@@ -188,7 +188,6 @@ const handleModelChange = useCallback(async (val: string) => {
     ).catch(() => [] as MachineOption[])
     setMachines(data)
   }, [filtersRef])
-
   const handleMachineChange = useCallback((machine: string) => {
     const m = machines.find(x => x.Machine === machine)
     setFilters(p => ({
@@ -198,6 +197,7 @@ const handleModelChange = useCallback(async (val: string) => {
       // ถ้าแยก setState จะมีหนึ่ง render ที่ machine set แล้ว แต่ specId ยังเป็น undefined
       // ทำให้ Apply button disabled กะพริบก่อน enable
       specId: m?.SpecInlineID,
+      processId: m?.ProcessID,
     }))
   }, [machines])
 

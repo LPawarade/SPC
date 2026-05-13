@@ -84,7 +84,7 @@ export function useRefrigeratorPage() {
   );
 
   // ── custom hooks ──────────────────────────────────────────────────────
-  const isAdmin = role === "admin";
+  const isAdmin = role === "admin" || role === "supervisor";
   const {
     findSpec,
     loading: specLoading,
@@ -125,6 +125,7 @@ export function useRefrigeratorPage() {
       cl: found?.CL ?? null,
       lcl: found?.LCL ?? null,
       min: found?.MinVal ?? 0,
+      processId: found?.ProcessID ?? 0,
       unit: found?.Unit ?? "°C",
       iMax: found?.I_Max ?? null,
       iCl: found?.I_CL ?? null,   // ← เพิ่ม
@@ -132,6 +133,9 @@ export function useRefrigeratorPage() {
       mrMax: found?.MR_Max ?? null,
       mrCl: found?.MR_CL ?? null,  // ← เพิ่ม
       mrMin: found?.MR_Min ?? null,
+      rUcl: found?.R_UCL ?? null,
+      rCl: found?.R_CL ?? null,
+      rLcl: found?.R_LCL ?? null,
     };
   }, [findSpec, tMachineNo]);
 
@@ -146,6 +150,7 @@ export function useRefrigeratorPage() {
       cl: found?.CL ?? null,
       lcl: found?.LCL ?? null,
       min: found?.MinVal ?? 0,
+      processId: found?.ProcessID ?? 0,
       unit: found?.Unit ?? "°C",
       iMax: found?.I_Max ?? null,
       iCl: found?.I_CL ?? null,   // ← เพิ่ม
@@ -153,6 +158,9 @@ export function useRefrigeratorPage() {
       mrMax: found?.MR_Max ?? null,
       mrCl: found?.MR_CL ?? null,  // ← เพิ่ม
       mrMin: found?.MR_Min ?? null,
+      rUcl: found?.R_UCL ?? null,
+      rCl: found?.R_CL ?? null,
+      rLcl: found?.R_LCL ?? null,
     };
   }, [findSpec, dMachineNo]);
 
@@ -278,6 +286,7 @@ export function useRefrigeratorPage() {
         cl: found.CL ?? null,
         lcl: found.LCL ?? null,
         min: found.MinVal ?? 0,
+        processId: found.ProcessID ?? 0,
         unit: found.Unit ?? "°C",
         iMax: found.I_Max ?? null,
         iCl: found.I_CL ?? null,
@@ -285,6 +294,9 @@ export function useRefrigeratorPage() {
         mrMax: found.MR_Max ?? null,
         mrCl: found.MR_CL ?? null,
         mrMin: found.MR_Min ?? null,
+        rUcl: found.R_UCL ?? null,
+        rCl: found.R_CL ?? null,
+        rLcl: found.R_LCL ?? null,
       };
   
       const rows = await fetchData(
@@ -295,6 +307,7 @@ export function useRefrigeratorPage() {
           month: Number(m),
           year: Number(y),
           useReal: isReal,
+          fullModelId: found.FullModelID ?? fullModelId ?? undefined,
         },
         ctrl.signal,
       );
@@ -357,6 +370,7 @@ const handleDailyApply = useCallback(async () => {
       cl: found.CL ?? null,
       lcl: found.LCL ?? null,
       min: found.MinVal ?? 0,
+      processId: found.ProcessID ?? 0,
       unit: found.Unit ?? "°C",
       iMax: found.I_Max ?? null,
       iCl: found.I_CL ?? null,
@@ -364,6 +378,9 @@ const handleDailyApply = useCallback(async () => {
       mrMax: found.MR_Max ?? null,
       mrCl: found.MR_CL ?? null,
       mrMin: found.MR_Min ?? null,
+      rUcl: found.R_UCL ?? null,
+      rCl: found.R_CL ?? null,
+      rLcl: found.R_LCL ?? null,
     };
 
     const rows = await fetchData(
@@ -375,6 +392,7 @@ const handleDailyApply = useCallback(async () => {
         endDate: dDate,
         shift: dShift && dShift !== "ALL" ? dShift : undefined,
         useReal: isReal,
+        fullModelId: found.FullModelID ?? fullModelId ?? undefined,
       },
       ctrl.signal,
     );
@@ -448,7 +466,11 @@ const handleDailyApply = useCallback(async () => {
 
   // ── Trend CRUD ────────────────────────────────────────────────────────
   const handleSaved = useCallback((updated: TempRecord) => {
-    setTRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    setTRecords((prev) =>
+      prev
+        .map((r) => (r.id === updated.id ? updated : r))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+    );
     setEditRecord(null);
   }, []);
 
@@ -489,6 +511,7 @@ const handleDailyApply = useCallback(async () => {
       await insertOfflineRow({
         process: "Frige",
         specId: found.SpecOfflineID,
+        processId: found.ProcessID,
         dateTime: `${draft.date}T${draft.time}:00`,
         shift: derivedShiftVal,
         avg: draftTempParsed,
@@ -526,6 +549,7 @@ const handleDailyApply = useCallback(async () => {
       await insertOfflineRow({
         process: "Frige",
         specId: found.SpecOfflineID,
+        processId: found.ProcessID,
         dateTime: `${dailyDraft.date}T${dailyDraft.time}:00`,
         shift: derivedDailyShift || "A",
         avg: dailyDraftTempParsed,
@@ -625,6 +649,7 @@ const tChartData = useMemo(() => {
         label:  fmtTime(r.time),
         temp:   r.temp,
         time:   r.time,
+        date:   r.date,
         shift:  r.shift,
         judge:  r.judge,
         id:     r.id,

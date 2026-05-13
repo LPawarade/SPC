@@ -1,5 +1,5 @@
-// refrigerator/tooltips.tsx — Chart tooltip components
 import type { TempSpec } from "@/app/lib/offlineTypes";
+import { fmtDate } from "@/app/lib/offlineUtils";
 import type { TrendChartPoint, DailyDotPayload } from "./types";
 
 // ── Tooltip — Trend ───────────────────────────────────────────────────────
@@ -17,40 +17,40 @@ export function TrendTooltip({ active, payload, spec }: {
       background: "var(--surface-0)",
       border: `1px solid ${isOoc ? "#fca5a5" : "var(--border-default)"}`,
       borderRadius: 8,
-      padding: "10px 14px",
-      fontSize: 12,
+      padding: "12px 16px",
+      fontSize: 14,
       fontFamily: "var(--font-mono)",
       boxShadow: "0 8px 24px rgba(0,0,0,.14)",
-      minWidth: 170,
+      minWidth: 190,
     }}>
       {(isOoc || isWarn) && (
         <div style={{
           background: isOoc ? "#dc2626" : "#d97706",
           color: "#fff",
-          fontSize: 9,
+          fontSize: 11,
           fontWeight: 800,
           letterSpacing: ".12em",
-          padding: "2px 7px",
+          padding: "2px 8px",
           borderRadius: 4,
           display: "inline-block",
-          marginBottom: 7,
+          marginBottom: 8,
         }}>
           {isOoc ? "OUT OF CONTROL" : "WARNING"}
         </div>
       )}
-      <div style={{ fontWeight: 700, fontSize: 11, color: "var(--text-700)", marginBottom: 6 }}>
-        {d.rawDate} {d.rawTime}
+      <div style={{ fontWeight: 700, fontSize: 14, color: "var(--text-700)", marginBottom: 8 }}>
+        {fmtDate(d.rawDate)} {d.rawTime}
       </div>
       <div style={{
         display: "flex",
         justifyContent: "space-between",
         alignItems: "baseline",
         borderTop: "1px solid var(--border-default)",
-        paddingTop: 6,
+        paddingTop: 8,
       }}>
-        <span style={{ fontSize: 11, color: "var(--text-500)", fontWeight: 600 }}>Temp</span>
+        <span style={{ fontSize: 13, color: "var(--text-500)", fontWeight: 600 }}>Temp</span>
         <span style={{
-          fontSize: 20,
+          fontSize: 26,
           fontWeight: 800,
           fontVariantNumeric: "tabular-nums",
           color: isOoc ? "#dc2626" : isWarn ? "#d97706" : "#059669",
@@ -84,37 +84,39 @@ export function DailyTooltip({
       background: "var(--surface-0)",
       border: `1px solid ${isNG ? "#fca5a5" : isWarn ? "#fcd34d" : "var(--border-default)"}`,
       borderRadius: 8,
-      padding: "10px 14px",
-      fontSize: 12,
+      padding: "12px 16px",
+      fontSize: 14,
       fontFamily: "var(--font-mono)",
       boxShadow: "0 8px 24px rgba(0,0,0,.14)",
-      minWidth: 160,
+      minWidth: 180,
     }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-        <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-700)" }}>
-          {d.time}
-        </span>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 8 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-700)" }}>
+          {fmtDate(d.date)} {d.time}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <span style={{
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: 800,
           color: shiftColor[d.shift] ?? "var(--text-400)",
-          padding: "1px 6px",
+          padding: "2px 8px",
           background: `${shiftColor[d.shift] ?? "#94a3b8"}18`,
-          borderRadius: 3,
+          borderRadius: 4,
         }}>
           Shift {d.shift}
         </span>
       </div>
+    </div>
       <div style={{
         display: "flex",
         justifyContent: "space-between",
         alignItems: "baseline",
         borderTop: "1px solid var(--border-subtle)",
-        paddingTop: 6,
+        paddingTop: 8,
       }}>
-        <span style={{ fontSize: 11, color: "var(--text-500)", fontWeight: 600 }}>Temp</span>
+        <span style={{ fontSize: 13, color: "var(--text-500)", fontWeight: 600 }}>Temp</span>
         <span style={{
-          fontSize: 22,
+          fontSize: 26,
           fontWeight: 800,
           // ✅ สีตรงกับ zone: ooc=แดง, warn=เหลือง, ok=เขียว
           color: isNG ? "#dc2626" : isWarn ? "#d97706" : "#059669",

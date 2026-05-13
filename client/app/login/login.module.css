@@ -185,7 +185,7 @@
   border: 1.5px solid var(--border);
   border-radius: 10px;
   font-family: var(--font-sans);
-  font-size: 0.875rem;
+  font-size: 1.125rem;
   color: var(--text-primary);
   background: var(--bg-input);
   outline: none;
@@ -200,6 +200,10 @@
 .input:focus {
   border-color: var(--border-focus);
   box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.upper {
+  text-transform: uppercase;
 }
 
 /* ── Autofill styling ── */

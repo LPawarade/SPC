@@ -18,10 +18,10 @@ export function formatThaiDateTime(raw: string | undefined): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Bangkok',
     day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', hour12: false,
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
   }).formatToParts(d)
   const get = (type: string) => parts.find(p => p.type === type)?.value ?? '00'
-  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`
+  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}:${get('second')}`
 }
 
 // ── DotRenderer ───────────────────────────────────────────────────────────
@@ -38,9 +38,10 @@ export interface DotRendererProps {
   valueKey?: 'avg' | 'r'
   isAdmin?: boolean
   onClick?: (point: ChartDataPoint) => void
+  active?: boolean // ← เพิ่ม
 }
 export function DotRenderer({
-  cx, cy, payload, spec, valueKey, isAdmin, onClick,
+  cx, cy, payload, spec, valueKey, isAdmin, onClick, active,
 }: DotRendererProps) {
   if (!cx || !cy || !payload || !spec) return null
 
@@ -53,11 +54,15 @@ export function DotRenderer({
 
   // WHY: config object แทน if-else chain
   // อ่านง่ายกว่า ไม่มี fallthrough risk และ TypeScript จะ warn ถ้า status ขาด case
-  const cfg = {
+  const cfg = { ...{
     ooc: { fill: '#dc2626', r: 6, pulse: true },
     warn: { fill: '#d97706', r: 4.5, pulse: false },
     ok: { fill: '#059669', r: 4, pulse: false },
-  }[status]
+  }[status] }
+
+  if (active) {
+    cfg.r += 2 // Increase radius when active
+  }
 
   return (
     <g
@@ -105,9 +110,9 @@ function XValueRows({
         const outSpec = highlightOutSpec && spec && (xVal > spec.MaxVal || xVal < spec.MinVal)
         return (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 10, color: 'var(--text-400)', fontWeight: 600 }}>X{i}</span>
+            <span style={{ fontSize: 12, color: 'var(--text-400)', fontWeight: 600 }}>X{i}</span>
             <span style={{
-              fontSize: 11, fontWeight: 700,
+              fontSize: 13, fontWeight: 700,
               fontVariantNumeric: 'tabular-nums',
               color: outSpec ? '#dc2626' : 'var(--text-600)',
             }}>
@@ -126,22 +131,22 @@ function XValueRows({
 const tooltipBaseStyle: React.CSSProperties = {
   background: 'var(--surface-0)',
   borderRadius: 8,
-  padding: '10px 14px',
-  fontSize: 12,
+  padding: '12px 16px',
+  fontSize: 14,
   boxShadow: '0 8px 24px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.07)',
   fontFamily: 'var(--font-mono)',
-  minWidth: 200,
+  minWidth: 220,
 }
 
 const statusBadgeBase: React.CSSProperties = {
   color: '#fff',
-  fontSize: 9,
+  fontSize: 11,
   fontWeight: 800,
   letterSpacing: '.12em',
-  padding: '2px 7px',
+  padding: '2px 8px',
   borderRadius: 4,
   display: 'inline-block',
-  marginBottom: 7,
+  marginBottom: 8,
   textTransform: 'uppercase',
 }
 
@@ -177,11 +182,11 @@ export function XBarTooltip({ active, payload, spec }: TooltipProps) {
           {isOOC ? 'OOC' : 'WARN'}
         </div>
       )}
-      <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--text-700)', marginBottom: 2 }}>
+      <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-700)', marginBottom: 4 }}>
         {formatThaiDateTime(d.label)}
       </div>
-      <div style={{ fontSize: 10, color: 'var(--text-400)', marginBottom: 8 }}>
-        Shift {d.Shift}
+      <div style={{ fontSize: 12, color: 'var(--text-400)', marginBottom: 10 }}>
+        Lot: {d.LotMO || '—'}
       </div>
 
       <XValueRows payload={d} spec={spec} highlightOutSpec />
@@ -191,9 +196,9 @@ export function XBarTooltip({ active, payload, spec }: TooltipProps) {
         borderTop: '1px solid var(--border-default)',
         paddingTop: 6, marginBottom: warningMsg ? 6 : 0,
       }}>
-        <span style={{ fontSize: 11, color: 'var(--text-500)', fontWeight: 600 }}>X̄ Avg</span>
+        <span style={{ fontSize: 13, color: 'var(--text-500)', fontWeight: 600 }}>X̄ Avg</span>
         <span style={{
-          fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
+          fontSize: 26, fontWeight: 800, fontVariantNumeric: 'tabular-nums',
           color: isOOC ? '#dc2626' : isWarn ? '#d97706' : '#059669',
           letterSpacing: '-.01em',
         }}>
@@ -201,7 +206,7 @@ export function XBarTooltip({ active, payload, spec }: TooltipProps) {
         </span>
       </div>
       {warningMsg && (
-        <div style={{ fontSize: 10, color: isOOC ? '#dc2626' : '#d97706', fontWeight: 700 }}>
+        <div style={{ fontSize: 12, color: isOOC ? '#dc2626' : '#d97706', fontWeight: 700 }}>
           {warningMsg}
         </div>
       )}
@@ -230,11 +235,11 @@ export function RTooltip({ active, payload, spec }: TooltipProps) {
           {isOOC ? 'OOC' : 'WARN'}
         </div>
       )}
-      <div style={{ fontWeight: 700, fontSize: 11, color: 'var(--text-700)', marginBottom: 8 }}>
+      <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-700)', marginBottom: 10 }}>
         {formatThaiDateTime(d.label)}
       </div>
-      <div style={{ fontSize: 10, color: 'var(--text-400)', marginBottom: 8 }}>
-        Shift {d.Shift}
+      <div style={{ fontSize: 12, color: 'var(--text-400)', marginBottom: 10 }}>
+        Lot {d.LotMO || '—'}
       </div>
 
       {/* WHY: RTooltip ไม่ highlight out-spec เพราะ R chart วัด variability ไม่ใช่ absolute value */}
@@ -279,9 +284,9 @@ export function LegendGroup({ items }: LegendGroupProps) {
             flexShrink: 0, opacity: 0.9,
           }} />
           <span style={{
-            fontSize: 10, color: 'var(--text-500)',
+            fontSize: 13, color: item.color,
             fontFamily: 'var(--font-mono)', letterSpacing: '.04em',
-            whiteSpace: 'nowrap', fontWeight: 600,
+            whiteSpace: 'nowrap', fontWeight: 700,
           }}>
             {item.label}
           </span>

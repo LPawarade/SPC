@@ -29,6 +29,17 @@ export function fmtDate(d: string): string {
  */
 export function parseThaiDateTime(raw: string | undefined): { date: string, time: string } {
   if (!raw) return { date: '', time: '' }
+  
+  // WHY: ถ้าเป็น string ที่มาจากการ serialize แบบใหม่ (ไม่มี Z หรือ +07:00)
+  // ให้ split ตรงๆ เพื่อรักษาเวลาเดิมไว้ ไม่ให้โดน Timezone shift
+  if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}$/.test(raw)) {
+    const [datePart, timePart] = raw.includes("T") ? raw.split("T") : raw.split(" ")
+    return {
+      date: datePart,
+      time: timePart
+    }
+  }
+
   const d = new Date(raw)
   if (isNaN(d.getTime())) {
     const s = String(raw)

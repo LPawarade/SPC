@@ -20,6 +20,7 @@ import layoutStyles from "../styles/layout.module.css";
 import { useColResize, ResizeHandle } from "../TableResize";
 import { STATUS_COLOR, SHIFT_COLOR, getIStatus, type IChartPoint } from "./types";
 import { ITooltip, MRTooltip } from "./tooltips";
+import { LegendGroup } from "@/app/components/InlineChartPrimitives";
 import type { useWeightPage } from "./useWeightPage";
 
 type S = ReturnType<typeof useWeightPage>;
@@ -437,26 +438,26 @@ export default function WeightContent({ s }: { s: S }) {
               <div className={chartStyles.chartHeader}>
                 <h3 className={chartStyles.chartTitle}>{s.isOil ? "X-Bar Chart" : "I-Chart"}</h3>
                 <div className={chartStyles.chartLegend}>
-                  {!s.showTable &&
-                    [
-                      ...(s.spec.ucl != null ? [{ color: s.colors.warning, label: `${s.isOil ? 'UCL' : 'I-Max'} ${s.spec.ucl} / ${s.isOil ? 'LCL' : 'I-Min'} ${s.spec.lcl} ${s.spec.unit}`, dashed: true }] : []),
-                      { color: s.colors.cl, label: `${s.isOil ? 'CL' : 'I-CL'} ${s.spec.cl ?? "—"} ${s.spec.unit}`, dashed: false },
-                    ].map((item, i) => (
-                      <div key={i} style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                        <span
-                          style={{
-                            display: "inline-block",
-                            width: 22,
-                            height: 0,
-                            borderTop: `${item.dashed ? "2px dashed" : "2px solid"} ${item.color}`,
-                            opacity: 0.9,
-                          }}
-                        />
-                        <span style={{ fontSize: 10, color: "var(--text-500)", fontFamily: "var(--font-mono)", fontWeight: 600, whiteSpace: "nowrap" }}>
-                          {item.label}
-                        </span>
-                      </div>
-                    ))}
+                  {!s.showTable && (
+                    <LegendGroup
+                      items={[
+                        ...(s.spec.ucl != null
+                          ? [
+                              {
+                                color: s.colors.warning,
+                                label: `${s.isOil ? "UCL" : "I-Max"} ${s.spec.ucl} / ${s.isOil ? "LCL" : "I-Min"} ${s.spec.lcl} ${s.spec.unit}`,
+                                dashed: true,
+                              },
+                            ]
+                          : []),
+                        {
+                          color: s.colors.cl,
+                          label: `${s.isOil ? "CL" : "I-CL"} ${s.spec.cl ?? "—"} ${s.spec.unit}`,
+                          solid: true,
+                        },
+                      ]}
+                    />
+                  )}
                   <button
                     className={chartStyles.tableToggleBtn}
                     onClick={() => {
@@ -510,23 +511,58 @@ function _IChart({ s }: { s: S }) {
             </linearGradient>
           </defs>
           <CartesianGrid stroke={s.colors.grid} vertical={false} />
-          <XAxis dataKey="label" stroke={s.colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: s.colors.axis }} tickLine={false} axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={s.tickInterval} height={80} />
-          <YAxis domain={s.iDomain} ticks={s.iTicks} interval={0} tick={{ fontSize: 11, fill: s.colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(3)} width={58} />
+          <XAxis dataKey="label" stroke={s.colors.axis} tick={{ fontSize: 14, dy: 10, dx: 14, fill: "#4b5563", fontWeight: 700 }} tickLine={false} axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={s.tickInterval} height={90} />
+          <YAxis 
+            domain={s.iDomain} 
+            ticks={s.iTicks} 
+            interval={0} 
+            tick={(props: any) => {
+              const { x, y, payload } = props;
+              const val = payload.value;
+              let fill = "#111827";
+              if (s.spec) {
+                if (s.spec.ucl != null && Math.abs(val - s.spec.ucl) < 0.0001) fill = s.colors.warning;
+                else if (s.spec.lcl != null && Math.abs(val - s.spec.lcl) < 0.0001) fill = s.colors.warning;
+                else if (s.spec.cl != null && Math.abs(val - s.spec.cl) < 0.0001) fill = s.colors.cl;
+              }
+              return (
+                <text x={x - 8} y={y + 4} textAnchor="end" fill={fill} fontSize={16} fontWeight={700}>
+                  {val.toFixed(3)}
+                </text>
+              );
+            }}
+            tickLine={false} 
+            axisLine={false} 
+            width={85} 
+          />
           <Tooltip
             content={<ITooltip spec={s.spec} isX2867={s.isX2867} isOil={s.isOil} is3Points={s.is3Points} />}
             cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }}
           />
-          {s.spec.ucl != null && <ReferenceLine y={s.spec.ucl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-          {s.spec.lcl != null && <ReferenceLine y={s.spec.lcl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.2} strokeOpacity={0.85} />}
-          {s.spec.cl != null && <ReferenceLine y={s.spec.cl} stroke={s.colors.cl} strokeWidth={1.5} strokeOpacity={0.6} />}
-          <Area type="monotone" dataKey="value" stroke="none" fill="url(#iGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.chartData.length < 200} />
-          <Line type="monotone" dataKey="value" stroke={s.colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
+          {s.spec.ucl != null && <ReferenceLine y={s.spec.ucl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />}
+          {s.spec.lcl != null && <ReferenceLine y={s.spec.lcl} stroke={s.colors.warning} strokeDasharray="5 3" strokeWidth={1.5} strokeOpacity={0.85} />}
+          {s.spec.cl != null && <ReferenceLine y={s.spec.cl} stroke={s.colors.cl} strokeWidth={2} strokeOpacity={0.6} />}
+          <Area type="linear" dataKey="value" stroke="none" fill="url(#iGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.chartData.length < 200} />
+          <Line type="linear" dataKey="value" stroke={s.colors.accent} strokeWidth={2.5} strokeOpacity={0.95}
             dot={(p: { cx?: number; cy?: number; payload?: IChartPoint }) => {
               if (!p.payload?.id && !p.payload?.label) return <g key="empty" />;
               if ((p.payload?.lot ?? '').trim().toUpperCase() === 'NP') return <g key="np" />;
               return <OfflineDot key={`i-${p.payload?.id}`} cx={p.cx} cy={p.cy} status={p.payload?.status ?? "ok"} isAdmin={s.isAdmin && !s.isReal} onClick={() => p.payload && s.handleDotClick(p.payload.id)} />;
             }}
-            activeDot={false} isAnimationActive={s.chartData.length < 200}
+            activeDot={(p: any) => {
+              if (!p.payload?.id) return <g />;
+              return (
+                <OfflineDot
+                  cx={p.cx}
+                  cy={p.cy}
+                  status={p.payload?.status ?? "ok"}
+                  active
+                  isAdmin={s.isAdmin && !s.isReal}
+                  onClick={() => p.payload && s.handleDotClick(p.payload.id)}
+                />
+              );
+            }} 
+            isAnimationActive={s.chartData.length < 200}
           />
         </LineChart>
       </ResponsiveContainer>
@@ -540,34 +576,22 @@ function _MRChart({ s }: { s: S }) {
       <div className={chartStyles.chartHeader}>
         <h3 className={chartStyles.chartTitle}>{s.isOil ? "R-Chart" : "MR-Chart"}</h3>
         <div className={chartStyles.chartLegend}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-            <span style={{
-              display: "inline-block", width: 22, height: 0,
-              borderTop: `2px dashed ${s.colors.error}`,
-              opacity: 0.9
-            }} />
-            <span style={{ fontSize: 10, color: "var(--text-500)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>
-              {s.isOil ? "R-UCL" : "MR-Max"} {s.spec.mrUcl}
-            </span>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-            <span style={{ display: "inline-block", width: 22, height: 0, borderTop: "2px solid #16a34a", opacity: 0.9 }} />
-            <span style={{ fontSize: 10, color: "var(--text-500)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>
-              {s.isOil ? "R-CL" : "MR-CL"} {s.spec.mrCl}
-            </span>
-          </div>
-          {s.spec.mrLcl != null && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-              <span style={{
-                display: "inline-block", width: 22, height: 0,
-                borderTop: `2px dashed ${s.colors.error}`,
-                opacity: 0.9
-              }} />
-              <span style={{ fontSize: 10, color: "var(--text-500)", fontFamily: "var(--font-mono)", fontWeight: 600 }}>
-                {s.isOil ? "R-LCL" : "MR-Min"} {s.spec.mrLcl}
-              </span>
-            </div>
-          )}
+          <LegendGroup
+            items={[
+              {
+                color: s.colors.error,
+                label: s.spec.mrLcl != null
+                  ? `${s.isOil ? "R-UCL" : "MR-Max"} ${s.spec.mrUcl} / ${s.isOil ? "R-LCL" : "MR-Min"} ${s.spec.mrLcl} ${s.spec.unit}`
+                  : `${s.isOil ? "R-UCL" : "MR-Max"} ${s.spec.mrUcl} ${s.spec.unit}`,
+                dashed: true,
+              },
+              {
+                color: "#16a34a",
+                label: `${s.isOil ? "R-CL" : "MR-CL"} ${s.spec.mrCl} ${s.spec.unit}`,
+                solid: true,
+              },
+            ]}
+          />
         </div>
       </div>
       <div className={chartStyles.chartWrap}>
@@ -580,8 +604,30 @@ function _MRChart({ s }: { s: S }) {
               </linearGradient>
             </defs>
             <CartesianGrid stroke={s.colors.grid} vertical={false} />
-            <XAxis dataKey="label" stroke={s.colors.axis} tick={{ fontSize: 10, dy: 10, dx: 14, fill: s.colors.axis }} tickLine={false} axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={s.tickInterval} height={80} />
-            <YAxis domain={s.mrDomain} ticks={s.mrTicks} interval={0} tick={{ fontSize: 11, fill: s.colors.axis }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(3)} width={58} />
+            <XAxis dataKey="label" stroke={s.colors.axis} tick={{ fontSize: 14, dy: 10, dx: 14, fill: "#4b5563", fontWeight: 700 }} tickLine={false} axisLine={{ stroke: s.colors.axis, strokeOpacity: 0.4 }} angle={40} textAnchor="start" interval={s.tickInterval} height={90} />
+            <YAxis 
+              domain={s.mrDomain} 
+              ticks={s.mrTicks} 
+              interval={0} 
+              tick={(props: any) => {
+                const { x, y, payload } = props;
+                const val = payload.value;
+                let fill = "#111827";
+                if (s.spec) {
+                  if (s.spec.mrUcl != null && Math.abs(val - s.spec.mrUcl) < 0.0001) fill = s.colors.error;
+                  else if (s.spec.mrLcl != null && Math.abs(val - s.spec.mrLcl) < 0.0001) fill = s.colors.error;
+                  else if (s.spec.mrCl != null && Math.abs(val - s.spec.mrCl) < 0.0001) fill = "#16a34a";
+                }
+                return (
+                  <text x={x - 8} y={y + 4} textAnchor="end" fill={fill} fontSize={16} fontWeight={700}>
+                    {val.toFixed(3)}
+                  </text>
+                );
+              }}
+              tickLine={false} 
+              axisLine={false} 
+              width={85} 
+            />
             <Tooltip content={<MRTooltip spec={s.spec} />} cursor={{ stroke: s.colors.axis, strokeWidth: 1, strokeDasharray: "4 2", opacity: 0.5 }} />
             {s.spec.mrUcl != null && (
               <ReferenceLine
@@ -593,7 +639,7 @@ function _MRChart({ s }: { s: S }) {
               />
             )}
             {s.spec.mrCl != null && (
-              <ReferenceLine y={s.spec.mrCl} stroke="#16a34a" strokeWidth={1.5} strokeOpacity={0.55} />
+              <ReferenceLine y={s.spec.mrCl} stroke="#16a34a" strokeWidth={2} strokeOpacity={0.55} />
             )}
             {s.spec.mrLcl != null && (
               <ReferenceLine
@@ -605,14 +651,27 @@ function _MRChart({ s }: { s: S }) {
               />
             )}
             <ReferenceLine y={0} stroke={s.colors.axis} strokeDasharray="2 2" strokeWidth={1} strokeOpacity={0.3} />
-            <Area type="monotone" dataKey="mr" stroke="none" fill="url(#mrGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.chartData.length < 200} />
-            <Line type="monotone" dataKey="mr" stroke="#0891b2" strokeWidth={2.5} strokeOpacity={0.95}
+            <Area type="linear" dataKey="mr" stroke="none" fill="url(#mrGrad)" dot={false} activeDot={false} legendType="none" isAnimationActive={s.chartData.length < 200} />
+            <Line type="linear" dataKey="mr" stroke="#0891b2" strokeWidth={2.5} strokeOpacity={0.95}
               dot={(p: { cx?: number; cy?: number; payload?: IChartPoint }) => {
                 if (!p.payload?.id && !p.payload?.label) return <g key="empty" />;
                 if ((p.payload?.lot ?? '').trim().toUpperCase() === 'NP') return <g key="np" />;
                 return <OfflineDot key={`mr-${p.payload?.id}`} cx={p.cx} cy={p.cy} status={p.payload?.mrStatus ?? "ok"} isAdmin={s.isAdmin && !s.isReal} onClick={() => p.payload && s.handleDotClick(p.payload.id)} />;
               }}
-              activeDot={false} isAnimationActive={s.chartData.length < 200}
+              activeDot={(p: any) => {
+                if (!p.payload?.id) return <g />;
+                return (
+                  <OfflineDot
+                    cx={p.cx}
+                    cy={p.cy}
+                    status={p.payload?.mrStatus ?? "ok"}
+                    active
+                    isAdmin={s.isAdmin && !s.isReal}
+                    onClick={() => p.payload && s.handleDotClick(p.payload.id)}
+                  />
+                );
+              }}
+              isAnimationActive={s.chartData.length < 200}
             />
           </LineChart>
         </ResponsiveContainer>
@@ -855,8 +914,8 @@ function _TrendTable({ s }: { s: S }) {
             <div className={tableStyles.insertField} style={{ flex: "1 1 auto", minWidth: 120, justifyContent: "flex-end" }}>
               <label className={tableStyles.insertLabel}>&nbsp;</label>
               <div style={{ display: "flex", gap: 6 }}>
-                <button className={tableStyles.clearInsertBtn} onClick={() => { s.setDraft({ date: "", time: "", shift: "", value: "", lot: "", head: "A", x1: "", x2: "", x3: "", x4: "", x5: "" }); s.setInsertError(null); }} disabled={s.inserting} type="button">Clear</button>
                 <button className={tableStyles.saveInsertBtn} onClick={s.handleInsert} disabled={s.inserting || !s.draftValid} type="button">{s.inserting ? "Saving..." : "Save"}</button>
+                <button className={tableStyles.clearInsertBtn} onClick={() => { s.setDraft({ date: "", time: "", shift: "", value: "", lot: "", head: "A", x1: "", x2: "", x3: "", x4: "", x5: "" }); s.setInsertError(null); }} disabled={s.inserting} type="button">Clear</button>
               </div>
             </div>
           </div>

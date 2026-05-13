@@ -136,6 +136,7 @@ export function filtersToParams(f: InlineFilters, useReal?: boolean): URLSearchP
   if (f.startDate) p.set('startDate', f.startDate)
   if (f.endDate) p.set('endDate', f.endDate)
   if (f.shift) p.set('shift', f.shift)
+  if (f.processId) p.set('processId', String(f.processId))
   // WHY: persist useReal ใน URL เพื่อให้ state ถูกต้องหลัง refresh
   // ถ้าไม่เก็บ URL user ที่เปิด real data จะกลับมาเห็น fake data ทุกครั้งที่ refresh
   if (useReal) p.set('useReal', 'true')
@@ -156,6 +157,7 @@ export function paramsToFilters(p: URLSearchParams): InlineFilters {
     startDate: p.get('startDate') ?? undefined,
     endDate: p.get('endDate') ?? undefined,
     shift: p.get('shift') ?? undefined,
+    processId: p.get('processId') ? +p.get('processId')! : undefined,
   }
 }
 
@@ -168,3 +170,36 @@ export function parseIsReal(p: URLSearchParams): boolean {
 export function isPrivileged(role: string): boolean {
   return role === 'admin' || role === 'supervisor'
 }
+
+// ── Shift schedule (global, inclusive start boundary) ───────────────────────
+export interface ShiftRange { label: string; startH: number; startM: number; endH: number; endM: number }
+
+export const SHIFT_SCHEDULE: ShiftRange[] = [
+  { label: 'A', startH: 7, startM: 0, endH: 15, endM: 9 },
+  { label: 'B', startH: 15, startM: 10, endH: 22, endM: 59 },
+  { label: 'C', startH: 23, startM: 0, endH: 6, endM: 59 },
+]
+
+function toMinutes(h: number, m: number): number { return h * 60 + m }
+
+export function deriveShift(timeStr: string): string {
+  if (!timeStr) return '—'
+  // Handle both "HH:mm" and "YYYY-MM-DDTHH:mm:ss"
+  const timePart = timeStr.includes('T') ? timeStr.split('T')[1] : timeStr
+  const [hStr, mStr] = timePart.split(':')
+  const h = parseInt(hStr ?? '0', 10)
+  const m = parseInt(mStr ?? '0', 10)
+  if (isNaN(h) || isNaN(m)) return '—'
+  const t = toMinutes(h, m)
+
+  for (const s of SHIFT_SCHEDULE) {
+    const start = toMinutes(s.startH, s.startM)
+    const end = toMinutes(s.endH, s.endM)
+    if (start <= end) {
+      if (t >= start && t <= end) return s.label
+    } else {
+      if (t >= start || t <= end) return s.label
+    }
+  }
+  return '—'
+}

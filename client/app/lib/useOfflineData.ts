@@ -21,6 +21,7 @@ interface FetchParams {
   head?: string
   useReal?: boolean
   model?: string
+  fullModelId?: number
 }
 
 export function useOfflineData() {

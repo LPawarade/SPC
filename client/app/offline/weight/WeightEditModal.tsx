@@ -8,13 +8,16 @@ import type { WeightRecord, WeightSpec } from '@/app/lib/offlineTypes'
 import topbarStyles from '@/app/inline/styles/topbar.module.css'
 import styles from '@/app/components/styles/EditModal.module.css'
 import { deleteOfflineRow, updateOfflineRow } from '@/app/lib/api'
+import { deriveShift } from '@/app/lib/inlineHelpers'
 import { preventPageUpDown, preventScrollChange } from '@/app/utils/inputHelpers'
+import { fmtDate } from '@/app/lib/offlineUtils'
 
 export interface WeightEditModalProps {
   record: WeightRecord
   spec: WeightSpec
   process: 'Adh' | 'Oil'
   isX2867: boolean
+  processId?: number
   onClose: () => void
   onSaved: (updated: WeightRecord) => void
   onDelete: (id: number) => void
@@ -41,7 +44,7 @@ const STATUS_COLOR: Record<ValueStatus, string> = {
 export default function WeightEditModal({
   record, spec, process: offlineProcess,
   isX2867: isX2867Prop,
-  onClose, onSaved, onDelete
+  onClose, onSaved, onDelete, processId
 }: WeightEditModalProps) {
   const isOil = offlineProcess === 'Oil'
 
@@ -58,11 +61,15 @@ export default function WeightEditModal({
   const [x4Str, setX4Str] = useState(record.x4 != null ? String(record.x4) : '')
   const [x5Str, setX5Str] = useState(record.x5 != null ? String(record.x5) : '')
   const [headStr, setHeadStr] = useState(record.head || 'A')
+  const [lotStr, setLotStr] = useState(record.lot || '')
+  const [dt, setDt] = useState(`${record.date}T${record.time.substring(0, 5)}`) // ← เพิ่ม
+
 
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
+  const shift = deriveShift(dt) // ← คำนวณ shift อัตโนมัติ
 
   // Calculate parsed value based on process
   const parsed = (() => {
@@ -79,14 +86,15 @@ export default function WeightEditModal({
     }
     return parseFloat(valStr)
   })()
+  const isNP = lotStr.trim().toUpperCase() === 'NP'
   const isValid = (() => {
-    if (!Number.isFinite(parsed)) return false
+    if (isNP) return lotStr.trim().length > 0
+    if (!Number.isFinite(parsed) || lotStr.trim().length === 0) return false
     if (isOil) {
       const v1 = parseFloat(x1Str), v2 = parseFloat(x2Str), v3 = parseFloat(x3Str)
       if (isNaN(v1) || isNaN(v2) || isNaN(v3)) return false
       if (!isX2867) {
         const v4 = parseFloat(x4Str), v5 = parseFloat(x5Str)
-        // ✅ ถ้า isX2867 ไม่ต้อง check x4/x5
         if (isNaN(v4) || isNaN(v5)) return false
       }
     }
@@ -120,16 +128,24 @@ export default function WeightEditModal({
         x3: isOil ? parseFloat(x3Str) : undefined,
         x4: isOil && !isX2867 ? parseFloat(x4Str) : undefined,
         x5: isOil && !isX2867 ? parseFloat(x5Str) : undefined,
+        lotMO: lotStr.trim().toUpperCase() || null,
+        dateTime: dt.replace('T', ' ') + ':00',
+        shift: shift,
+        processId: processId,
       })
       onSaved({
         ...record,
         value: parsed,
+        date: dt.split('T')[0], // ← อัพเดทวันที่ใน UI
+        time: dt.split('T')[1] + ':00', // ← อัพเดทเวลาใน UI
         head: isOil && isX2867 ? headStr : null,
         x1: isOil ? parseFloat(x1Str) : null,
         x2: isOil ? parseFloat(x2Str) : null,
         x3: isOil ? parseFloat(x3Str) : null,
         x4: isOil && !isX2867 ? parseFloat(x4Str) : null,
         x5: isOil && !isX2867 ? parseFloat(x5Str) : null,
+        lot: lotStr.trim().toUpperCase() || '',
+        shift: shift as any, // ← อัพเดท shift ใน UI
         judgement: parsed >= spec.drawingMin && parsed <= spec.drawingMax ? 'OK' : 'NG'
       })
     } catch (e) {
@@ -157,15 +173,13 @@ export default function WeightEditModal({
           <div className={styles.modalTitleGroup}>
             <h3 id="weight-edit-title" className={styles.modalTitle}>Edit Weight Record</h3>
             <div className={styles.modalMeta}>
-              <span>{record.date}</span>
+              <span>{fmtDate(record.date)}</span>
               <span className={styles.modalMetaDot} />
               <span>{record.time}</span>
               <span className={styles.modalMetaDot} />
-              <span style={{ color: record.shift === 'A' ? '#2563eb' : record.shift === 'B' ? '#ea580c' : '#7c3aed', fontWeight: 700 }}>
-                Shift {record.shift}
-              </span>
-              <span className={styles.modalMetaDot} />
               <span style={{ textTransform: 'uppercase' }}>{record.lot}</span>
+              <span className={styles.modalMetaDot} />
+              <span style={{ color: 'var(--text-400)' }}>Shift {shift}</span>
               <span className={styles.modalMetaDot} />
               <span style={{ color: 'var(--text-400)' }}>{record.smpl}</span>
             </div>
@@ -187,6 +201,32 @@ export default function WeightEditModal({
                 <span className={`${styles.specStripValue} ${cell.cls}`}>{cell.value != null ? Number(cell.value).toFixed(3) : '---'}</span>
               </div>
             ))}
+          </div>
+
+          <div style={{ marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <label className={styles.valLabel}>Date & Time</label>
+              <input
+                type="datetime-local"
+                className={styles.valInput}
+                style={{ width: 220, textAlign: 'center', marginTop: 4 }}
+                value={dt}
+                onChange={e => { setDt(e.target.value); setError(null) }}
+                disabled={saving}
+              />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <label className={styles.valLabel}>Lot / MO</label>
+              <input
+                type="text"
+                className={styles.valInput}
+                style={{ width: 220, textAlign: 'center', marginTop: 4, textTransform: 'uppercase' }}
+                value={lotStr}
+                onChange={e => { setLotStr(e.target.value); setError(null) }}
+                disabled={saving}
+                placeholder="Lot..."
+              />
+            </div>
           </div>
 
           <div className={styles.sectionLabel}>Value ({spec.unit})</div>
